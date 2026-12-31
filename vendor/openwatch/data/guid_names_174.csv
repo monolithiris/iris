@@ -1,0 +1,811 @@
+guid,name,note
+0x004000000000002A,SetWidowmakerBlend,Widowmaker's body's blend set (body 0x1C)
+0x0040000000000044,SetReinhardtBlend,Reinhardt's body's blend set
+0x0040000000000099,SetHanzoBow,"the blend set of the entities Hanzo's bow graph 0xB9 stacks (0x1DC, 0x252, 0x253)"
+0x0040000000000637,SetEmoteTracerHeroic,the blend set of Tracer's emote UnlockEmoteTracerHeroic (its m_emoteBlendTreeSet)
+0x0040000000000644,SetSitDown644,a blend set with the sit-down alias AnimSitDown
+0x004000000000079C,SetTrooperBlend,"the Trooper body's blend set (m_animBlendTreeSet, body 0x1D40)"
+0x00400000000007BA,SetSniperBlend,the Sniper body's blend set (body 0x1E7D)
+0x00400000000007C0,SetHeavyAssaultBlend,the Heavy Assault body's blend set (body 0x1EBB)
+0x00400000000007C3,SetAssassinBlend,the Assassin body's blend set (body 0x1EBD)
+0x004000000000084A,SetWreckingBallBlend,Wrecking Ball's body's blend set
+0x00400000000008A3,SetEnforcerBlend,the Enforcer body's blend set (body 0x2279)
+0x00400000000008C7,SetDropship,the name the code gave it before the table; not checked against the data
+0x01B0000000000001,QueueGroupCaptureTheFlag,the queue group Capture The Flag (its m_name; data/arcade_cards_174.json)
+0x01C0000000000346,MapCatalogSceneTemplate,the map catalog the patch copies for an edition's main menu scenes
+0x022000000000008D,UXIDLookupNames,the STUUXIDLookup that maps the key of a UX name to its id
+0x0230000000000000,TypeMode,the type's base GUID (index 0)
+0x0230000000000003,ModeJunkensteinsRevenge,Junkenstein's Revenge
+0x0230000000000007,ModeCaptureTheFlag,"the mode's m_displayName: ""Capture the Flag"""
+0x0230000000000008,ModeMeisSnowballOffensive,Mei's Snowball Offensive
+0x0230000000000009,ModeElimination,Elimination
+0x023000000000000F,ModeUprising,"Uprising with its four heroes, Tracer, Mercy, Torbjörn and Reinhardt (STUGameModeAvailableHeroesSpecific); no display name"
+0x0230000000000010,ModeSkirmish,"ModeSkirmish is the 0C5 mode of Skirmish, the one a loose map without a mode of its own is loaded in."
+0x0230000000000014,ModeAssault,"the mode's m_displayName: ""Assault"""
+0x0230000000000015,ModeEscort,Escort
+0x0230000000000016,ModeHybrid,Hybrid
+0x0230000000000017,ModeControl,"the mode's m_displayName: ""Control"""
+0x0230000000000018,ModePracticeRange,ModePracticeRange is the 0C5 game mode of the Practice Range.
+0x0230000000000019,ModeTutorial,"ModeTutorial is the 0C5 game mode of the tutorial, played on its own map, TutorialMap (main's catalog; the client's create-game kind 3 asks for it, lobby handlers tutorialKind)."
+0x023000000000001A,ModeUprisingAllHeroes,"Uprising with every hero (STUGameModeAvailableHeroesAll), otherwise ModeUprising's record; no display name"
+0x023000000000001D,ModeTeamDeathmatch,Team Deathmatch
+0x023000000000001E,ModeDeathmatch,"the mode's m_displayName: ""Deathmatch"""
+0x0230000000000020,ModeLucioball,Lúcioball
+0x0230000000000025,ModeRetribution,"the Archives mission Retribution, on MapRialtoArchives"
+0x0230000000000029,ModeYetiHunter,"the mode's m_displayName: ""Yeti Hunter"""
+0x0230000000000043,ModeStormRising,Storm Rising
+0x023000000000005A,ModeRecorded,ModeRecorded is the game mode of the recorded runs. Its ruleset schemas are the Practice Range's.
+0x0230000000000067,ModeAssaultTest,Assault Test
+0x0240000000000000,TypeMessage,the GUID of a game message (025) less its index
+0x0240000000000011,MessageDamaged,"MessageDamaged is game message 0011.025: the body's graphs' ""damaged"", told to a training bot's statescript at each hit."
+0x0240000000000012,MessageDamageDealt,"game message 0012.025, posted to the attacker body script when damage is dealt (graph 0x1C7 n1 plays hit feedback sound)."
+0x024000000000003E,MessageDied,"MessageDied is game message 003E.025: the body's graphs' ""died""."
+0x0240000000000044,MessageHealingGiven,"MessageHealingGiven is game message 0044.025, the engine's ""healing given"", posted to the healer's body script: 0x0B8B charges the ultimate with it (n31), and other graphs act on it."
+0x0240000000000093,MessageEliminated,"MessageEliminated is game message 0093.025: 0x1C7's entry n130 plays the kill sound, 0xEE (0x2939 where the mode's settings set #2822, n129), for a final blow (0x91), and for a credit without one unless they set #3085 (n150)."
+0x02400000000000B8,MessageTeamID,"its parameter is TeamID: the heroes' 0x1CA n35 takes it with its Sender and sends the client global message 0xDD (n128); 0x1CA n36, 0xC17, 0xEEA and 0xEF0 send it"
+0x02400000000000C8,MessageStruck,"MessageStruck is game message 00C8.025: a hit reached the body, whether it took it or not, with the parameters of the hit that 0011.025 gives (0x13 the amount, 0x12 the attacker, 0x3D the tags; 0x65 the line). No graph sends it. MEASURED in the graphs: Mei's chill 0xB77 begins again its 1 s timer n6, whose end zeroes the chill, only on this message with a Freeze tag (n11, n13, n12) and it adds on Damaged alone (n0 -> n31), this message counting only for a body under status 0x3D5 (n30, n29); a barrier's status 0x025D and the Detonator's 0x0E99, held invincible, hand the hit on from it; Ashe's Dynamite (0x1502 n28) and the Capture the Flag carrier's 0x0DE4 n19 ask only who the attacker is, so it comes from their own attacker too. that the engine sends it with Damaged on a hit that hurts (the client's code for it is not found); it is the one reading under which a chill builds by the stream's hits with no other rule."
+0x02400000000011A4,MessageHitInvincible,"game message 11A4.025, a hit that met an invincible target, posted to the shooter's body script: graph 0x1C7 takes it at its server-only entry n155 (0x15 the victim, 0x3D the tags, 0x95 the critical), sets the amount #336 and the hit scale #2101 to 0 (n157) and plays the no-damage hit sound (0x2892, 0x2894) when the victim's global #28981 is set (n156), which the StateStacks under a StateInvincible of the training bots (DD0 n34, 2535 n45) and of BD8 n46 set to 1. No graph sends it."
+0x02400000000002A3,MessageChoice,"MessageChoice is the game message the hero's graphs wait for (0x5AD n2, 0x2CF n21)."
+0x02400000000002DF,MessageRoundResults,"the round results message, which ends the assembly stage (graphs 0xBD6 n69, 0xC35 n39 send it to the clients)"
+0x0240000000000420,MessageTutorialIntroUnlock,"the message that ends the tutorial intro's lock on the player's body (0xB40 pos 174; 0xB55, 0xB56 send it)"
+0x0240000000000574,MessageTutorialBotDone,the tutorial step's message to a training bot once its step is done: its 0xB4E deals it 500 (n94)
+0x0240000000000575,MessageTutorialChargeReleased,0xB58 n208's message: the charge let go
+0x0240000000000576,MessageTutorialLockReleased,0xB58 n531's message: the lock let go
+0x024000000000057B,MessageTutorialChargeFull,0xB58 n665's message: the charge set to its most
+0x02400000000005D1,MessageComeBack,MessageComeBack is the mode's order to a hero to come back to its team's spawn room (0x5D1).
+0x0240000000000604,MessageTutorialCutscene,"the tutorial's cut-scene message (0xB55 n100 sends it, 0xB40 n83 takes it)"
+0x0240000000000610,MessageAlmostEnough,graph 0x456 n80 sends it to the possessed entity with #7418 AlmostEnough; n79 takes it and checks AITeamGoal 4 against AttackingTeam
+0x0240000000000643,MessagePickup,MessagePickup is the game message 0x643 a body sends the pad it touches.
+0x0240000000000669,MessageRoundReset,"MessageRoundReset is the mode's order to a controller to clear its hero for a round's change (0x669, message.round_reset)."
+0x0240000000000685,MessageSpawnRequest,MessageSpawnRequest is the controller's request to the mode for a spawn point (0x685); the mode's spawn manager answers it with 0x687.
+0x0240000000000687,MessageSpawnAnswer,"the mode's answer to MessageSpawnRequest, with a spawn point"
+0x024000000000068E,MessageTeamPick,"its parameters are Heroes, HeroBlacklist, LockedHeroes (9 graphs: 0xC8C, 0xC90, 0x100B, ...)"
+0x0240000000000691,MessageWorldSent,"MessageWorldSent is the engine's message that starts the attack modes' first stage. No graph sends it, fifteen listen (same document). HYPOTHESIS for when: the server sends it once the world entry has made the first player, as the C++ server does; refuted by a retail recording where the first stage starts at another moment."
+0x0240000000000692,MessageAssembling,game message active during the team-assembly phase (broadcast by mode graphs and observed by hero-select controller 0xC90).
+0x0240000000000694,MessagePlaying,statescript_ids message.playing: the message a game mode holds on the players' bodies while the match plays (0F4A st18
+0x02400000000006B0,MessageUnitArrived,"its parameter is Spawned (0x105C, 0x11E0, 0x13FB, 0xC8C, 0xCBC)"
+0x0240000000000700,MessageWaiting,the name the code gave it before the table; not checked against the data
+0x0240000000000701,MessageAssemble,the name the code gave it before the table; not checked against the data
+0x0240000000000702,MessageSetup,"its parameters are SnapDoor, DoorOpen, SnapOpen, SnapClosed (16 graphs)"
+0x024000000000070D,MessageComplete,"an objective part done at once (0x1426 n2, 0x14DA n8, 0x1457 n4)"
+0x0240000000000789,MessageGameModeStart,"the engine's message to the mode graph when a custom game's owner starts its game mode (24018 action 5, Start Game Mode)"
+0x02400000000007C8,MessageArrivalPlay,"its parameters are Looping, PerformanceID (14 graphs)"
+0x0240000000000818,MessageDoorWarn,"its parameters are Foo, Foo2 (Havana's 0x1CB7, Rialto and Havana's 0xF65)"
+0x024000000000081D,MessageDeathmatchKill,"its parameters are Score, Player (Deathmatch and Bounty Hunter's 0xF73, 0xF75)"
+0x0240000000000830,MessageMovementMod,"the heroes' graph 0x1C7 n145 holds it at the master entity with #9572 (0x2564, the value its StateMovementMod reads); the map's 0xC36 n29 takes it"
+0x0240000000000846,MessageTaskCompleted,"its parameter is TaskScript (Retribution's 0x1424, 0x1428, 0x1458, 0x14D9)"
+0x024000000000085A,MessageMissionStart,"MessageMissionStart is the message the objective graph 0x105C starts its phases on (n0 -> n1; 0x1954, the other mission's, the same): no graph sends it, the game's mission code did (INFERRED), so the server sends it once the mode graph plays."
+0x0240000000000872,MessageDeathmatchSuicide,"its parameter is Player (Deathmatch's 0x104B, 0xF73)"
+0x0240000000000884,MessageTeamDeath,"its parameters are Team, Suicide (Team Deathmatch's 0x1066, 0xF60)"
+0x02400000000008BE,MessagePlayAsHero,"the hero select controller 0xC90's message to play as the locked hero (n10, n15)"
+0x02400000000008CA,MessageMovieSwitchEnds,"the message 0x100B n162 sends when the movie's switch ends, once every player holds skip"
+0x02400000000008D7,MessageRoundResult,the round result: 0x11A6 n3's round change event repeats while it holds
+0x02400000000008E9,MessageContested,"sent while active by the objective graph 0xF4A n255 (Assault, Escort, Hybrid) to its owner; 0x11A6 n8 takes it and stacks IsContested (n9)"
+0x024000000000091A,MessagePayloadDestination,"the mode graph 0xF4A n266 broadcasts it to the payloads (0x1225 n100) with InitialObjectiveIndex, ShowPrevDestination, PayloadDestinationValue and DestinationObjectiveIndex"
+0x02400000000009C6,MessageBlinkEnd,the name the code gave it before the table; not checked against the data
+0x02400000000009DB,MessageIntro,"its parameter is CamTarget (0x13FB, 0x142A, 0x194F, 0xF45)"
+0x02400000000009DC,MessageDoor,"the doors' message: 0x128A sends it with an identifier at an encounter entry's start and end, and a door's graph 0xD32 opens or closes on it (round 25, DATA)"
+0x02400000000009E3,MessagePhaseSurviveUntilBreach,"Retribution mission phase message (survive until breach, graph 0x105C)."
+0x02400000000009E4,MessagePhaseHeadToExtraction,"Retribution mission phase message (head to extraction point, graph 0x105C)."
+0x02400000000009E5,MessagePhaseSurviveUntilExtraction,"Retribution mission phase message (survive until extraction, graph 0x105C)."
+0x02400000000009EA,MessageSurvived,the name the code gave it before the table; not checked against the data
+0x0240000000000A07,MessagePhaseDropship,"Retribution mission phase message (board dropship, graph 0x105C n49)."
+0x0240000000000A14,MessageDirectorDone,"MessageDirectorDone is the message 1289 sends the game mode when its entries are done (n37, n38: 0xA14, which 0x105C n131 takes)."
+0x0240000000000A18,MessageDropshipLiftOff,"Retribution's dropship lift-off: 0x105C's phase end sends it (n78, n79), the dropship 0x146E takes it"
+0x0240000000000A1A,MessageDropshipFlyIn,"Retribution's dropship fly-in: 0x105C n77 sends it as its phase begins, 0xF45 n137 takes it"
+0x0240000000000A58,MessageMovieEnds,the message 13A6 n20 sends to the mode once every player held skip: the movie ends
+0x0240000000000C04,MessageSelfKill,"the engine's self-kill (tag 0x4358), which graph 0x33 (shared by 49 heroes) takes at n50"
+0x0240000000000C08,MessageCalledOut,the message a player's callout sends the entity it names (statescript_ids message.called_out)
+0x0240000000000C3C,MessagePlateForced,"MessagePlateForced is game message 0C3C.025: the bar graph 0D24's message state (node 67) takes it and begins its receive subgraph, the stack state that holds #2267 true (node 68, a remote state), the first term of the plate's own word (#45BA). Without it a training bot shows no plate at all: no name, no bar. No graph sends it: the server holds it up for every Friendly Bot from its make, as an ally's name stands, and for an enemy bot while a player is near it or just hit it (plated: a play-tester's account of the live game, an enemy's name shows only then), and takes it down otherwise by leaving the receive subgraph (who does in the live game)."
+0x0240000000000D9A,MessageDamageAmplified,"game message 0D9A.025, posted by the server to the entity credited by a damage-amplifying modifier (m_instigatorEntity) for stat tracking and ultimate charge."
+0x0240000000000D9B,MessageHealingAmplified,"game message 0D9B.025, posted by the server to the entity credited by a healing-amplifying modifier (m_instigatorEntity)."
+0x0240000000001213,MessagePartnerPick,the Practice Range computer's message from the client (0x265F lists only it): the training partner picked
+0x02400000000012F4,MessageOnMyWay,communication wheel message handled by graph 0x5AD n168 (on-my-way callout).
+0x02400000000012F5,MessageNeedHelp,communication wheel message handled by graph 0x5AD n179 (need-help callout).
+0x0240000000001313,MessageUsage,"MessageUsage is the usage notice the owner's client sends the server (21616) after a spray hit or a worn voice line played (0x2CF n36, 0x686 n62), its item in parameter ItemParam; the sprays' and the callouts' graphs take it in their server-only entries (0x2CF n33, 0x686 n66)."
+0x0240000000001360,MessageOpenOrClose,MessageOpenOrClose is game message 1360.025 {open}.
+0x0240000000001361,MessagePickHero,MessagePickHero is game message 1361.025 {hero}.
+0x0240000000001370,MessageHoverHero,"MessageHoverHero is game message 1370.025 {hero}: the hero the player points at on the screen (none: the pointer left); HoverFlag 1373.025 {flag}, a flag of the screen's pointer; AskClose 142E.025, the client's request that the screen close. After LeSqueed's vm-casc-parser commit 488cc6c1 (heroselect.go)."
+0x0240000000001373,MessageHoverFlag,statescript_ids heroselect.hover_flag: a flag of the screen's pointer the mode's graph reads
+0x024000000000142E,MessageAskClose,statescript_ids heroselect.ask_close: the client asks the screen to close (the assembling ended)
+0x0250000000000000,TypeUnlock,the type's base GUID (index 0)
+0x02500000000002F7,UnlockDefaultIcon,UnlockDefaultIcon is the icon a new profile starts with.
+0x0250000000000626,UnlockEmoteMeiCompanion,Mei's emote Companion (Epic)
+0x0250000000000628,UnlockEmoteMeiSpray,Mei's emote Spray (Epic)
+0x025000000000088B,UnlockCreditsRare,a loot box's Rare credits drop (50 credits)
+0x025000000000088C,UnlockCreditsEpic,a loot box's Epic credits drop (150 credits)
+0x025000000000088D,UnlockCreditsLegendary,a loot box's Legendary credits drop (500 credits)
+0x02500000000008FC,UnlockEmoteMeiHeroic,Mei's emote Heroic (a level unlock)
+0x0250000000000908,UnlockEmoteTracerHeroic,Tracer's emote Heroic (a level unlock)
+0x0250000000000918,UnlockBorderFirst,"the first portrait border of 300 consecutive GUIDs: 5 tiers of 600 levels, each with 6 star counts (100 levels each) of 10 border steps (10 levels each)"
+0x0250000000000A90,UnlockIconTop500,the Top 500 player icon (STUUnlock_AvatarPortrait)
+0x0250000000000AB0,UnlockEmoteMeiGiggle,Mei's emote Giggle (Epic)
+0x02500000000028EC,UnlockSkinIllidan,"the Illidan skin (STUUnlock_SkinTheme, the BlizzCon 2019 In-Game Goodies)"
+0x0280000000000004,AnimCategoryDead,the name the code gave it before the table; not checked against the data
+0x0280000000000009,AnimCategoryStill,"the standing-still category, beside the moving one 0x05 (AnimCategoryCrouchStill when crouched)"
+0x0280000000000065,AnimCategoryCrouchMoving,the name the code gave it before the table; not checked against the data
+0x0280000000000066,AnimCategoryCrouchStill,the name the code gave it before the table; not checked against the data
+0x028000000000006E,AnimCategoryFullBody,"the category of the abilities' whole-body animations (Rocket Hammer 0x48, Guardian Angel 0x6E, Primal Rage 0xFE, 20 graphs)"
+0x02800000000000CA,AnimCategoryHold,"the category of a held ability's pose (Barrier Field 0x95, Deflect 0x3A3)"
+0x0280000000000204,AnimCategoryHitHeavy,bot heavy hit reaction animation category (weight 8).
+0x0280000000000205,AnimCategoryHitRight,a bot's hit reaction from the right
+0x0280000000000206,AnimCategoryHitLeft,"a bot's hit reaction from the left, the default"
+0x0280000000000207,AnimCategoryHitRightArm,bot hit reaction animation category for right arm hits; child of AnimCategoryHitRight.
+0x0280000000000208,AnimCategoryHitRightLeg,bot hit reaction animation category for right leg hits; child of AnimCategoryHitRight.
+0x0280000000000209,AnimCategoryHitLeftArm,bot hit reaction animation category for left arm hits; child of AnimCategoryHitLeft.
+0x028000000000020A,AnimCategoryHitLeftLeg,bot hit reaction animation category for left leg hits; child of AnimCategoryHitLeft.
+0x028000000000020D,AnimCategoryHitReaction,default parent animation category for bot hit reactions.
+0x02E0000000000000,TypeHero,TypeHero is a hero GUID's type bits (02E): a per-hero item or key names its hero by the index under it.
+0x02E0000000000002,HeroReaper,Reaper
+0x02E0000000000003,HeroTracer,Tracer
+0x02E0000000000004,HeroMercy,Mercy
+0x02E0000000000005,HeroHanzo,Hanzo
+0x02E0000000000006,HeroTorbjorn,Torbjörn
+0x02E0000000000007,HeroReinhardt,Reinhardt
+0x02E0000000000008,HeroPharah,Pharah
+0x02E0000000000009,HeroWinston,Winston
+0x02E000000000000A,HeroWidowmaker,Widowmaker
+0x02E0000000000015,HeroBastion,Bastion
+0x02E0000000000016,HeroSymmetra,Symmetra
+0x02E0000000000020,HeroZenyatta,Zenyatta
+0x02E0000000000029,HeroGenji,Genji
+0x02E0000000000040,HeroRoadhog,Roadhog
+0x02E0000000000042,HeroCassidy,Cassidy
+0x02E0000000000065,HeroJunkrat,Junkrat
+0x02E0000000000068,HeroZarya,Zarya
+0x02E000000000006E,HeroSoldier76,Soldier: 76
+0x02E0000000000079,HeroLucio,Lúcio
+0x02E000000000007A,HeroDVa,D.Va
+0x02E00000000000DD,HeroMei,Mei
+0x02E000000000012E,HeroSombra,Sombra
+0x02E000000000012F,HeroDoomfist,Doomfist
+0x02E000000000013B,HeroAna,Ana
+0x02E000000000013E,HeroOrisa,Orisa
+0x02E000000000016B,HeroTrainingBot16B,Training Bot
+0x02E000000000016C,HeroFriendlyBot16C,Friendly Bot
+0x02E000000000016D,HeroFriendlyBot16D,Friendly Bot
+0x02E000000000016E,HeroTrainingBot16E,Training Bot
+0x02E000000000016F,HeroTrainingBot16F,Training Bot
+0x02E0000000000170,HeroTrainingBot170,Training Bot
+0x02E0000000000171,HeroTrainingBot171,Training Bot
+0x02E0000000000172,HeroTrainingBot172,Training Bot
+0x02E0000000000179,HeroNulltrooper,Nulltrooper
+0x02E0000000000195,HeroBrigitte,Brigitte
+0x02E00000000001A2,HeroMoira,Moira
+0x02E00000000001AC,HeroTrooper,"a Talon unit of Retribution (hero record 075, reference/heroes.json; its body in data/game_extra_bodies_174.json): body 0x1D40"
+0x02E00000000001B8,HeroSniper,"a Talon unit of Retribution (hero record 075, reference/heroes.json; its body in data/game_extra_bodies_174.json): body 0x1E7D"
+0x02E00000000001BA,HeroHeavyAssault,"a Talon unit of Retribution (hero record 075, reference/heroes.json; its body in data/game_extra_bodies_174.json): body 0x1EBB"
+0x02E00000000001BB,HeroAssassin,"a Talon unit of Retribution (hero record 075, reference/heroes.json; its body in data/game_extra_bodies_174.json): body 0x1EBD; 0x100B n207 makes one too"
+0x02E00000000001CA,HeroWreckingBall,Wrecking Ball
+0x02E00000000001CE,HeroEnforcer,"a Talon unit of Retribution (hero record 075, reference/heroes.json; its body in data/game_extra_bodies_174.json): body 0x2279"
+0x02E0000000000200,HeroAshe,Ashe
+0x02E0000000000206,HeroEcho,Echo
+0x02E000000000021D,HeroBOB,"B.O.B. (hero record 075, named so; the body the ultimate of 0x200 makes)"
+0x02E0000000000221,HeroBaptiste,Baptiste
+0x02E000000000023B,HeroSigma,Sigma
+0x0400000000000001,EntityTracer,Tracer's body (data/game_heroes_174.json)
+0x040000000000000E,EntityPlayer,"EntityPlayer is 000E.003, the player (controller) entity."
+0x040000000000001C,EntityWidowmaker,Widowmaker's body (data/game_heroes_174.json)
+0x0400000000000024,EntityReinhardt,Reinhardt's body (data/game_heroes_174.json)
+0x0400000000000033,EntityDefaultProjectile,the entity a volley's projectile names when its literal stores none (statescript_ids projectile.default_definition)
+0x0400000000000045,EntityPulseBomb,"Tracer's Pulse Bomb, the projectile entity of 0x0034 n1"
+0x040000000000004A,EntityHellfireShot,the projectile of Reaper's Hellfire Shotguns (graph 0x19 n10)
+0x04000000000000AE,EntityVenomMine,"Widowmaker's Venom Mine (0x56 n1: definition 0xAE, script 0x57)"
+0x04000000000000E4,EntityMercy,Mercy's body (data/game_heroes_174.json); its AI controller is EntityMercyAI
+0x040000000000011A,EntityBarrierField,Reinhardt's Barrier Field (graph 0x95 n47 makes it)
+0x0400000000000123,EntityCamera,"spectator camera entity definition (0123.003) with first-person camera, possessable, flying mover, and graph 0B6B."
+0x040000000000016B,EntityProp16B,a map prop with a model (0x970) and a contact set and nothing else; no graph names it (data/collision_props_174.json)
+0x04000000000001C3,EntityBarrierProjector,"Winston's dome, the Barrier Projector"
+0x0400000000000225,EntityGenji,Genji's body (data/game_heroes_174.json)
+0x0400000000000236,EntityOrbOfDestruction,Zenyatta's Orb of Destruction (graph 0x164 n27's projectile)
+0x040000000000028F,EntityRoadhog,Roadhog's body (data/game_heroes_174.json)
+0x04000000000002BA,EntityDragonstrike,Hanzo's Dragonstrike dragons
+0x040000000000034F,EntityDragonstrikeArrow,Hanzo's Dragonstrike arrow (graph 0x101 n49's projectile); its graph 0xBA6 makes EntityDragonstrike
+0x040000000000036C,EntityPhysicsProp36C,"a physics prop (STURigidBodyMoverComponent, a model and a contact set); no graph names it"
+0x040000000000039C,EntityRipTire,Junkrat's RIP-Tire (graph 0x232 n26 makes it)
+0x04000000000003CE,EntityTankShell,the shell of Bastion's tank configuration (graph 0x24F n21's projectile)
+0x04000000000003CF,EntitySoldier76,Soldier: 76's body (data/game_heroes_174.json)
+0x04000000000003DA,EntityProjectedBarrier,Zarya's Projected Barrier (graph 0x25C n24 makes it)
+0x04000000000003DC,EntityField,"EntityField is 03DC.003, the Biotic Field (0257 st1's m_projectileSpawn)."
+0x04000000000003E2,EntityGravitonSurge,Zarya's Graviton Surge field (0x25F st0's landing entity)
+0x0400000000000407,EntityMech,D.Va's mech (graph 0x26A Call Mech makes it; data/game_extra_bodies_174.json)
+0x04000000000008BA,EntityMei,Mei's body (data/game_heroes_174.json)
+0x040000000000090B,EntityCryoFreeze,Mei's Cryo-Freeze block (graph 0x5FE n17 makes it)
+0x0400000000000946,EntityBlizzard,Mei's Blizzard drone (graph 0x64A n8's projectile)
+0x0400000000000BB4,EntityModeNepalControl,the game entity (STUPvPGameComponent) of Nepal in Control
+0x0400000000000F4A,EntityModeNumbaniHybrid,the game entity (STUPvPGameComponent) of Numbani in Hybrid
+0x0400000000000F9B,EntityConcussionMine,Junkrat's Concussion Mine (graph 0x96B)
+0x040000000000103A,EntitySteelTrap,Junkrat's Steel Trap
+0x04000000000012E0,EntityModeLijiangControl,the game entity (STUPvPGameComponent) of Lijiang Tower in Control
+0x0400000000001330,EntityTutorialTarget,the tutorial's weapon-step target (a model and statescript only)
+0x04000000000013F4,EntityParticleBarrier,Zarya's Particle Barrier (graph 0x244 n7 makes it)
+0x0400000000001403,EntityTrainingBot16B,"the body of HeroTrainingBot16B, a Practice Range training bot (statescript_ids body.training_bot; data/ai_spawners_174.json)"
+0x040000000000140D,EntityBasketball,"a basketball physics prop (STURigidBodyMoverComponent): Lijiang Tower's spawn rooms place it, and Blizzard World's graph 0xC24 names it"
+0x0400000000001476,EntityTrainingBotShot,the training bots' shot (graph 0xBA3 n27's projectile)
+0x04000000000014A1,EntityOrisaBarrier,Orisa's Protective Barrier
+0x04000000000014D2,EntityTrainingBot170,the body of HeroTrainingBot170 (data/ai_spawners_174.json)
+0x04000000000014ED,EntityTrainingBot16E,the body of HeroTrainingBot16E (data/ai_spawners_174.json)
+0x04000000000015F5,EntityCartEffect,"the entity the cart's graph 0x1225 makes at its place (CreateEntity n117): its graph 0xC4F plays effect 0x1A4C on itself (STUMirroredEntityComponent, STUParametricMovementComponent)"
+0x04000000000016B2,EntityGameMode,EntityGameMode is the game mode entity's definition: its voice set is the announcer's (from main).
+0x040000000000172C,EntityHaltOrb,Orisa's Halt! orb (graph 0xCCB n6's projectile)
+0x0400000000001958,EntityJunkensteinAI1958,an AI definition Junkenstein's Revenge's spawner graph 0xCB3 makes its units with; it sets 0x1A55 to 1
+0x0400000000001959,EntityJunkensteinRoadhogAI,"an AI definition of Junkenstein's Revenge (graphs 0xCB3, 0xCC0, 0x1063, 0x10E1 use it) that runs Roadhog's AI graphs (0xBC6, 0xBC8, 0xBCA, 0xBD0); it sets 0x1A55 to 0.85"
+0x040000000000195B,EntityMercyAI,"Mercy's AI controller (her body's m_aiController), which runs her AI graphs 0xDE8 and 0xDE9"
+0x0400000000001AA5,EntityReviveDrone,"a pet (STUPetComponent, STUCharacterMoverComponent, a model, a breakable and a ragdoll config)"
+0x0400000000001D0E,EntitySpawnDoorLeafA,"a leaf of a spawn double door (Ilios's and Lijiang's; Lijiang Control's placeable 2269, graph 0xD32): its hull hangs on node 137; EntitySpawnDoorLeafB is the other"
+0x0400000000001D11,EntitySpawnDoorLeafB,"a leaf of a spawn double door (Lijiang Control's placeable 2270, node 142); EntitySpawnDoorLeafA is the other"
+0x0400000000001DD3,EntityJunkensteinAI1DD3,an AI definition Junkenstein's Revenge's spawner graph 0xCB3 makes its units with; it sets 0x1A55 to 1
+0x0400000000001ED3,EntityFadeVoice,"Moira's Fade voice pet (graph 0x1154, made by 0xF7C node 40)"
+0x0400000000001FDA,EntityGunship,"the gunship's body (its hero record 0x1C7, DATA)"
+0x040000000000200B,EntityWreckingBall,Wrecking Ball's body (data/game_heroes_174.json)
+0x040000000000209A,EntityPayload209A,"a payload (STUPayloadComponent, STUEscortComponent), tagged TagPayload"
+0x0400000000002284,EntityBrigitteBarrier,Brigitte's Barrier Shield
+0x040000000000229B,EntityDropship,"an entity running graph 0x146E, whose states 2 and 5 play AnimDropshipLand and AnimDropshipLiftOff"
+0x04000000000022D7,EntityBoat,"the boat's body (its hero record 0x1F9, DATA)"
+0x04000000000022E8,EntityBoatArrival,the boat arrival prop: a wave that comes at a spawner of it is called with VoiceCallBoat
+0x04000000000022EF,EntityCeilingRig,"EntityCeilingRig is the dropship rig prop (0x22EF) whose ropes are RopeLength long (DATA, round 27)."
+0x0400000000002314,EntityDoor,"the other door prop of Retribution (not breakable, a child entity 0x2318): its waves are called with VoiceCallDoor"
+0x04000000000023D7,EntityZipWindow,"EntityZipWindow is the zip-line arrival prop (0x23D7, a window the unit slides in through: Rialto's 769, 815, 823, 1713)."
+0x04000000000023ED,EntityBreakableDoor,the breakable door prop of Retribution: a wave that comes at a spawner of it is called with VoiceCallDoor
+0x0400000000002578,EntityMinefieldMine,a mine of Wrecking Ball's Minefield (graph 0x1517's projectile)
+0x04000000000025C3,EntityBob,Ashe's B.O.B. (graph 0x153B)
+0x0400000000002658,EntitySentryTurret,"Symmetra's Sentry Turret (graphs 0x157F, 0x1590)"
+0x04000000000028B7,EntityTorbjornTurret,"Torbjörn's turret (graphs 0x1688, 0x1689)"
+0x0400000000002CBA,EntityStickyBomb,Echo's Sticky Bomb
+0x0400000000002D25,EntitySigmaBarrier,Sigma's Experimental Barrier
+0x040000000000350B,EntityTutorialGuide,"the tutorial's guide: a Tracer body that runs Tracer's ability graphs (0x16, 0x1A, 0x24, 0x34)"
+0x0430000000000000,TypeCelebration,the type's base GUID (index 0)
+0x0430000000000123,CelebrationSplash,the name the code gave it before the table; not checked against the data
+0x0430000000000126,CelebrationBadgeCase,the case copied: the Watchpoint promo's
+0x04A000000000003D,AuraHammerPush,the aura (STUAura) Reinhardt's hammer applies (0x48 n18): its graph 0xF8 node 3 adds #1018 times 10 m/s to the body's velocity
+0x04A00000000001F5,AuraJunkratTrap,the aura (STUAura) of Junkrat's trap: its graph 0x9BC sets the knockback scale of what it catches to 0 (node 1)
+0x0580000000000000,TypeGraph,the GUID of a statescript graph (01B) less its index
+0x0580000000000012,GraphInitialRespawn,statescript graph (initial respawn)
+0x058000000000006D,GraphCaduceusBlaster,Mercy's Caduceus Blaster
+0x05800000000000F8,GraphReinhardtF8,a Reinhardt graph that sets a value
+0x0580000000000456,GraphShared456,a graph 34 heroes share ; it sends and takes MessageShared610
+0x0580000000000B7C,GraphPlayMenuChallenges,"the Play menu's challenge list, which the patch fills (internal/casc/challenge.go)"
+0x0580000000000B92,GraphShooter,GraphShooter is the behaviour graph of the shooters.
+0x0580000000000C74,GraphLoginPopups,the login popups graph: it shows an event's splash when the server greets the player for it (message 38901)
+0x0580000000000DE9,GraphMercyAI,"Mercy's AI graph , run by EntityMercyAI"
+0x0580000000000F9C,GraphHitFeedbackScript,the script graph 0x1C7 (the heroes' hit feedback) plays at n77
+0x05800000000011C7,Graph11C7,a graph
+0x0580000000001215,GraphWhatsNewBadge,main menu notice badge graph loaded with login popups.
+0x0580000000001426,GraphObjectivePart,a Retribution objective part (0x1424 n0's subscript; MessageComplete)
+0x0580000000001C42,GraphNameplatePart,"a subscript of the nameplate graph 0xD24 (n75), 55 heroes share it"
+0x058000000000224E,GraphChargeAnim,"a play-an-animation subscript Reinhardt's Charge plays (0x7D n109, n134), 16 heroes share it"
+0x0580000000002955,GraphButtonScript,statescript graph (button script)
+0x05800000000039F0,GraphButton,statescript graph (button)
+0x0630000000000000,TypeCard,queue and Arcade cards (0C7)
+0x0630000000000002,CardMysteryHeroes,Mystery Heroes
+0x0630000000000024,CardUprisingStoryHard,Uprising (Story): Hard
+0x0630000000000028,CardUprisingAllHeroesHard,Uprising (All Heroes): Hard
+0x0630000000000029,CardUprisingStoryNormal,Uprising (Story): Normal
+0x063000000000002A,CardUprisingStoryExpert,Uprising (Story): Expert
+0x063000000000002B,CardUprisingStoryLegendary,Uprising (Story): Legendary
+0x063000000000002C,CardUprisingAllHeroesNormal,Uprising (All Heroes): Normal
+0x063000000000002D,CardUprisingAllHeroesExpert,Uprising (All Heroes): Expert
+0x063000000000002E,CardUprisingAllHeroesLegendary,Uprising (All Heroes): Legendary
+0x063000000000003A,CardRetributionStoryHard,Retribution (Story): Hard
+0x0630000000000058,CardRetributionStoryNormal,Retribution (Story): Normal
+0x0630000000000059,CardRetributionStoryExpert,Retribution (Story): Expert
+0x063000000000005A,CardRetributionStoryLegendary,Retribution (Story): Legendary
+0x0630000000000066,CardRetributionAllHeroesNormal,Retribution (All Heroes): Normal
+0x0630000000000067,CardRetributionAllHeroesHard,Retribution (All Heroes): Hard
+0x0630000000000068,CardRetributionAllHeroesExpert,Retribution (All Heroes): Expert
+0x0630000000000069,CardRetributionAllHeroesLegendary,Retribution (All Heroes): Legendary
+0x063000000000006C,CardCompetitive6v6EliminationSeason1,Competitive 6v6 Elimination Season 1
+0x0630000000000070,CardPlayVsAIAILevel1,Play vs AI (AI level 1)
+0x0630000000000071,CardPlayVsAIAILevel2,Play vs AI (AI level 2)
+0x0630000000000072,CardPlayVsAIAILevel3,Play vs AI (AI level 3)
+0x0630000000000078,CardCompetitiveDeathmatchSeason1,Competitive Deathmatch Season 1
+0x063000000000008A,CardStormRisingStoryNormal,Storm Rising (Story): Normal
+0x063000000000008B,CardStormRisingStoryHard,Storm Rising (Story): Hard
+0x063000000000008C,CardStormRisingStoryExpert,Storm Rising (Story): Expert
+0x063000000000008D,CardStormRisingStoryLegendary,Storm Rising (Story): Legendary
+0x06300000000000A2,CardCompetitive6v6EliminationSeason2,Competitive 6v6 Elimination Season 2
+0x06300000000000ED,CardQuickPlay,Quick Play: the queue card that unknown cards play like
+0x0630000000000112,CardGlassCannon,Glass Cannon
+0x0630000000000116,CardSurgicalStrike,Surgical Strike
+0x0630000000000119,CardMoltenCores,Molten Cores
+0x0630000000000127,CardCloseQuarters,Close Quarters
+0x06300000000001A9,CardBulletproofBarriers,Bulletproof Barriers
+0x06300000000001AA,CardSympathyGains,Sympathy Gains
+0x06300000000001AD,CardCopaLucioball2021,Copa Lúcioball 2021 (Summer Games 2021)
+0x06300000000001B3,CardCompetitiveSeason32,Competitive Season 32
+0x06300000000001B4,CardCompetitiveSeason32OpenQueue,Competitive Season 32 - Open Queue
+0x06300000000001C3,CardCompetitiveCTFSeason5,Competitive CTF Season 5 (Lunar New Year 2022)
+0x0690000000000001,FilterHitscan,the cast filter of Widow's Kiss's ray (0x1B n105) and Death Blossom's search
+0x0690000000000002,FilterDefaultShot,the cast filter a volley takes when its m_rayCastType names none (statescript_ids combat.shot_filter)
+0x0690000000000015,Filter15,a cast filter (exclude mask 132) no graph names
+0x0690000000000016,FilterSnap,the name the code gave it before the table; not checked against the data
+0x0690000000000018,FilterGrapple,the hit filter of Widowmaker's Grappling Hook (0x5A n1 m_hitEntityFilter)
+0x0690000000000019,FilterDefaultBlast,the filter an explosion takes when its m_lineOfSightRayCastType names none (statescript_ids combat.blast_filter)
+0x0690000000000029,FilterSwiftStrike,the cast filter of Genji's Swift Strike (0x1DB n8)
+0x069000000000002A,FilterThrown,"the cast filter of thrown volleys: Blizzard (0x64A n8), the Minefield (0x1517)"
+0x069000000000002B,FilterLineOfSight,"a line-of-sight filter that ignores every character (statescript_ids filter.002B): Quick Melee's, Death Blossom's"
+0x069000000000002C,FilterTrackingSight,the tracking ray's line-of-sight filter (statescript_ids filter.002C; Mercy's staff 0x6B)
+0x069000000000002D,FilterDefaultSight,the sight filter a TrackTargets state takes when its m_lineOfSightFilter names none (statescript_ids query.sight_filter)
+0x06900000000000C9,FilterStrictSight,the name the code gave it before the table; not checked against the data
+0x06900000000000F2,FilterPetCast,the cast filter of the Sentry Turret (0x17E n6) and the RIP-Tire (0x232 n30)
+0x0690000000000107,FilterWallProbe,the wall probes' cast filter (Mei's Ice Wall 0x622)
+0x069000000000010B,FilterPass,"FilterPass is the cast filter asset of the engine's pass-through cast (combat.PassArena): the receivers that answer it non-zero are the matrix's 0x...51 (1 / 1, and 0 to every other filter), the barriers' 0x...2A, 0x...A6 and 0x...AD; its entity stage meets entities alone (rayFilters: no category, shapes 1, entity mask 1<<48). No graph (d83) or client code names it."
+0x069000000000010D,FilterTeleporterSight,the line-of-sight override of Symmetra's Teleporter (0x169 n36)
+0x0690000000000112,FilterTranslocator112,a cast filter of Sombra's Translocator (0xC19 n37)
+0x0690000000000113,FilterTranslocator113,a cast filter of Sombra's Translocator (0xC19 n37)
+0x069000000000012A,FilterHalt,the cast filter of Orisa's Halt! orb (0xCCB n6)
+0x069000000000012E,FilterGrapplingClaw,the hit filter of Wrecking Ball's Grappling Claw (0x14E4 n1)
+0x0690000000000130,FilterTurretPlacement,the placement cast of Torbjörn's turret (0x16C5 n57)
+0x06E0000000000017,PackageUI17,front-end UI asset package retained during a match.
+0x06E0000000000029,PackageUI29,"UI asset package retained alongside hero, mode, and map packages."
+0x06E0000000000065,PackageUI65,front-end UI asset package retained during a match.
+0x06E0000000000079,PackageUI79,"UI asset package retained alongside hero, mode, and map packages."
+0x06E00000000000CA,PackageUICA,"UI asset package retained alongside hero, mode, and map packages."
+0x06E00000000000DA,PackageQueueCards,UI asset package used by queue card views.
+0x06E00000000000E6,PackageUIE6,"UI asset package retained alongside hero, mode, and map packages."
+0x0760000000000000,TypeVoiceLine,the GUID of a voice line (06F) less its index
+0x07600000000001F4,VoiceLineLetsTryThatAgain,announcer or hero voice line asset (lets try that again).
+0x07600000000005DA,VoiceLinePrepareToAttack,announcer or hero voice line asset (prepare to attack).
+0x07600000000005DB,VoiceLinePrepareYourDefenses,announcer or hero voice line asset (prepare your defenses).
+0x07600000000005E7,VoiceLineCountdownOne,announcer or hero voice line asset (countdown one).
+0x07600000000005E9,VoiceLineCountdownTwo,announcer or hero voice line asset (countdown two).
+0x07600000000005EA,VoiceLineCountdownThree,announcer or hero voice line asset (countdown three).
+0x07600000000005EB,VoiceLineCountdownFour,announcer or hero voice line asset (countdown four).
+0x07600000000005EC,VoiceLineCountdownFive,announcer or hero voice line asset (countdown five).
+0x07600000000005F1,VoiceLineAttackCommencing,announcer or hero voice line asset (attack commencing).
+0x07600000000005F2,VoiceLineAttackersIncoming,announcer or hero voice line asset (attackers incoming).
+0x07600000000005F3,VoiceLineCaptureTheObjective,announcer or hero voice line asset (capture the objective).
+0x07600000000005F4,VoiceLineDefendTheObjective,announcer or hero voice line asset (defend the objective).
+0x0760000000000622,VoiceLineSixtySecondsRemaining,announcer or hero voice line asset (sixty seconds remaining).
+0x0760000000000623,VoiceLineThirtySecondsRemaining,announcer or hero voice line asset (thirty seconds remaining).
+0x0760000000000624,VoiceLineTenSecondsRemaining,announcer or hero voice line asset (ten seconds remaining).
+0x0760000000000625,VoiceLineOvertime,announcer or hero voice line asset (overtime).
+0x07600000000077BC,VoiceLineFirstRoundLost,announcer or hero voice line asset (first round lost).
+0x07600000000077BE,VoiceLineFirstRoundWon,announcer or hero voice line asset (first round won).
+0x0760000000007A86,VoiceLineAthenaHello,announcer or hero voice line asset (athena hello).
+0x0760000000007B53,VoiceLineRound1CaptureTheObjective,announcer or hero voice line asset (round1 capture the objective).
+0x0760000000007B54,VoiceLineRound2CaptureTheObjective,announcer or hero voice line asset (round2 capture the objective).
+0x0760000000007B55,VoiceLineRound3CaptureTheObjective,announcer or hero voice line asset (round3 capture the objective).
+0x0760000000007BEA,VoiceLineRound2Lost,announcer or hero voice line asset (round2 lost).
+0x0760000000007BEC,VoiceLineRound2Won,announcer or hero voice line asset (round2 won).
+0x07600000000081F0,VoiceLineObjectiveActive,announcer or hero voice line asset (objective active).
+0x0760000000008244,VoiceLineRound3Lost,announcer or hero voice line asset (round3 lost).
+0x0760000000008247,VoiceLineRound3Won,announcer or hero voice line asset (round3 won).
+0x0760000000008408,VoiceLineScoreOne,announcer or hero voice line asset (score one).
+0x0760000000008409,VoiceLineScoreThree,announcer or hero voice line asset (score three).
+0x076000000000840A,VoiceLineScoreTwo,announcer or hero voice line asset (score two).
+0x076000000000840B,VoiceLineScoreNine,announcer or hero voice line asset (score nine).
+0x076000000000840C,VoiceLineScoreFour,announcer or hero voice line asset (score four).
+0x076000000000840D,VoiceLineScoreEight,announcer or hero voice line asset (score eight).
+0x076000000000840E,VoiceLineScoreSeven,announcer or hero voice line asset (score seven).
+0x076000000000840F,VoiceLineScoreSix,announcer or hero voice line asset (score six).
+0x0760000000008410,VoiceLineScoreFive,announcer or hero voice line asset (score five).
+0x0760000000008411,VoiceLineScoreTen,announcer or hero voice line asset (score ten).
+0x0760000000008426,VoiceLineScoreToOne,announcer or hero voice line asset (score to one).
+0x0760000000008427,VoiceLineScoreZero,announcer or hero voice line asset (score zero).
+0x0760000000008429,VoiceLineScoreToFour,announcer or hero voice line asset (score to four).
+0x076000000000842A,VoiceLineScoreToTwo,announcer or hero voice line asset (score to two).
+0x076000000000842B,VoiceLineScoreToFive,announcer or hero voice line asset (score to five).
+0x076000000000842C,VoiceLineScoreToThree,announcer or hero voice line asset (score to three).
+0x0760000000008431,VoiceLineScoreToZero,announcer or hero voice line asset (score to zero).
+0x0760000000008446,VoiceLineFinalScore,announcer or hero voice line asset (final score).
+0x0760000000008447,VoiceLineScore,announcer or hero voice line asset (score).
+0x0760000000008467,VoiceLineAttacking,announcer or hero voice line asset (attacking).
+0x0760000000008468,VoiceLineDefending,announcer or hero voice line asset (defending).
+0x076000000000FE18,VoiceLineNumberOne,announcer or hero voice line asset (number one).
+0x076000000000FE19,VoiceLineNumberTwo,announcer or hero voice line asset (number two).
+0x076000000000FE1A,VoiceLineNumberThree,announcer or hero voice line asset (number three).
+0x076000000000FE1B,VoiceLineNumberFour,announcer or hero voice line asset (number four).
+0x076000000000FE1C,VoiceLineNumberFive,announcer or hero voice line asset (number five).
+0x076000000000FE1D,VoiceLineNumberSix,announcer or hero voice line asset (number six).
+0x076000000000FE1E,VoiceLineNumberSeven,announcer or hero voice line asset (number seven).
+0x076000000000FE1F,VoiceLineNumberEight,announcer or hero voice line asset (number eight).
+0x076000000000FE20,VoiceLineNumberNine,announcer or hero voice line asset (number nine).
+0x076000000000FE21,VoiceLineNumberTen,announcer or hero voice line asset (number ten).
+0x0790000000000000,TypeMapHeader,TypeMapHeader is the type of a map header; the map it heads is MapBase | its index.
+0x07A000000000001D,VoiceSetAthena,"Athena's voice set (m_voiceFirstName ""Athena""), the game mode entity's"
+0x07A0000000000156,VoiceSetUprising,the voice set Uprising's 0xD28 n214 names
+0x07A0000000000188,VoiceSetSetDressing,the voice set the set dressing 0xF65 n38 names
+0x07A000000000019F,VoiceSetReyes,"the voice set with m_voiceLastName ""Reyes"" (0xCBA5)"
+0x0800000000000000,TypeMap,the type's base GUID (index 0)
+0x080000000000005B,MapTempleOfAnubis,Temple of Anubis
+0x08000000000000D4,MapKingsRow,King's Row
+0x0800000000000165,MapHanamura,Hanamura
+0x0800000000000184,MapWatchpointGibraltar,Watchpoint: Gibraltar
+0x08000000000001D4,MapNumbani,Numbani
+0x08000000000001DB,MapVolskayaIndustries,Volskaya Industries
+0x08000000000002AF,MapHollywood,Hollywood
+0x08000000000002C3,MapDorado,Dorado
+0x08000000000004B7,MapNepal,Nepal
+0x08000000000005BB,MapRoute66,Route 66
+0x0800000000000661,MapTutorial,Tutorial
+0x0800000000000662,MapLijiangTower,Lijiang Tower
+0x080000000000066D,MapIlios,Ilios
+0x0800000000000688,MapPracticeRange,Practice Range
+0x080000000000068D,MapEichenwalde,Eichenwalde
+0x080000000000069E,MapOasis,Oasis
+0x08000000000006B3,MapEstadioDasRas,Estádio das Rãs
+0x08000000000006B5,MapHanamuraWinter,"Hanamura (Winter), the event variant that replaces Hanamura (lobby_mapswaps_174.json)"
+0x08000000000006C9,MapJunkensteinsRevenge,Junkenstein's Revenge
+0x08000000000006D1,MapEcopointAntarctica,Ecopoint: Antarctica
+0x08000000000006D3,MapHorizonLunarColony,Horizon Lunar Colony
+0x08000000000006FE,MapKingsRowArchives,"King's Row (Archives), Uprising's map"
+0x0800000000000745,MapLijiangGarden,Lijiang Garden
+0x0800000000000756,MapJunkertown,Junkertown
+0x080000000000075E,MapBlizzardWorld,Blizzard World
+0x080000000000079F,MapRialtoArchives,"Rialto (Archives) at night, Retribution's map"
+0x08000000000007E2,MapBusan,Busan
+0x08000000000007FD,MapNepalVillageWinter,Nepal Village (Winter)
+0x0800000000000801,MapMenuJunkertown,Menu/Junkertown
+0x0800000000000871,MapRialto,Rialto
+0x0800000000000A44,MapHavana,Havana
+0x0800000000000A84,MapRoute66CanyonLobby,"Route 66 (Canyon_Lobby_Final), as the install names it"
+0x0800000000000AFE,MapHavanaStormRising,"Havana of Storm Rising (PVE, data/game_maplist_174.json)"
+0x0800000000000C44,MapWorkshopExpanse,Workshop Expanse
+0x0800000000000D86,MapKanezakaLobby,Kanezaka (Lobby)
+0x0800000000000DBC,MapKanezakaDBC,Kanezaka
+0x0830000000000002,PotgSharpshooter,the Play of the Game category SHARPSHOOTER (its m_description)
+0x0830000000000003,PotgResurrection,"the Play of the Game category RESURRECTION (its m_description 0x4127) Mercy's Resurrect scores (0xCA n16, 0xCB n30)"
+0x086000000000001F,StatHeroEliminations,"a stat a mission's hero lists name (data/game_stats_174.json, mode 0x25); StatEliminations sums it over the heroes in the game's data (STUStat m_statClass)"
+0x0860000000000021,StatTimePlayed,"StatTimePlayed is a hero's lifetime ""Time Played"" (062/021), in seconds.; StatTimePlayed is a hero's seconds played (the career's ""Time Played""); no board list names it, the match adds it at a hero switch and at the game over."
+0x0860000000000022,StatEliminationsMostInLife,Eliminations - Most in Life
+0x0860000000000025,StatEliminations,a player stat of 0051.054 (the per-match ones the board lists in most modes)
+0x0860000000000029,StatDeaths,a player stat of 0051.054 (the per-match ones the board lists in most modes)
+0x086000000000002A,StatDeaths2A,"Deaths, the counter of the stat event 3 (StatDeaths is the total over it)"
+0x086000000000002B,StatFinalBlows,"a hero stat every hero's list has, as the board names it"
+0x086000000000002D,StatSoloKills,Solo Kills
+0x086000000000002F,StatWeaponAccuracy,"a hero stat every hero's list has, as the board names it (the list's first, a fraction the board shows as a percentage)"
+0x0860000000000030,StatShotsFired,Shots Fired
+0x0860000000000031,StatShotsHit,Shots Hit
+0x0860000000000035,StatAllDamageMostInLife,All Damage Done - Most in Life
+0x0860000000000038,StatGamesPlayed,Games Played
+0x0860000000000039,StatMatchesWon,"StatMatchesWon is a hero's ""Matches won"" (062/039). The career profile's role tables sum a hero stat per role themselves, as they do with the time played: ""Matches won"" of a role is 062/713, the sum of 062/039. Our wins are per role queue, so each role's go on one hero of the role."
+0x086000000000008D,StatMapWins,"Map Wins, a map line of the career (27202 )"
+0x0860000000000092,StatMapEnters,"Map Enters, a map line of the career (27202 )"
+0x0860000000000095,StatGameLeaves,"Game Leaves, a map line of the career (27202 )"
+0x086000000000017D,StatCriticalHitKills,Critical Hit Kills
+0x0860000000000191,StatDamageTaken,"the stat's m_name: ""Damage Taken"""
+0x08600000000001BB,StatWeaponAccuracyBest,"Weapon Accuracy - Best in Game; StatWeaponAccuracyBest is Weapon Accuracy - Best in Game, a stored best of event 10 whose operator is a ratio (derived 0, operator 1, update 1, frame 2): no sum of its event (graph.Store.StatsOf leaves it out), so the record makes it from its shots, the match's accuracy (Career)."
+0x08600000000001BF,StatAllDamage,All Damage Done
+0x08600000000001C1,StatHeroHealing,"a stat a mission's hero lists name (data/game_stats_174.json, mode 0x25); StatHealing sums it over the heroes in the game's data (STUStat m_statClass)"
+0x08600000000001D1,StatHealing,a player stat of 0051.054 (the per-match ones the board lists in most modes)
+0x0860000000000223,StatKillstreakBest,"a hero stat every hero's list has, as the board names it"
+0x08600000000002B3,StatDragonbladeKills,Dragonblade Kills
+0x08600000000002B4,StatDragonbladeKillsBest,Dragonblade Kills - Most in Game
+0x08600000000002DB,StatFinalBlowsBest,Final Blows - Most in Game
+0x08600000000002E5,StatInfraSightUptime,Infra-sight Uptime
+0x086000000000031D,StatObjectiveTime31D,"Objective Time, a second stat of that text beside StatObjectiveTime (m_heroesType 1, m_statCategory 1)"
+0x0860000000000326,StatObjectiveKills,a player stat of 0051.054 (the per-match ones the board lists in most modes)
+0x0860000000000327,StatObjectiveTime,"a player stat of 0051.054 (the per-match ones the board lists in most modes), in seconds"
+0x0860000000000362,StatEnvironmentalKills,Environmental Kills
+0x0860000000000365,StatEnvironmentalDeaths,Environmental Deaths
+0x086000000000036D,StatMedalsBronze,Medals - Bronze
+0x086000000000036E,StatMedalsSilver,Medals - Silver
+0x086000000000036F,StatMedalsGold,Medals - Gold
+0x0860000000000373,StatMedals,Medals
+0x0860000000000375,StatCards,Cards
+0x08600000000003CC,StatTimeOnFire,Time Spent on Fire
+0x08600000000003D4,StatOffensiveAssists,Offensive Assists
+0x08600000000003DE,StatCriticalHits,Critical Hits
+0x0860000000000425,StatAssists,Assists
+0x086000000000042D,StatGamesTied,Games Tied
+0x0860000000000435,StatMapTies,"Map Ties, a map line of the career (27202 )"
+0x08600000000004B7,StatHeroDamage4B7,"Hero Damage Done, the counter of the stat event 62 (StatHeroDamage is the total over it)"
+0x08600000000004B8,StatHeroDamage,a player stat of 0051.054 (the per-match ones the board lists in most modes)
+0x08600000000004BC,StatHeroDamageMostInLife,Hero Damage Done - Most in Life
+0x08600000000004BE,StatTimePlayedSince112,Time Played Since 1.12
+0x08600000000005F3,StatShotsHitsMissed,Shots Hits + Missed
+0x0860000000000618,StatDamageToTalonSpecials,"the stat's m_name: ""Damage Done to Talon Specials"""
+0x0860000000000619,StatIncapacitations,"the stat's m_name: ""Incapacitations""; 0xF45 n126 adds 1"
+0x086000000000061C,StatDamageTaken61C,"the stat's m_name: ""Damage Taken"", the second stat of that name (0x191 is the first)"
+0x086000000000061D,StatDamageToSpecials,"the stat's m_name: ""Damage to Specials"""
+0x086000000000073F,StatChallengeWins,"the stat a hero challenge counts toward, the recorded one (Ashe's Year of the Tiger 2022, week 1); in 1.74 it counts played plus won matches (a win counts twice), although the profile field is called challenge_wins"
+0x088000000000006C,BoneChargePin,the bone Reinhardt's Charge holds its victim at (graph 0x83 n1 m_parentBone)
+0x09A00000000007AB,ScreenCrossPlayBetaNotice,"1.63's cross-play beta notice, a screen with a second button"
+0x09A00000000007D3,ScreenButton,the name the code gave it before the table; not checked against the data
+0x09A00000000007D7,ScreenSplash,the name the code gave it before the table; not checked against the data
+0x0A00000000000311,ClipHookThrowLevel,"the clip Widowmaker's hook throw (AnimHookThrow, SetWidowmakerBlend) plays when the aim is level"
+0x0A00000000000951,ClipBarrierRest,Reinhardt's barrier clip under no category (set 0x44)
+0x0A00000000000956,ClipBarrierHold,"Reinhardt's barrier hold clip, under AnimCategoryHold (set 0x44)"
+0x0A00000000000D99,ClipWinstonStand,Winston's standing clip (the selector on parameter 0xB7)
+0x0A00000000001207,ClipRoadhogStand,a standing Roadhog's clip (one pose with 0x130A)
+0x0A0000000000120B,ClipRoadhogIdleLayer,the layer Roadhog's tree puts over his standing clip 0x130A
+0x0A00000000001349,ClipRoadhogWalkLeft,Roadhog's walk to the left (the strafe node's left sector)
+0x0A0000000000134A,ClipRoadhogWalkRight,Roadhog's walk to the right (the strafe node's right sector)
+0x0A00000000003844,ClipHookThrowUp,the hook throw's clip for the aim straight up (y 1)
+0x0A00000000003845,ClipHookThrowDown,the hook throw's downward row (y -0.6)
+0x0A00000000003846,ClipHookThrowSide,the hook throw's sideways column (x 0.3)
+0x0A00000000003920,ClipBotBase,the base clip of the bots' set 0x5A8
+0x0A00000000003990,ClipBotUnarmed,"the bots' unarmed pose, arms hung (statescript_ids bots.pose_unarmed)"
+0x0A00000000003A08,ClipBotArmed,"the bots' armed pose, guns held forward (statescript_ids bots.pose_armed)"
+0x0A0000000000543D,ClipWreckingBallStand,Wrecking Ball's standing clip (the selector on parameter 0xB7)
+0x0A00000000007D44,ClipEchoStand,Echo's standing clip (her tree's kind 25 branch)
+0x0A50000000000000,TypeSkinTheme,TypeSkinTheme is a skin theme's GUID type (0A6).
+0x0A5000000000168B,SkinThemeReaperBlackwatch,"the skin theme of Reaper's skin unlock 0x405, m_name ""Blackwatch Reyes""; Retribution's story ruleset forces it"
+0x0A500000000016C7,SkinThemeSoldier76Classic,Soldier: 76's Classic skin (unlock 0x4C7)
+0x0A500000000019B6,SkinThemeCassidyBlackwatch,"the skin theme of Cassidy's skin unlock 0xD05, m_name ""Blackwatch""; Retribution's story ruleset forces it"
+0x0A50000000001B66,SkinThemeTracerUprising,the skin theme Uprising's story ruleset forces on Tracer (m_forcedSkins; its m_associatedHero 0x02E...03)
+0x0A50000000001B7B,SkinThemeMercyUprising,the skin theme Uprising's story ruleset forces on Mercy (m_forcedSkins; its m_associatedHero 0x02E...04)
+0x0A50000000001B7D,SkinThemeGenjiBlackwatch,"the skin theme of Genji's skin unlock 0xF91, m_name ""Blackwatch""; Retribution's story ruleset forces it"
+0x0A50000000001B87,SkinThemeReinhardtUprising,the skin theme Uprising's story ruleset forces on Reinhardt (m_forcedSkins; its m_associatedHero 0x02E...07)
+0x0A50000000001BAD,SkinThemeTorbjornUprising,the skin theme Uprising's story ruleset forces on Torbjörn (m_forcedSkins; its m_associatedHero 0x02E...06)
+0x0A50000000001C75,SkinThemeMoiraBlackwatch,"the skin theme of Moira's skin unlock 0x1386, m_name ""Blackwatch""; Retribution's story ruleset forces it (m_forcedSkins)"
+0x0A50000000002D0F,SkinThemeSymmetraTyrande,Symmetra's Tyrande skin (unlock 0x294E)
+0x0A8800000000006B,UXScreenWhatsNewBadge,UX screen shown by the main menu notice badge presenter.
+0x0A88000000000161,UXScreenWatchButton,UX screen for the Watch button template.
+0x0A9000000000016F,SlotVoiceUp,the voice line wheel's up slot
+0x0A90000000000170,SlotAcknowledge,the logical button ACKNOWLEDGE (its m_name; 45)
+0x0A90000000000172,SlotEmoteUp,the emote wheel's up slot
+0x0A90000000000173,SlotSprayUp,the spray wheel's up slot
+0x0A9000000000019B,SlotVoiceLeft,the voice line wheel's left slot
+0x0A9000000000019C,SlotVoiceDown,the voice line wheel's down slot
+0x0A9000000000019D,SlotVoiceRight,the voice line wheel's right slot
+0x0A9000000000019F,SlotEmoteLeft,the emote wheel's left slot
+0x0A900000000001A0,SlotEmoteDown,the emote wheel's down slot
+0x0A900000000001A1,SlotEmoteRight,the emote wheel's right slot
+0x0A900000000001A3,SlotSprayLeft,the spray wheel's left slot
+0x0A900000000001A4,SlotSprayDown,the spray wheel's down slot
+0x0A900000000001A5,SlotSprayRight,the spray wheel's right slot
+0x0B30000000000019,TeamColor19,a team color (STUTeamColor) with no text
+0x0B90000000000010,LoadoutDeathBlossom,Reaper's Death Blossom (its m_name)
+0x0B900000000000DF,LoadoutCallMech,D.Va's Call Mech (its m_name)
+0x0B90000000000107,LoadoutRocketPunch,Doomfist's Rocket Punch (its m_name)
+0x0B90000000000108,LoadoutMeteorStrike,Doomfist's Meteor Strike (its m_name)
+0x0B9000000000011F,LoadoutSeismicSlam,Doomfist's Seismic Slam (its m_name)
+0x0C0000000000128E,TextureTracerPlayerImage,Tracer's image under IdentifierHeroImagePlayer (data/game_heroes_174.json)
+0x0C00000000006505,TextureTracerIcon,Tracer's image under IdentifierHeroImageIcon (data/game_heroes_174.json)
+0x0C00000000007114,TextureVoiceUpPing,"the ping texture of the voice wheel's up slot (graph 0x686 n114, n119)"
+0x0C00000000007DF7,TextureTracerImageLarge,Tracer's image under IdentifierHeroImageLarge (data/game_heroes_174.json)
+0x0C80000000000001,AnimPayloadWaiting,"a payload's waiting alias (graphs 0xD57, 0x1225)"
+0x0C80000000000002,AnimMei636,an alias Mei's graph 0x636 n15 plays
+0x0C80000000000011,AnimDoorOpenClip,"the alias of a spawn door's opening clip (0.33 s, graph 0xD32)"
+0x0C80000000000015,AnimDoorShutClip,the alias of a door's closing clip (graph 0xD32)
+0x0C8000000000003B,AnimHookThrow,the alias of Widowmaker's Grappling Hook throw (set 0x2A plays it as clip 0x311)
+0x0C80000000000073,AnimBarrierHoldAim,"Reinhardt's barrier hold aim alias (set 0x44), whose aim parameters are 0xB6 and 0x14"
+0x0C80000000000138,AnimPayloadRolling,"a payload's 3 s wheel loop (graphs 0xD57, 0x1225)"
+0x0C8000000000013C,AnimSpecialArrival,the Sniper's and the Assassin's intro cut-scene clip alias (round 24)
+0x0C8000000000043C,AnimIdleFidget,"the idle fidget alias graph 0x2C5 n51 plays on every standing hero, after a random 6-12 s wait (n49)"
+0x0C8000000000045C,AnimSitDown,the sit-down alias of set 0x644
+0x0C800000000004F1,AnimTrooperDoorArrival,"a Trooper's arrival clip through a door (retribution_arrival_roots, with 0x4F3 and 0x4F4)"
+0x0C80000000000501,Anim501,an alias graph 0x1034 n29 plays
+0x0C80000000000502,AnimBob502,an alias B.O.B.'s graph 0x1537 n53 plays
+0x0C80000000000504,AnimBioticOrb504,an alias Moira's Biotic Orb graph 0x10E4 n39 plays
+0x0C80000000000505,AnimBioticOrb505,an alias Moira's Biotic Orb (0x10E4 n38) and Brigitte's Repair Pack (0xEDD n23) play
+0x0C8000000000054C,AnimArrivalDrop,a Retribution unit's arrival drop clip (2.46 m down over 1.03 s in the Trooper's and the Enforcer's sets); round 25 takes it as the landing
+0x0C80000000000552,AnimSniperArrival,"the Sniper's arrival clip (2.5 s, retribution_arrival_roots)"
+0x0C80000000000553,AnimFallLoop,the name the code gave it before the table; not checked against the data
+0x0C8000000000055B,AnimBoatArrival,the boat arrival's clip (data/retribution_encounter_174.json)
+0x0C80000000000586,AnimHeavyAssaultArrival,the Heavy Assault's intro cut-scene clip alias (round 24)
+0x0C8000000000058A,AnimDropshipLand,0x146E state 2
+0x0C80000000000597,AnimDropshipLiftOff,0x146E state 5
+0x0C800000000005A5,AnimBallRollIn,"Wrecking Ball's roll-in alias (graph 0x1203 state 25, under AnimCategoryFullBody)"
+0x0C8800000000008E,SettingsTableReticleType,"the ReticleType enumeration (graph 0x15 n36, n40)"
+0x0C880000000000E0,SettingsTablePlayer,the player settings table the defaults come from
+0x0CA0000000000004,DataNameplates,"the record's class STUGenericSettings_Nameplates (m_nameplateRange, m_healthTimeout)"
+0x0CA000000000012C,DataLobbySettings,"the lobby settings: per region, which map catalog each celebration's main menu shows (internal/casc/scenes.go)"
+0x0CA000000000013B,DataPVEScoring,the record's class STUGenericSettings_PVEScoring (STUGameModeScores with STUGameRulesetDifficultyStars)
+0x0CA0000000000154,DataEventsAsset,"STUGenericSettingsCustomGameConditions: m_targets the events, m_conditions the condition"
+0x0CA0000000000155,DataActionsAsset,STUGenericSettingsCustomGameActions: m_actions the actions
+0x0CA0000000000162,DataValuesAsset,"STUGenericSettingsCustomGameValues: m_values, m_enums the enums, m_cannedStrings the built-in strings"
+0x0CA000000000019D,DataActionsInInstanceAsset,the Workshop's second action list naming the same graphs (STUGenericSettingsCustomGameActionsInInstance)
+0x0CA00000000001A5,DataCommWheel,the record's class STUGenericSettings_CommWheel (STUGenericSettings_CommWheelIcon entries)
+0x0CA00000000001D5,DataExtensionsAsset,the Workshop's extensions (STUGenericSettingsCustomGameExtensions)
+0x0D0000000000011F,ModelWidowmaker,Widowmaker's model (EntityWidowmaker's)
+0x0D6000000000003A,TagBarrier,"the tag every barrier carries (Reinhardt's 0x11A, Winston's 0x1C3, Brigitte's 0x2284, Sigma's 0x2D25), which Blizzard's sight passes through"
+0x0D60000000000069,TagPilotedPet,"the tag of the pets a hero rides (RIP-Tire 0x39C, D.Va's mech 0x407), which Quick Melee (0x43 n43) matches"
+0x0D6000000000007D,TagPotgIntro,"TagPotgIntro is the target tag of the map's Play of the Game intro marker: 0x3CA n6 hands it to 0x3B6 as #2797, whose n12 (STUConfigVarFindEntity) takes the first entity carrying it as the intro's stage #1359."
+0x0D600000000000F6,TagStoryVoice,the name the code gave it before the table; not checked against the data
+0x0D60000000000145,TagUndeflectable,"the tag Defense Matrix (0x2CC n7) and Deflect (0x3A3 n17) reject: 17 definitions carry it (Biotic Field, the Sentry Turret, the Minefield mines)"
+0x0D6000000000016D,TagTutorialGuideSpawn,"the tutorial guide's spawn marker (placeable 0xF73, map 0x661)"
+0x0D600000000001A9,TagTutorialGuideBlink1,the tutorial guide's first blink marker (0xB55 n2)
+0x0D600000000001BF,TagTutorialGuideBlink3,the tutorial guide's third blink marker (0xB55 n93)
+0x0D600000000001D2,TagTutorialGuide,"the tag the tutorial guide carries (0x956 n4), which the player's 0xB40 n23 looks for"
+0x0D600000000001E5,TagTutorialGuideBlink2,the tutorial guide's second blink marker (0xB55 n28)
+0x0D600000000002A0,TagPayload,"the tag of the payloads (12 definitions, EntityPayload209A among them); a ground with it changes the ground ray"
+0x0D600000000002A1,TagTutorialPoint,the tutorial's control point (graph 0xB59 keeps its point as it)
+0x0D600000000002AD,TagHealer,"the tag of the healing heroes' bodies: Mercy, Zenyatta, Lúcio, Ana, Brigitte, Moira, Baptiste and Soldier: 76"
+0x0D600000000002CB,TagIceWall,the tag of Mei's Ice Wall (0x932)
+0x0D600000000002E0,TagTutorialBotFirst,"the first of the tags 0x2E0 to 0x2EA the tutorial's bots are given (0xB58 n195, 0xBFA)"
+0x0D600000000002FC,TagGoalTeam0,the arena ball maps' graph 0xC43 n90 finds GoalTeam0 by this tag (GoalTeam1 by 0x2FD)
+0x0D60000000000302,TagHero,the target tag every hero body carries (statescript_ids tag.hero); the control point's TrackTargets (0xE8E n6) searches for it
+0x0D60000000000310,TagSpawnDefenders,"the spawn points the modes give team 0 (graphs 0xC8C, 0xCE4; the ball mode's team 0)"
+0x0D60000000000341,TagSpawnAttackers,"the spawn points the modes give team 1 (graphs 0xCE4, 0xCE8)"
+0x0D60000000000348,TagUnlock348,an unlock tag Mei's Blizzard (0x64A n18) matches; her emote UnlockEmoteMeiCompanion lists it
+0x0D60000000000356,TagKillVolume,"the kill volumes' tag, which Widowmaker's and Wrecking Ball's grapples reject"
+0x0D60000000000385,TagCryoFreeze,the tag of Mei's Cryo-Freeze block (0x90B)
+0x0D60000000000412,TagHeavyProjectile,"a tag of projectiles Defense Matrix tests (0x2CC n68, n79): Pulse Bomb, the Dragonstrike arrow, the tank shell, Blizzard"
+0x0D6000000000042C,TagSpawn,"the spawn tag every spawn point carries (statescript_ids tag.spawn): the mode graphs' RequiredTargetTag for 0xC8F (0xD76 n49, 0xF4A n478)"
+0x0D60000000000508,TagCover,"TagCover is the target tag of the map's AI points (191 placeables of definition 0x176 on Rialto) the units' behaviour graph 0x13C3 sends them to (n64's search of the 3 nearest, n63's move): DATA, data/map_markers_174.json."
+0x0D6000000000053A,TagBreach,the target tag of Retribution's breach prompt 0x144E (0x105C n70 takes the first entity carrying it)
+0x0D6000000000053C,TagBoarding,the name the code gave it before the table; not checked against the data
+0x0D6000000000055D,TagExtractionPoint,target tag assigned to extraction zone 0x14D4.
+0x0D600000000009CB,TagLoadoutTarget,TagLoadoutTarget is the target tag (0D6) STUConfigVarGetLoadoutInfo type 2 looks for in a loadout's m_tagFilters.
+0x0D80000000000000,TypeIdentifier,"TypeIdentifier is the GUID of an identifier (01C) less its index: a difficulty profile is keyed by identifiers, and an enumerated setting's key and choice are the low 32 bits of one (as the schemas' own enum defaults read, rulesets.Default)."
+0x0D80000000000007,IdentifierParent,statescript identifier (parent)
+0x0D80000000000008,IdentifierX,statescript identifier (x)
+0x0D800000000000D7,IdentifierDuration,statescript identifier (duration)
+0x0D80000000000123,IdentifierDistortionAmount,statescript identifier (distortion amount)
+0x0D8000000000023A,IdentifierAIFirePrimary,the AI's primary fire input (statescript_ids bots.fire_input; m_forWeapon of graph 0x70)
+0x0D80000000000250,IdentifierAIFireSecondary,"the AI's secondary fire input (m_forWeapon, m_forWeaponID; the fire control maps it to button 29)"
+0x0D80000000000317,IdentifierModFirst,m_combatMod of a damage dealt modifier; the others follow it
+0x0D800000000003BF,IdentifierWeaponAttack,statescript identifier (weapon attack)
+0x0D80000000000608,IdentifierHurtHeavy,the criterion the voice graph 0C17 asks at a hit of a tenth of the bot's health or more (its 0011.025 entry)
+0x0D80000000000609,IdentifierHurtLight,the criterion the voice graph 0C17 asks at a hit of less than a tenth of the bot's health
+0x0D8000000000084E,IdentifierDamage,the damage role
+0x0D80000000000850,IdentifierTank,the tank role
+0x0D80000000000851,IdentifierSupport,the support role
+0x0D80000000001078,IdentifierPingAcknowledge,acknowledgement option criterion in ping graph 0x686 n57.
+0x0D8000000000191D,IdentifierHurtPastTwentieth,the criterion the voice graph 0C17 asks at a hit past a twentieth of the bot's health
+0x0D8000000000195E,IdentifierDifficultyNormal,Retribution's Normal difficulty: the mode graph 0x100B n77 sets #9948e to 0 for it; the units' STUAIDifficultyProfile list names it
+0x0D8000000000195F,IdentifierDifficultyHard,Retribution's Hard difficulty (#9948e 1)
+0x0D80000000001960,IdentifierDifficultyLegendary,Retribution's Legendary difficulty (#9948e 3)
+0x0D800000000019C4,IdentifierDeflectedTag,the tag of a projectile a deflection turned back: 0x96B n51 and 0x1101 n12 hold it for a projectile whose owner is not its first one; Their Own Worst Enemy (0x3A3 n112) looks for it in the kill's tags
+0x0D80000000001CF2,IdentifierSpawnerTutorialBot171,the m_spawnerID of the tutorial's spawner of HeroTrainingBot171 (graph 0xB58 n196)
+0x0D80000000001CF5,IdentifierSpawnerTutorialBot172,the m_spawnerID of the tutorial's spawner of HeroTrainingBot172 (graph 0xB58 n216)
+0x0D80000000001DC0,IdentifierBioticFieldHeal,"the tag of the Biotic Field's heal (aura 0x25F's ModifyHealth, 0x0B3C pos 0)"
+0x0D80000000001E56,IdentifierLucioHoldForCrossfade,"Lúcio's option Hold for Crossfade (#7766, his songs' switch)"
+0x0D80000000001ED3,IdentifierAssaultCase1ED3,a case of the Assault graph 0xC35's switch (n19) and a value graph 0x7EE n131 holds
+0x0D8000000000202F,IdentifierCriterionFiring,a criterion graph 0x4B holds while its firing entities are set (StateCriteria m_identifier)
+0x0D8000000000218C,IdentifierFlagAtBase,the flag graph 0xCDE's state at its base (a case of n2's switch)
+0x0D8000000000218D,IdentifierFlagCarried,the flag graph 0xCDE's state carried (a case of n2's switch)
+0x0D80000000002267,IdentifierForceNameplateVisible,statescript identifier (force nameplate visible)
+0x0D80000000002501,IdentifierLucioBackwardsWallRide,"Lúcio's option Allow backwards wall ride (#9473, his wall-ride entry's NoGate)"
+0x0D8000000000254B,IdentifierHealthScaleCode,"code-synced identifier for body health scalar (graph 0033 state 13, scaled by custom game health ruleset)."
+0x0D8000000000255F,IdentifierHitReaction,"the hit reaction id (STUStatescriptStateAIHitReactions m_reactTypeID, STUStatescriptActionFindAnimation m_reactID)"
+0x0D800000000026DF,IdentifierDifficultyExpert,Retribution's Expert difficulty (#9948e 2)
+0x0D8000000000278A,IdentifierEntryLine,an encounter entry's voice line (0x128A #10122: n41)
+0x0D800000000027CA,IdentifierFlagAllHeroes,the flag Retribution's 0x100B sets for the encounter with every hero (n199)
+0x0D80000000002841,IdentifierCriterion2841,"a criterion (StateCriteria m_identifier) graphs of Junkenstein's Revenge, King's Row and Rialto hold"
+0x0D8000000000294C,IdentifierFlagStory,the flag Retribution's 0x100B sets for the story encounter (n198)
+0x0D80000000002AC4,IdentifierMeteorStrikeTag,"the tag of Doomfist's Meteor Strike's damage (0xC51 n7, n137)"
+0x0D80000000002C26,IdentifierRocketPunchTag,the tag of Doomfist's Rocket Punch's damage (0xD07 n14; 0xD06 n95)
+0x0D80000000002FE3,IdentifierDVaHoldBoosters,"D.Va's option to hold for boosters (#12259, default 0)"
+0x0D80000000003171,IdentifierSpawnEvery,"an encounter entry's wait between spawns (0x128A #12657: n2's, +1.01 s)"
+0x0D80000000003174,IdentifierSpawnTotal,an encounter entry's spawn budget (0x128A #12660: n4's test; the spawns' m_finishAfterSpawnOverCost)
+0x0D80000000003191,IdentifierSpawnAlive,the budget of an encounter entry's living units (0x128A #12689; the spawns' m_requestedSpawnCost)
+0x0D800000000031FB,IdentifierStaticSpawnSniper,the spawn group of Retribution's sniper spots (0x20DD)
+0x0D800000000031FD,IdentifierStaticSpawnAssassin,the spawn group of Retribution's assassin spots
+0x0D800000000031FE,IdentifierHeavySpot,the spawn group of Retribution's heavy assault spots
+0x0D8000000000320F,IdentifierStaticSpawnGunship,the spawn group of Retribution's gunship: its units drop on ropes from its hover
+0x0D80000000003247,IdentifierMaxFightDuration,"an encounter entry's longest (0x128A, the Archives' encounter director, #12871: n3's wait, after which n45/n57 may end the entry)"
+0x0D80000000003248,IdentifierMinFightDuration,an encounter entry's shortest (0x128A #12872: n7's wait before n34/n39 may end it)
+0x0D800000000032D9,IdentifierSpawnNearest,the nearest an encounter entry's spawns are (0x128A #13017; the spawns' m_minFlow)
+0x0D800000000032DA,IdentifierSpawnFarthest,the farthest an encounter entry's spawns are (0x128A #13018; the spawns' m_maxFlow)
+0x0D800000000032F8,IdentifierTakingOff,statescript identifier (taking off)
+0x0D800000000033C1,IdentifierStartDelay,an encounter entry's first wait (0x128A #13249: n25)
+0x0D800000000034EB,IdentifierBroadcastEventIdentifier,the identifier an encounter entry tells the doors at its start in MessageDoor (0x128A #13547: n26 -> n27)
+0x0D800000000034FC,IdentifierWaitDead,"whether an encounter entry waits for its units all dead (0x128A #13564: n5/n38, round 25)"
+0x0D8000000000350A,IdentifierUseEnforcer,an override of 0x128A's schema the server keeps only for its default
+0x0D8000000000350B,IdentifierEncounter350B,"an override of the encounter director 0x128A's schema (bool, default 1), n12's condition"
+0x0D8000000000352B,IdentifierNextEntry,the encounter entry 0x1289 runs after this one (0x128A #13611: n32 -> n33)
+0x0D80000000003538,IdentifierCountAlive,"whether an encounter entry counts the living against IdentifierEndAlive (0x128A #13624: n35/n38, round 25)"
+0x0D80000000003544,IdentifierEndAlive,the living units an encounter entry ends at or under (0x128A #13636: n34/n39)
+0x0D80000000003574,IdentifierSortOrder,the logo's binding: 1 shows it
+0x0D800000000035C0,IdentifierUseEncounterCostTowardBudget,an encounter entry's m_useEncounterCostTowardBudget (0x128A's spawn requests; default 0)
+0x0D800000000035D0,IdentifierStopDead,"whether an encounter entry stops its spawns when all are dead (0x128A #13776: n37, round 25)"
+0x0D80000000003759,IdentifierStaticSpawnBoat,the spawn group of Retribution's boat: its units are the passengers
+0x0D80000000003769,IdentifierVoicePreWait,"an encounter entry's voice line wait, m_preWait of 0x128A n36 (default 2)"
+0x0D8000000000378D,IdentifierEntryMessage,an encounter entry's message to the game mode (0x128A #14221: n65)
+0x0D80000000003791,IdentifierEndFightGameEvent,the identifier an encounter entry tells the doors at its end in MessageDoor (0x128A #14225: n51 -> n50)
+0x0D800000000037F0,IdentifierSpawnPostFillDelayMin,an encounter entry's m_spawnPostFillDelayMin (0x128A's spawn requests; default 0.25)
+0x0D800000000037F1,IdentifierSpawnPostFillDelayMax,an encounter entry's m_spawnPostFillDelayMax (0x128A's spawn requests; default 0.5)
+0x0D8000000000390E,IdentifierFewUnits,"the most units alive at which an encounter entry's longest ends it (0x128A #14606: n57, round 25)"
+0x0D8000000000390F,IdentifierStopLongest,"whether an encounter entry stops its spawns once its longest is over (0x128A #14607: n37, round 25)"
+0x0D8000000000393C,IdentifierEndHoldoutSpawning,an override of 0x128A's schema the server keeps only for its default
+0x0D80000000003944,IdentifierEndorsementShotCaller,the Shot Caller endorsement (orange)
+0x0D80000000003945,IdentifierEndorsementGoodTeammate,the Good Teammate endorsement (purple)
+0x0D80000000003946,IdentifierEndorsementSportsmanship,the Sportsmanship endorsement (green)
+0x0D80000000003982,IdentifierFinalEscapeSpawning,an override of 0x128A's schema the server keeps only for its default
+0x0D80000000004065,IdentifierGraphOverridesKey,key under which GraphWithOverridesClass stores its target graph.
+0x0D800000000040C7,IdentifierHeroImageIcon,the key of a hero's image STUConfigVarGetHeroIcon reads without the large flag
+0x0D800000000040C8,IdentifierHeroImageLarge,hero image key selected when m_useLargeIcon is set.
+0x0D800000000040C9,IdentifierHeroImagePlayer,hero image key overridden by the local player icon when set.
+0x0D80000000004D4E,IdentifierWorkshopAllTeams,a Workshop team parameter's All Teams: the default team id the client's team lookup gives when a player is on neither (s19_teamof_test)
+0x0D80000000004D4F,IdentifierWorkshopTeam1,Workshop team parameter identifier for Team 1.
+0x0D80000000004D50,IdentifierWorkshopTeam2,a Workshop team parameter's Team 2: STUConfigVarGetTeamFromCGLogicTeam answers 1 for it
+0x0D8000000000536D,IdentifierVMTypeKey,key under which an in-place view model (STUConfigVarTuxViewModel) stores its type.
+0x0D800000000055EB,IdentifierFeatureCustomGameButtons,"an account feature that gates two of a custom game owner's buttons (graph 0xE01, with 0x56F3)"
+0x0D800000000055EC,IdentifierFeatureShareLink,account feature identifier (message 55500) enabling custom game share links.
+0x0D800000000055ED,IdentifierAccountFeature55ED,an account feature the server grants; no 1.74 code or graph reads it
+0x0D800000000055EE,IdentifierAccountFeature55EE,an account feature the server grants; no 1.74 code or graph reads it
+0x0D800000000055F9,IdentifierFeatureMatchHistory,the account feature (message 55500) that allows the match history
+0x0D800000000056F2,IdentifierFeatureCustomGameText,"the account feature (message 55500) that shows custom games' titles and descriptions: graphs 0xDFC, 0xDDB, 0xE2E and 0xE58 set CanViewGameTitle (0x92C5) and CanViewDescription (0x60B5) from it"
+0x0D800000000056F3,IdentifierFeatureCustomGameLinks,"the account feature (message 55500) behind custom game links: graph 0xDFC sets CustomGameLinksEnabled (0x614B) from it, the browser filter 0xE48 its property 0x60AB"
+0x0D80000000006161,IdentifierDefault,statescript identifier (default)
+0x0D800000000062EB,IdentifierImage,the logo's picture
+0x0D800000000064E1,IdentifierMoreInfoCommand,statescript identifier (more info command)
+0x0D800000000068CB,IdentifierWatchCommand,WatchCommand
+0x0D8000000000741D,IdentifierCommunicationMenu,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D8000000000741E,IdentifierEmotes,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D8000000000741F,IdentifierVoiceLines,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D80000000007420,IdentifierSprays,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D80000000007428,IdentifierCommunication,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D80000000007503,IdentifierGroupControl,"a category of the communication options (an identifier the option assets list, STUConfigVarIsLogicalButtonInCategory tests)"
+0x0D8000000000795F,IdentifierShowWhatsNew,"the var whose Stack shows ""What's new?"""
+0x0D80000000008058,IdentifierLucioWallJumpOnRelease,Lúcio's option Wall jump on release (#32856)
+0x0D8000000000843C,IdentifierPoolQuickPlay,"the quick_play pool, as 58501 lists the pools"
+0x0D8000000000843D,IdentifierPoolCompetitive,"the competitive pool, as 58501 lists the pools"
+0x0D800000000089C3,IdentifierActiveCelebration,statescript identifier (active celebration)
+0x0D8000000000948D,IdentifierFeatureChat,the account feature (message 55500) that allows sending chat and whispers
+0x0D8000000000A1C7,IdentifierAbilityTimerRingOpacity,statescript identifier (ability timer ring opacity)
+0x0D90932986F7CB95,BundleSettings,the name the code gave it before the table; not checked against the data
+0x0D9096904CFBAE58,BundleChallengeStrings,"1.74's bundle of the challenge strings, in every language"
+0x0DA0000000000001,HitPartRightLeg01,hit part mapped to right-leg hit reaction category.
+0x0DA0000000000002,HitPartLeftLeg02,hit part mapped to left-leg hit reaction category.
+0x0DA0000000000005,HitPartRightLeg05,hit part mapped to right-leg hit reaction category.
+0x0DA0000000000006,HitPartLeftLeg06,hit part mapped to left-leg hit reaction category.
+0x0DA0000000000007,HitPartRightArm,"right arm hit region (x +0.5 m, y 1.1 to 1.8 m in model frame)."
+0x0DA0000000000008,HitPartLeftArm,"left arm hit region (x -0.45 m, y 1.0 to 2.2 m in model frame)."
+0x0DA000000000000D,HitPartHead,"the critical hit region: the head (every hero's body has one, 1.68 m up on average); a body's STUHealthComponent pairs it with the critical multiplier (m_critRegions)"
+0x0DA000000000001D,HitPartRightLeg,"right leg hit region (x +0.34 m, y 0.3 to 1.0 m in model frame)."
+0x0DA000000000001E,HitPartLeftLeg,"left leg hit region (x -0.34 m, y 0.3 to 1.0 m in model frame)."
+0x0DA000000000001F,HitPartRightBack,"upper-right back hit region (x +0.07 m, z -0.17 m, y 1.57 m in model frame)."
+0x0DA0000000000020,HitPartLeftBack,"upper-left back hit region (x -0.11 m, z -0.14 m, y 1.57 m in model frame)."
+0x0DA0000000000021,HitPartRightFront,"upper-right chest hit region (x +0.11 m, z +0.13 m, y 1.56 m in model frame)."
+0x0DA0000000000022,HitPartLeftFront,"upper-left chest hit region (x -0.10 m, z +0.13 m, y 1.56 m in model frame)."
+0x0DC0000000000001,HardPointTarget,"HardPointTarget is the hard point a made shooter aims at on its target: the one Symmetra's turret beam ends at (0x1590 n9 m_end, pl7). the engine's aim of a made pawn at its engaged target (the AI states are client stubs)."
+0x0DC0000000000006,HardPointBarrel,the barrel hard point: Tracer's Pulse Pistols' muzzles (0x16 n12) and the turret beam's start
+0x0DC0000000000029,HardPoint29,a hard point Widowmaker's Venom Mine effect (0x56 n11) and Reinhardt's Barrier Field (made at it) use
+0x0DC0000000000055,HardPointHand,the hand hard point Widowmaker's Grappling Hook throw poses (body 0x1C)
+0x0DC0000000000077,HardPointLucioWeapon,the hard point of Lúcio's Sonic Amplifier effect (0x776 n35)
+0x0DD0000000000000,TypeMapChunk,the GUID of a map chunk (0BC) less its index: chunk type << 32 | the map's index
+0x0DE0000000000360,TextBadName,UI notice text for invalid player name format.
+0x0DE0000000000365,TextSent,UI notice text for sent invitation.
+0x0DE0000000000399,TextPulsePistols,weapon name text asset for Pulse Pistols.
+0x0DE0000000000939,TextWantsToAttackPoint,chat template text for attacking the control point.
+0x0DE0000000000E3B,TextRestarted,UI notice text for moderator-triggered custom game restart.
+0x0DE0000000000E3C,TextSettingsLater,UI notice text for pending custom game setting changes.
+0x0DE00000000017B6,TextAlreadyFriends,UI notice text when target player is already a friend.
+0x0DE0000000001BA2,TextUnderstood,chat template text for acknowledge/understood callout.
+0x0DE0000000002314,TextTeam1,label text asset for Team 1.
+0x0DE0000000004563,TextFirstWinLabel,XP reward row label text for first win of the day.
+0x0DE00000000045AE,TextKickedBanned,TextKickedBanned is the client's text for an account that has been banned.
+0x0DE00000000045AF,TextKickedByAdmin,disconnect text asset when session is ended by service administration.
+0x0DE00000000068AF,TextTrooper,the Trooper's name (its hero record's m_externalName)
+0x0DE0000000006DEB,TextSniper,the Sniper's name
+0x0DE0000000006E45,TextHeavyAssault,the Heavy Assault's name
+0x0DE0000000006E6A,TextAssassin,the Assassin's name
+0x0DE00000000072DB,TextEnforcer,the Enforcer's name
+0x0DE00000000075D8,TextKickedSuspended,TextKickedSuspended is the client's text for an account that has been suspended.
+0x0DE00000000103BF,TextIncompatibleClient,error text asset for incompatible version load failure.
+0x0DE0000000013A4B,TextCrossPlayBetaLink,the web link of the cross-play beta notice's second button
+0x0DE0000000013A4C,TextCrossPlayBetaLinkText,the text of the cross-play beta notice's second button
+0x0DE0000000013C84,TextSignedInElsewhere,disconnect text asset for concurrent sign-in on another device.
+0x0DE000000001681C,TextButtonLink,the web link of ScreenButton's second button
+0x0DE000000001681D,TextButtonLinkText,the text of ScreenButton's second button
+0x0E90000000000015,ReceiverHealth,default raycast receiver for entities with STUHealthComponent and no explicit receiver.
+0x0E9000000000002A,ReceiverBarrier,"the barriers' ray-cast receiver (Barrier Field 0x11A, the Barrier Projector 0x1C3)"
+0x0E900000000000A3,ReceiverBreakable,default raycast receiver for entities with STUBreakableComponent and no explicit receiver.
+0x0EE0000000000084,VoiceRecallComplete,"recall completion voice stimulus (voice sets 0x03, 0x1C7)."
+0x0EE00000000004A1,VoiceTutorialAthenaHello,tutorial opening announcer voice stimulus (graph 0xB55 n42).
+0x0EE00000000004A2,VoiceTutorialAthenaGuiding,tutorial introduction announcer voice stimulus (graph 0xB55 n43).
+0x0EE00000000004AC,VoiceTutorialAthenaWhereIsShe,tutorial announcer follow-up voice stimulus (graph 0xB55 n45).
+0x0EE00000000004C9,VoiceTutorialGuideNotMoved,tutorial guide idle prompt voice stimulus (graph 0xB56 n84).
+0x0EE0000000000520,VoiceTutorialSprintBegin,tutorial sprint section announcer voice stimulus (graph 0xB58 n46).
+0x0EE0000000000521,VoiceTutorialSprintTry,tutorial sprint instruction announcer voice stimulus (graph 0xB58 n47).
+0x0EE00000000005B3,VoiceTutorialGoToCenter,tutorial center-area prompt voice stimulus (graph 0xB58 n177).
+0x0EE00000000005B8,VoiceTutorialGuideWaitForMe,tutorial guide follow prompt voice stimulus (graph 0xB55 n111).
+0x0EE000000000083F,VoiceRocketPunchSuccessful,Rocket Punch hit confirmation voice stimulus (voice set 0x159).
+0x0EE0000000000951,VoiceBreachStarting,Retribution breach start voice stimulus (graph 0x105C n13).
+0x0EE0000000000973,VoiceBarkFormUp,NPC squad regroup bark voice stimulus (voice set 0x188).
+0x0EE00000000009B5,VoiceCallDropship,NPC dropship reinforcement callout voice stimulus.
+0x0EE00000000009B6,VoiceCallBoat,NPC boat reinforcement callout voice stimulus.
+0x0EE00000000009B7,VoiceCallCeiling,NPC ceiling entry callout voice stimulus.
+0x0EE00000000009B8,VoiceCallWindow,NPC window entry callout voice stimulus.
+0x0EE00000000009B9,VoiceCallDoor,NPC door entry callout voice stimulus.
+0x0EE00000000009E6,VoiceBarkSpecialSpawned,NPC special unit spawn bark voice stimulus (voice set 0x188).
+0x0EE00000000009F4,VoiceBarkAssassinPinnedTarget,NPC assassin pin bark voice stimulus (voice set 0x1A3).
+0x0F10000000000000,TypeResourceKey,the type's base GUID (index 0)
+0x0F48000000000001,GameValueHealth,the hero stat Health (its m_name; 150 in PvP)
+0x0FD0000000000061,RulesetUprisingStory,the ruleset of Uprising's story cards
+0x0FD0000000000064,RulesetUprisingAllHeroes,the ruleset of Uprising's All Heroes cards
+0x0FD000000000006F,RulesetDeathmatch,the Deathmatch queue's ruleset (data/game_queues_174.json)
+0x0FD000000000008D,RulesetStory,the ruleset of Retribution's story cards
+0x0FD000000000009C,RulesetAll,the ruleset of Retribution's All Heroes cards
+0x0FD00000000000B0,RulesetStormRisingStory,The ruleset of Storm Rising Story cards
+0x0FD00000000000F9,RulesetGlassCannon,the ruleset of Uprising's Glass Cannon challenge
+0x0FD00000000000FD,RulesetSurgicalStrike,the ruleset of Retribution's Surgical Strike challenge
+0x0FD00000000000FF,RulesetMoltenCores,the ruleset of Uprising's Molten Cores challenge
+0x0FD0000000000103,RulesetCloseQuarters,the ruleset of Retribution's Close Quarters challenge
+0x0FD000000000012E,RulesetBulletproofBarriers,the ruleset of Uprising's Bulletproof Barriers challenge
+0x0FD000000000012F,RulesetSympathyGains,the ruleset of Retribution's Sympathy Gains challenge

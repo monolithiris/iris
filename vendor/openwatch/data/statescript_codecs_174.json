@@ -1,0 +1,5566 @@
+{
+ "classes": {
+  "00F3426A": {
+   "name": "STUStatescriptStateUXEndOfMatchLeaderboard",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "01178155": {
+   "name": "STUStatescriptStateRelay",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "019E0826": {
+   "name": "STUStatescriptStateRaycast",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "01D67FA0": {
+   "name": "STUStatescriptStateShockwave",
+   "stec": false,
+   "codec": "shockwave",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_list"
+    },
+    {
+     "op": "if",
+     "c": "has_list",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "n"
+      },
+      {
+       "op": "repeat",
+       "count": "n",
+       "f": "items",
+       "body": [
+        {
+         "op": "w_u16",
+         "f": "a"
+        },
+        {
+         "op": "bits",
+         "n": 16,
+         "f": "b"
+        },
+        {
+         "op": "bits",
+         "n": 32,
+         "f": "c"
+        }
+       ]
+      },
+      {
+       "op": "f32",
+       "f": "f"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "026ED8D3": {
+   "name": "STUStatescriptStatePreloadHero",
+   "stec": false,
+   "codec": "026ED8D3",
+   "layout": null,
+   "status": "UNVERIFIED"
+  },
+  "02C1DDC9": {
+   "name": "STUStatescriptStateUXLobbyBNetAuthenticator",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "02F7FEA4": {
+   "name": "STUStatescriptStateUXMatchRecap",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "03426D92": {
+   "name": "STUStatescriptStateUXCustomGameSettingsPresets",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "05214976": {
+   "name": "STUStatescriptStateScreenDirectionalEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "06049168": {
+   "name": "STUStatescriptStateUXSubtitlesOn",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "064D4DE7": {
+   "name": "STUStatescriptStateDisableRagdollReset",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "066B4605": {
+   "name": "STUStatescriptStateAIFaceAim",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "06AB2ECE": {
+   "name": "STUStatescriptStateForceSoundImportance",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "07AD90EE": {
+   "name": "STUStatescriptStateForEach",
+   "stec": false,
+   "codec": "hits",
+   "layout": [
+    {
+     "op": "w_u16",
+     "f": "n"
+    },
+    {
+     "op": "repeat",
+     "count": "n",
+     "f": "hits",
+     "body": [
+      {
+       "op": "value",
+       "f": "value"
+      },
+      {
+       "op": "entity_id",
+       "f": "entity"
+      },
+      {
+       "op": "if",
+       "c": "valid:entity",
+       "then": [
+        {
+         "op": "var_b",
+         "f": "extra"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "w_u16",
+       "f": "w"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "a"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      }
+     ]
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "flag"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "083A7613": {
+   "name": "STUStatescriptStateSceneBlur",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "09A38079": {
+   "name": "STUStatescriptStateSpatialRegistryReservation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0A6BE10E": {
+   "name": "STUStatescriptStateFilterArray",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0A7690BB": {
+   "name": "STUStatescriptStateUXEndOfMatchGroupUp",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0B22A48A": {
+   "name": "STUStatescriptStateCanSeeTargetFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0B4D7DC7": {
+   "name": "STUStatescriptStateTrackVelocityOfPosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0C3A5D53": {
+   "name": "STUStatescriptStateForProbe",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0C4D460C": {
+   "name": "STUStatescriptStatePathGoal_UseRegisteredSpawnLocationList",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0D146B78": {
+   "name": "STUStatescriptStateUXLeaderboardRanked",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0DB9E66B": {
+   "name": "STUStatescriptStateAssist",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0E4B9278": {
+   "name": "STUStatescriptStateUXOrbisErrorDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0E82BA31": {
+   "name": "STUStatescriptStateUXLookingForGroupBrowser",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0E872701": {
+   "name": "STUStatescriptStatePathGoal_AvoidEnemyInfluence",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0E913A0B": {
+   "name": "STUStatescriptStateHeroSelect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0EC57928": {
+   "name": "STUStatescriptStateDeflectProjectiles",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "0EFA924A": {
+   "name": "STUStatescriptStatePathGoal_CapturePoint",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0F7D981D": {
+   "name": "STUStatescriptStatePathGoal_OnMainIsland",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "0FAD550D": {
+   "name": "STUStatescriptStateEnableStatTracking",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "109D2FB6": {
+   "name": "STUStatescriptStateProxyDone",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "109F9DE0": {
+   "name": "STUStatescriptStateAIBotEndOfMatchVoting",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "12F037C4": {
+   "name": "STUStatescriptStateManageScripts",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1324EA40": {
+   "name": "STUStatescriptStatePlaySound",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "14611C1B": {
+   "name": "STUStatescriptStateSuspendAIPerception",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "15497AFF": {
+   "name": "STUStatescriptStateUXPendingRoleQueue",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "15F1260F": {
+   "name": "STUStatescriptStateUseControllerOwnedProjectiles",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "160F2578": {
+   "name": "STUStatescriptStateFindEntities",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1623C620": {
+   "name": "STUStatescriptStateUXEndorsePlayers",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "164EF13B": {
+   "name": "STUStatescriptStateTrackRay",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "17744A90": {
+   "name": "STUStatescriptStateGrowHealthPoolMax",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "17CDBE5B": {
+   "name": "STUStatescriptStateAIClaimHealthpack",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "194D744E": {
+   "name": "STUStatescriptStatePathConstraint_TowardTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1973FD2E": {
+   "name": "STUStatescriptStateDropshipMover",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1A74D480": {
+   "name": "STUStatescriptStateAISoundListener",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1B0E6B4D": {
+   "name": "STUStatescriptStateAlliedSpectateCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1B2CD7F2": {
+   "name": "STUStatescriptStateForceSyncVars",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1B93D61B": {
+   "name": "STUStatescriptStateSceneColorize",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "1C2FB897": {
+   "name": "STUStatescriptStateMovementModObject",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1CBE1CD3": {
+   "name": "STUStatescriptStatePathGoal_HintVolume",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1CDC2903": {
+   "name": "STUStatescriptStateAISpawnSmartObjectLocs",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "1E04B9D0": {
+   "name": "STUStatescriptStateUXProfileOverview",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1E0773EB": {
+   "name": "STUStatescriptStateUXScreenSpacePosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1E356736": {
+   "name": "STUStatescriptStateOverrideFallDamage",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "1F5ED928": {
+   "name": "STUStatescriptStateVoxelClimb",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "200B27C5": {
+   "name": "STUStatescriptStateTargetSelectorRange",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "20F2BE41": {
+   "name": "STUStatescriptStateUXLookingForGroupCreate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2107AF60": {
+   "name": "STUStatescriptStateFindGrapple",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "21E37865": {
+   "name": "STUStatescriptStateDrawDebugLine",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "22A41FC8": {
+   "name": "STUStatescriptStateUXCustomGameLobby",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "233CCBB6": {
+   "name": "STUStatescriptStateAIAccuracyMod",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "236136A0": {
+   "name": "STUStatescriptStateUXLobbyShowModeSplashScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "237C535A": {
+   "name": "STUStatescriptStateUXReplayViewerMatches",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "239B1E64": {
+   "name": "STUStatescriptStateCounter",
+   "stec": false,
+   "codec": "239B1E64",
+   "layout": [
+    {
+     "op": "var_b",
+     "f": "value"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "flag"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "23A00A53": {
+   "name": "STUStatescriptStateTargetEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "23A661BD": {
+   "name": "STUStatescriptStateDataFlowMapping",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "23EE021C": {
+   "name": "STUStatescriptStateAutoFacing",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "249111F7": {
+   "name": "STUStatescriptStateSpawnRequestOneShot",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "250A27EF": {
+   "name": "STUStatescriptStateAIMissionFlowObjective",
+   "stec": false,
+   "codec": "subscript",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "child"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "flag"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "25CBEFB0": {
+   "name": "STUStatescriptStateCGLogicValues",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "2685961F": {
+   "name": "STUStatescriptStateProductSwitch",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "26AFE55F": {
+   "name": "STUStatescriptStateAIMissionFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "26B87F59": {
+   "name": "STUStatescriptStateAIFitLocomotionAnimation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "26FEED76": {
+   "name": "STUStatescriptStateDebugPreloadPOTG",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "274FF373": {
+   "name": "STUStatescriptStateAIScaleDesiredDPS",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "2822F33B": {
+   "name": "STUStatescriptStateAIRequestStakeoutAssignment",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "28839E23": {
+   "name": "STUStatescriptStateOrbitCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "28CE1C0C": {
+   "name": "STUStatescriptStateUXRoleQueueAnyCard",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "29971B9F": {
+   "name": "STUStatescriptStateUXCustomGameSettingsUserSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2AA4FC1E": {
+   "name": "STUStatescriptStateUXReportPlayerCategory",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2AD65947": {
+   "name": "STUStatescriptStateUXPlayOfTheGame",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2BF5F776": {
+   "name": "STUStatescriptStateVertexChooserRandom",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "2C18F116": {
+   "name": "STUStatescriptStatePathConstraint_ForceRegionLevelExpansion",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "2CBEBF06": {
+   "name": "STUStatescriptStatePet",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "2D3E64AB": {
+   "name": "STUStatescriptStateUXChatControl",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2D5C4AF5": {
+   "name": "STUStatescriptStateLockSlotToCurrentHero",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "2E36F25D": {
+   "name": "STUStatescriptStateAchievementDispatcher",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2F07848F": {
+   "name": "STUStatescriptStateScaleTime",
+   "stec": true,
+   "codec": "value_slot",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "which"
+    },
+    {
+     "op": "bits",
+     "n": 32,
+     "f": "value"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "2F0CC570": {
+   "name": "STUStatescriptStateUXLookingForGroupBrowserFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "2F4E2E3F": {
+   "name": "STUStatescriptStateWatch",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "30004D04": {
+   "name": "STUStatescriptStateUXSuppressAutoJoinFailures",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "30667BB6": {
+   "name": "STUStatescriptStateWaitForRenderFrames",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "30AF26F5": {
+   "name": "STUStatescriptStateOverrideScriptDebuggerInstanceName",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "31582392": {
+   "name": "STUStatescriptStatePathGoal_TacticalVisibility",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "316CFEF2": {
+   "name": "STUStatescriptStateMovementMod",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "31B86E62": {
+   "name": "STUStatescriptStateCreateConsoleCommand",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3201EC4B": {
+   "name": "STUStatescriptReplayActiveIntent",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "32977B87": {
+   "name": "STUStatescriptStateTargetFilterBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "338EF609": {
+   "name": "STUStatescriptStateUXLookingForGroupPartyRoles",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "33A46033": {
+   "name": "STUStatescriptStateInvisible",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "33E40281": {
+   "name": "STUStatescriptStatePathGoal_PreferZone",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "346ABAC0": {
+   "name": "STUStatescriptStateUXConsolePressStart",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "353AF1A9": {
+   "name": "STUStatescriptStateOverrideVoiceDef",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "356628FC": {
+   "name": "STUStatescriptStatePathConstraint_Distance",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "3587F62D": {
+   "name": "STUStatescriptStateUXCustomGameCurrentGameDetails",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "35E573E5": {
+   "name": "STUStatescriptStatePlaySequence",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "369E8692": {
+   "name": "STUStatescriptStateProxyEntrance",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "37072672": {
+   "name": "STUStatescriptStateArrayShuffle",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3716E1D4": {
+   "name": "STUStatescriptStateAimSpeed",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "3776C364": {
+   "name": "STUStatescriptStateAutomationPerfHistoryWait",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "37D754C8": {
+   "name": "STUStatescriptStateSubScript",
+   "stec": false,
+   "codec": "subscript",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "child"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "flag"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "38EE1100": {
+   "name": "STUStatescriptStateSendGameMessage",
+   "stec": false,
+   "codec": "send",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_reply"
+    },
+    {
+     "op": "if",
+     "c": "has_reply",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "reply"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "3BA03E3C": {
+   "name": "STUStatescriptStateUXCustomGameSettingsScripting",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3BC72DE1": {
+   "name": "STUStatescriptStateCameraChase",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "3C319AE4": {
+   "name": "STUStatescriptStateUXPreloadCardWinners",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3C4ABA2A": {
+   "name": "STUStatescriptStatePathGoal_InTacFlowEnvelope",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "3DC4B3B5": {
+   "name": "STUStatescriptStateUXLobbyPlayCardRankedViewSecondary",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3F2E4019": {
+   "name": "STUStatescriptStateUXCustomGameAddBotsDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "3F49AA46": {
+   "name": "STUStatescriptStateAIPathing",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "3F65FB99": {
+   "name": "STUStatescriptStateAddContestingBodyToPoint",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "3F8F8A30": {
+   "name": "STUStatescriptStateUXLobbyBNetLoginCredentials",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "40447ADD": {
+   "name": "STUStatescriptStateForceNonLocalStatsMirroring",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "40E05F6B": {
+   "name": "STUStatescriptStateVoiceStimulus",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "41484EE1": {
+   "name": "STUStatescriptStateValidateColumnHeight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "41B3FC2B": {
+   "name": "STUStatescriptStateHistoryRewinder",
+   "stec": false,
+   "codec": "time16+s64",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 64,
+     "f": "m_0007BF47",
+     "block": "0007BF47"
+    },
+    {
+     "op": "bits",
+     "n": 16,
+     "f": "time"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "41E3C7A7": {
+   "name": "STUStatescriptStateTrackTargets",
+   "stec": false,
+   "codec": "targets",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_list"
+    },
+    {
+     "op": "if",
+     "c": "has_list",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "n"
+      },
+      {
+       "op": "repeat",
+       "count": "n",
+       "f": "targets",
+       "body": [
+        {
+         "op": "bits",
+         "n": 32,
+         "f": "entity"
+        },
+        {
+         "op": "var_b",
+         "f": "age"
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4219B8FA": {
+   "name": "STUStatescriptStateUXLobbyPlayCardRankedView",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "42623635": {
+   "name": "STUStatescriptStateRecordingHighlightPresence",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "42C30E4F": {
+   "name": "STUStatescriptStateUXProductsPurchase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "42C34CF9": {
+   "name": "STUStatescriptStateUXCustomGameScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "431E6901": {
+   "name": "STUStatescriptStateUXPreloadWinningTeam",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "431F3FCC": {
+   "name": "STUStatescriptStateApplyAura",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4326B1D9": {
+   "name": "STUStatescriptStatePreloadHeroUnlockPackage",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "434D6E7F": {
+   "name": "STUStatescriptStateForceSceneHighLOD",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "43994F1B": {
+   "name": "STUStatescriptStateOverrideContactSet",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "43DB06B1": {
+   "name": "STUStatescriptStateValidatePlacement",
+   "stec": false,
+   "codec": "none+u8",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 8,
+     "f": "m_B4802CE3",
+     "block": "B4802CE3"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "441B50E4": {
+   "name": "STUStatescriptStateTrackStatTime",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "44C8FAB7": {
+   "name": "STUStatescriptStateUXProfileMatchHistory",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "44EA779A": {
+   "name": "STUStatescriptStateCameraFaceVelocity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4531992F": {
+   "name": "STUStatescriptStateAimBallistic",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4573639A": {
+   "name": "STUStatescriptStateUXCustomGameDetails",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "459580F2": {
+   "name": "STUStatescriptStateAITrackRegisteredThreats",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "45D3C742": {
+   "name": "STUStatescriptStateForwardModifyHealth",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "473549CA": {
+   "name": "STUStatescriptStateAIOrientationBasic",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "474242FA": {
+   "name": "STUStatescriptStateShowAFKWarning",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4773DA56": {
+   "name": "STUStatescriptStateSuppressMovementPrediction",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "491F6FF1": {
+   "name": "STUStatescriptStateStackAdvanced",
+   "stec": false,
+   "codec": "stack_counter",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "top"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "under"
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "w_u16",
+     "f": "counter"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "498067F9": {
+   "name": "STUStatescriptStateUXCombatLog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4988FCB3": {
+   "name": "STUStatescriptStateUXHeroHelp",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "49C77146": {
+   "name": "STUStatescriptStateAIEncounterActive",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "49D35243": {
+   "name": "STUStatescriptStateUXHeroGalleryScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "49FDF357": {
+   "name": "STUStatescriptStateRestrictLocation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "49FE0019": {
+   "name": "STUStatescriptStateParametricMoveTo",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4A664DF7": {
+   "name": "STUStatescriptStatePathGoal_AvoidSpawnPoison",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4A67370F": {
+   "name": "STUStatescriptStateGenerateMoveToFollowFlightPath",
+   "stec": false,
+   "codec": "none+u16",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 16,
+     "f": "m_index",
+     "block": "AE2D8911"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4A91CB8C": {
+   "name": "STUStatescriptStateWeaponAim",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4B543F0E": {
+   "name": "STUStatescriptStateUXProfileAchievements",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4BBC5D09": {
+   "name": "STUStatescriptStateExtender",
+   "stec": false,
+   "codec": "start",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "signed_var",
+       "f": "t"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4BD2E886": {
+   "name": "STUStatescriptStateUXFadePresenter",
+   "stec": false,
+   "codec": "bit",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "value"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4C3BB425": {
+   "name": "STUStatescriptStateTrackMultiBiasFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4C96470A": {
+   "name": "STUStatescriptStateFindGround",
+   "stec": false,
+   "codec": "none+u8",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 8,
+     "f": "m_B4802CE3",
+     "block": "B4802CE3"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4CB43B74": {
+   "name": "STUStatescriptStateMovementAspect_Gravity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4CCB0863": {
+   "name": "STUStatescriptStateUXLobbyExperimentalDetails",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4D076571": {
+   "name": "STUStatescriptStateImpactEffectOverride",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "4DCDA966": {
+   "name": "STUStatescriptStateAIForceThrottleAccel",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4EC1CBD9": {
+   "name": "STUStatescriptStateRegisterAIDirectorVictim",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "4F33D422": {
+   "name": "STUStatescriptStateEnablePhysicsContactListener",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "4FB5B9BB": {
+   "name": "STUStatescriptStateForceWallClockCharacterMovement",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "501733D7": {
+   "name": "STUStatescriptStatePlayHighlightReels",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "50A4471B": {
+   "name": "STUStatescriptStateUXCustomGameBrowser",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "51100004": {
+   "name": "STUStatescriptStatePathGoal_SpatialRegistry",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "51BBFB1B": {
+   "name": "STUStatescriptStateAimAssistScalar",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "531AA630": {
+   "name": "STUStatescriptStateDoNotPerceiveAllies",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "531AE5E5": {
+   "name": "STUStatescriptStateAITask",
+   "stec": false,
+   "codec": "subscript",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "child"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "flag"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "535F09AC": {
+   "name": "STUStatescriptStateSuppressRewindToKillersPerspective",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "53876D49": {
+   "name": "STUStatescriptStateAutomationPlayerEntityWait",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "53970C1C": {
+   "name": "STUStatescriptStateUXMenuSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "54274640": {
+   "name": "STUStatescriptStatePathGoal_PreferNearFriendLocations",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "54632DD5": {
+   "name": "STUStatescriptStateGetTargetPointFromHardpoints",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "54A1A6B6": {
+   "name": "STUStatescriptStateDetachFirstPerson",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "54BBC96C": {
+   "name": "STUStatescriptStateEnableHighlightRequests",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "54DEC953": {
+   "name": "STUStatescriptStateUXCustomGameBrowserFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "54FEB21C": {
+   "name": "STUStatescriptStateWaitForServer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "550D0C5C": {
+   "name": "STUStatescriptStateForEachTarget",
+   "stec": false,
+   "codec": "hits",
+   "layout": [
+    {
+     "op": "w_u16",
+     "f": "n"
+    },
+    {
+     "op": "repeat",
+     "count": "n",
+     "f": "hits",
+     "body": [
+      {
+       "op": "value",
+       "f": "value"
+      },
+      {
+       "op": "entity_id",
+       "f": "entity"
+      },
+      {
+       "op": "if",
+       "c": "valid:entity",
+       "then": [
+        {
+         "op": "var_b",
+         "f": "extra"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "w_u16",
+       "f": "w"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "a"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      }
+     ]
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "flag"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "55EC7C24": {
+   "name": "STUStatescriptStateAIObjective",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "55F72184": {
+   "name": "STUStatescriptStateAlliesTargetFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5671E063": {
+   "name": "STUStatescriptStateUXHeroCustomizationListView_Unlocks",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "56779D28": {
+   "name": "STUStatescriptStateGamePadVibration",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "57BDCAB6": {
+   "name": "STUStatescriptStateCharacterMoverInterference",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "582E0D5F": {
+   "name": "STUStatescriptStateCamera3P",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "58E77FC5": {
+   "name": "STUStatescriptStateClampAnimationLOD",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "594C2D80": {
+   "name": "STUStatescriptStateStack",
+   "stec": false,
+   "codec": "stack",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "top"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "under"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "5A666B1A": {
+   "name": "STUStatescriptStateUXHUDGameMode",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "5A6F0082": {
+   "name": "STUStatescriptStateUXKillCamOverlay",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "5AFB02C7": {
+   "name": "STUStatescriptStatePossessView",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5B83CF25": {
+   "name": "STUStatescriptStatePassCGLogicCondition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5C414402": {
+   "name": "STUStatescriptStateAIRequestAndStartFight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5C5EA990": {
+   "name": "STUStatescriptStateAIOrientationBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5D3D3F51": {
+   "name": "STUStatescriptStateMoveMutatorFormation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "5DF99456": {
+   "name": "STUStatescriptStateHideCosmeticEntity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "5E805B5A": {
+   "name": "STUStatescriptStateArrayPicker",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "5EC27EE3": {
+   "name": "STUStatescriptStateSpawnRequestContinuous",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "5FD84627": {
+   "name": "STUStatescriptStateUXRankedProgression",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "600E3C59": {
+   "name": "STUStatescriptStateMoveMutatorAvoidEdges",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "60201DDD": {
+   "name": "STUStatescriptStatePublishApplicationDataFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "60FC201F": {
+   "name": "STUStatescriptStateCosmeticEntity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "61159CDF": {
+   "name": "STUStatescriptStateUXProfileAvatarSelect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6154B909": {
+   "name": "STUStatescriptStateMoveAsColumn",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "61FE0F01": {
+   "name": "STUStatescriptStateUnkillable",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "62120293": {
+   "name": "STUStatescriptStateUXLobbyRankedDetails",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6226036A": {
+   "name": "STUStatescriptStateCombatModFilter",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "6243C374": {
+   "name": "STUStatescriptStateMoveMutator",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "62755D14": {
+   "name": "STUStatescriptStateUXInWorldRoot",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "627A461C": {
+   "name": "STUStatescriptStatePathGoal",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6294EAF5": {
+   "name": "STUStatescriptStateTrackInput",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "62E5EE1B": {
+   "name": "STUStatescriptStateUXXboxOneCheckPrivilege",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "632B74B9": {
+   "name": "STUStatescriptStateTargetSelectorCanSee",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "63B5FF0B": {
+   "name": "STUStatescriptStateLoadLootBoxes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "63B7ADFD": {
+   "name": "STUStatescriptStateReturnValueAccum",
+   "stec": false,
+   "codec": "63B7ADFD",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "a"
+    },
+    {
+     "op": "if",
+     "c": "a",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      },
+      {
+       "op": "var_b",
+       "f": "value"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "63D801B1": {
+   "name": "STUStatescriptStateTrackStatEventTime",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "64127E4A": {
+   "name": "STUStatescriptStateSpawnRequestActivatePlacedGroup",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "643749B4": {
+   "name": "STUStatescriptStateEnableInteract",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "64CFBC4E": {
+   "name": "STUStatescriptStateOverrideCharacterHeight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6539A10F": {
+   "name": "STUStatescriptStateTacticalFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6540C278": {
+   "name": "STUStatescriptStateWait",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6621502E": {
+   "name": "STUStatescriptStateAnimatedCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "668AAB3A": {
+   "name": "STUStatescriptStateDrawDebugText",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "67028732": {
+   "name": "STUStatescriptStatePathGoal_RaycastHitTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "670CA839": {
+   "name": "STUStatescriptStateSubscriptSubGraphOutput",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "67A51ED0": {
+   "name": "STUStatescriptStateOnlyPerceiveChestHardpoint",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "68585228": {
+   "name": "STUStatescriptStateAIActivateSpawnFountain",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "68788689": {
+   "name": "STUStatescriptStateUXHighlightsScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "691BFA55": {
+   "name": "STUStatescriptStateEffect",
+   "stec": true,
+   "codec": "counter2",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 2,
+     "f": "counter"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "6A13CBBC": {
+   "name": "STUStatescriptStateRegisterSpawnRequest",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6A6BBB8D": {
+   "name": "STUStatescriptStateAIIgnorePointLocker",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6A926B21": {
+   "name": "STUStatescriptStateForCodeUnsynced",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6AAB212B": {
+   "name": "STUStatescriptStateSpectatorFreeLookCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6ABFF948": {
+   "name": "STUStatescriptStateAIOverrideMouseAimParams",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6AE5D1A1": {
+   "name": "STUStatescriptStateChaseVar",
+   "stec": false,
+   "codec": "chase",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "vector"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_remaining"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "reached"
+    },
+    {
+     "op": "f32",
+     "f": "x"
+    },
+    {
+     "op": "if",
+     "c": "vector",
+     "then": [
+      {
+       "op": "f32",
+       "f": "y"
+      },
+      {
+       "op": "f32",
+       "f": "z"
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "if",
+     "c": "has_remaining",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "big"
+      },
+      {
+       "op": "if",
+       "c": "big",
+       "then": [
+        {
+         "op": "bits",
+         "n": 32,
+         "f": "remaining"
+        }
+       ],
+       "else": [
+        {
+         "op": "bits",
+         "n": 16,
+         "f": "remaining"
+        }
+       ]
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_last"
+    },
+    {
+     "op": "if",
+     "c": "has_last",
+     "then": [
+      {
+       "op": "var_b",
+       "f": "t"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "6B68FD65": {
+   "name": "STUStatescriptStateUXEndorsementsRewards",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6C7C71D8": {
+   "name": "STUStatescriptStateValidateWidth",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6C945453": {
+   "name": "STUStatescriptStateLobbyWorld",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6CC90892": {
+   "name": "STUStatescriptStateDisableFriendlyCollisionResolution",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6CF7D433": {
+   "name": "STUStatescriptStatePauseAFKForPlayer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "6D01C0D3": {
+   "name": "STUStatescriptStateDisableDynamicSelfShadows",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6D04FAC1": {
+   "name": "STUStatescriptStateUXOverrideHeroInfo",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6E650898": {
+   "name": "STUStatescriptStateUXInWorldCalloutTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6EB44820": {
+   "name": "STUStatescriptStateHistorySnapshot",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6EE84378": {
+   "name": "STUStatescriptStateUXCustomSpectatorOptions",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "6F8D93ED": {
+   "name": "STUStatescriptStateDropEntryEffects",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "72035D44": {
+   "name": "STUStatescriptStateMoveMutatorMirrorTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "721159D9": {
+   "name": "STUStatescriptStateDebugRenderValidation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "724DFBC6": {
+   "name": "STUStatescriptStateTargetSelectorProperty",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "72849AE5": {
+   "name": "STUStatescriptStateSubScriptBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "72B012B8": {
+   "name": "STUStatescriptStatePhysicalButtonClientOnly",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "72DDE005": {
+   "name": "STUStatescriptStateAttach",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "739A3C1E": {
+   "name": "STUStatescriptStateOverrideCosmeticallyHostileTeam",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "744BC2A9": {
+   "name": "STUStatescriptStateMovementAspect_JumpUp",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7450D13D": {
+   "name": "STUStatescriptStateUXHeroCustomizationListView_UnlockTypes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "746F8777": {
+   "name": "STUStatescriptStateTeleportOverDuration",
+   "stec": false,
+   "codec": "two_vectors+s64",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 64,
+     "f": "m_0007BF47",
+     "block": "0007BF47"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "a"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "b"
+    },
+    {
+     "op": "if",
+     "c": "b",
+     "then": [
+      {
+       "op": "repeat",
+       "count": 6,
+       "f": "v",
+       "body": [
+        {
+         "op": "f32",
+         "f": "x"
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "757BBC46": {
+   "name": "STUStatescriptStateSetScale",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "75BCC7F3": {
+   "name": "STUStatescriptStateSpectatorCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "75C1D62C": {
+   "name": "STUStatescriptStateTimeInArray",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "75D1C308": {
+   "name": "STUStatescriptStateCameraTransform",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "75DE77A6": {
+   "name": "STUStatescriptStateOwnerPhysicsGravityScalar",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "760F68AF": {
+   "name": "STUStatescriptStatePathGoal_DistanceTraveled",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "762DF755": {
+   "name": "STUStatescriptStateAIForcedNotVisible",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "76992D9C": {
+   "name": "STUStatescriptStateAIDeclareSpawningPvERulesetIdentifier",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "76F0CF47": {
+   "name": "STUStatescriptStateBooleanSwitch",
+   "stec": false,
+   "codec": "switch",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "current"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "76F3EAEF": {
+   "name": "STUStatescriptStateAddBaseTeamPain",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7749680A": {
+   "name": "STUStatescriptStateUXForceEntitySubtitlesOn",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "77C3657D": {
+   "name": "STUStatescriptStateResourceMgrLoadCompleted",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "77E13026": {
+   "name": "STUStatescriptStateForEachValue",
+   "stec": false,
+   "codec": "hits",
+   "layout": [
+    {
+     "op": "w_u16",
+     "f": "n"
+    },
+    {
+     "op": "repeat",
+     "count": "n",
+     "f": "hits",
+     "body": [
+      {
+       "op": "value",
+       "f": "value"
+      },
+      {
+       "op": "entity_id",
+       "f": "entity"
+      },
+      {
+       "op": "if",
+       "c": "valid:entity",
+       "then": [
+        {
+         "op": "var_b",
+         "f": "extra"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "w_u16",
+       "f": "w"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "a"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      }
+     ]
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "flag"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "78CD68B3": {
+   "name": "STUStatescriptStateUXMenuControlsSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "78F71BED": {
+   "name": "STUStatescriptStateAIJoinDPSFamily",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "79189C5D": {
+   "name": "STUStatescriptStateAIFightActive",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "795EC65E": {
+   "name": "STUStatescriptStateAIStartSpecifiedFight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "798B41F4": {
+   "name": "STUStatescriptStateWallMove",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7A1151E6": {
+   "name": "STUStatescriptStateHighlightRecordingPause",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7A7F2732": {
+   "name": "STUStatescriptStateUXPresenter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7B635534": {
+   "name": "STUStatescriptStateUXProfileScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7B9E8909": {
+   "name": "STUStatescriptStateBridge",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7C2E978A": {
+   "name": "STUStatescriptStateUXSimpleCheckout",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7C37840C": {
+   "name": "STUStatescriptState",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7CA2FBAF": {
+   "name": "STUStatescriptStateConsumptionEffect",
+   "stec": false,
+   "codec": "counter2",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 2,
+     "f": "counter"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "7CB2AE01": {
+   "name": "STUStatescriptStateShadowFocus",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7D128945": {
+   "name": "STUStatescriptStateRegisterEntitySpawnLocations",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7D71FDF3": {
+   "name": "STUStatescriptStateOverrideModelLook",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7E2CED1D": {
+   "name": "STUStatescriptStateUXLoadingRanked",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7E39EDFE": {
+   "name": "STUStatescriptStateLogicalButtonClientOnly",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7E9A32C0": {
+   "name": "STUStatescriptStateTargetSelectorDamagedFrom",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7EE0D167": {
+   "name": "STUStatescriptStateUXMenuSocialSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7EE54AAF": {
+   "name": "STUStatescriptStateUXMenuGraphicSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7F06FF16": {
+   "name": "STUStatescriptStateHeroPanelWorld",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7F488C3E": {
+   "name": "STUStatescriptStateEnableGMReplayStreaming",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7F5C3F95": {
+   "name": "STUStatescriptStateTrackInternalMMR",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "7F6F0C78": {
+   "name": "STUStatescriptReplayTelemetryCameraView",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7F92205C": {
+   "name": "STUStatescriptStateUXRoleQueueCard",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7FAA7B74": {
+   "name": "STUStatescriptStateUXLobbyNxLaunchLanguagePackStore",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "7FD861B6": {
+   "name": "STUStatescriptStateResetRollingDamageDealtCounts",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "818FAE46": {
+   "name": "STUStatescriptStateAIObjectiveWrapper",
+   "stec": false,
+   "codec": "subscript",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "child"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "flag"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "8205F445": {
+   "name": "STUStatescriptStateUXMenuLinkAccountSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "826613B7": {
+   "name": "STUStatescriptStateModifyHealth",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "82811BF6": {
+   "name": "STUStatescriptStateUXLootRewardScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "82939914": {
+   "name": "STUStatescriptStateAutomationPrfFileWait",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "82FC18D3": {
+   "name": "STUStatescriptStateAIRequestTacticalVolume",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "836806C8": {
+   "name": "STUStatescriptStateUXLobbyBNetLegal",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "83AABF12": {
+   "name": "STUStatescriptStateUXConsoleLoadPreferences",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "83E28044": {
+   "name": "STUStatescriptStateUXConsoleSavePreferences",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8476404B": {
+   "name": "STUStatescriptStateWaitForReel",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "84B48F1A": {
+   "name": "STUStatescriptStateAIFaceVelocity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "85124386": {
+   "name": "STUStatescriptStateCombatModCache",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "861D9015": {
+   "name": "STUStatescriptStateSprayEffect",
+   "stec": false,
+   "codec": "861D9015",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "a"
+    },
+    {
+     "op": "if",
+     "c": "a",
+     "then": [
+      {
+       "op": "bits",
+       "n": 16,
+       "f": "v0"
+      },
+      {
+       "op": "bits",
+       "n": 16,
+       "f": "v1"
+      },
+      {
+       "op": "bits",
+       "n": 32,
+       "f": "v2"
+      },
+      {
+       "op": "bits",
+       "n": 32,
+       "f": "v3"
+      },
+      {
+       "op": "bits",
+       "n": 32,
+       "f": "v4"
+      },
+      {
+       "op": "bits",
+       "n": 16,
+       "f": "v5"
+      },
+      {
+       "op": "bits",
+       "n": 16,
+       "f": "v6"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "has_entity"
+      },
+      {
+       "op": "if",
+       "c": "has_entity",
+       "then": [
+        {
+         "op": "entity_id",
+         "f": "entity"
+        },
+        {
+         "op": "bits",
+         "n": 1,
+         "f": "has_extra"
+        },
+        {
+         "op": "if",
+         "c": "has_extra",
+         "then": [
+          {
+           "op": "var_b",
+           "f": "extra"
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "g"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "8665DCB5": {
+   "name": "STUStatescriptStateUXCustomGameSettingsModes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "867D9CB1": {
+   "name": "STUStatescriptStateAIUseAggessiveLookahead",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "875C9635": {
+   "name": "STUStatescriptStateAISuppressVelocityHistory",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "87621906": {
+   "name": "STUStatescriptStateTrackRegisteredItems",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "8785E895": {
+   "name": "STUStatescriptStatePathGoal_AvoidDrop",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "880F03B4": {
+   "name": "STUStatescriptStateGlobalSound",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8839933A": {
+   "name": "STUStatescriptStateAIDPSFamily",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "8A359690": {
+   "name": "STUStatescriptStateVertexChooser",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "8AE03503": {
+   "name": "STUStatescriptStateRequestHintVolume",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "8AEB560C": {
+   "name": "STUStatescriptStateUXHighlightErrorDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8B2A4F9F": {
+   "name": "STUStatescriptStateUXLobbyArcade",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8B4B379C": {
+   "name": "STUStatescriptStateTether",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8C4ECC54": {
+   "name": "STUStatescriptStateUXOverwatchLeague",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8CC3BD5A": {
+   "name": "STUStatescriptStateHealthPool",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "8CF69C20": {
+   "name": "STUStatescriptStateUXCustomGameSettingsLobby",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8DEF69B5": {
+   "name": "STUStatescriptStatePreserveLookState",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8E18E35D": {
+   "name": "STUStatescriptStatePlayReel",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "8FD62912": {
+   "name": "STUStatescriptStateUXLoginError",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9028E035": {
+   "name": "STUStatescriptStatePhaseOut",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "90C3BCEA": {
+   "name": "STUStatescriptStateMovementAspect_Biped",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "91121C01": {
+   "name": "STUStatescriptStateDeflectProjectilesEffects",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "911594B2": {
+   "name": "STUStatescriptStateUXHotfixingErrorDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "913C09E4": {
+   "name": "STUStatescriptStateRegisterTrackItem",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "91428992": {
+   "name": "STUStatescriptStateHero",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "9163D489": {
+   "name": "STUStatescriptStateModifyThrottle",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "918B3FA9": {
+   "name": "STUStatescriptStateAIUseSingleGroundRay",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "91EF24A9": {
+   "name": "STUStatescriptStateAIBehavior",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "92ED01D0": {
+   "name": "STUStatescriptStateLedgeClimb",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "93088159": {
+   "name": "STUStatescriptStateSuspendAIFiring",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "93B8758C": {
+   "name": "STUStatescriptStateOverrideFoleySet",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "94DAAA8C": {
+   "name": "STUStatescriptStateSimpleMoveTo",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "95D39990": {
+   "name": "STUStatescriptStateGamepadUseWallClockDelta",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "96333BBE": {
+   "name": "STUStatescriptStateCameraLookAt",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "967857A2": {
+   "name": "STUStatescriptStateWorldFade",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "96B5129D": {
+   "name": "STUStatescriptStateUXLeaderboardRulesets",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "96DB5529": {
+   "name": "STUStatescriptStateDontStickyProjectilesToBones",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "96F1DBCF": {
+   "name": "STUStatescriptStateTrackMovement",
+   "stec": false,
+   "codec": "flags13",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 6,
+     "f": "low"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "more"
+    },
+    {
+     "op": "if",
+     "c": "more",
+     "then": [
+      {
+       "op": "bits",
+       "n": 7,
+       "f": "high"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "96F571ED": {
+   "name": "STUStatescriptStateTrackCharacterMoverInArea",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9700865B": {
+   "name": "STUStatescriptStateUXMatchPlayer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9775B0C9": {
+   "name": "STUStatescriptStateAIStartRandomFight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "97B1B3EC": {
+   "name": "STUStatescriptStateDefaultAIFacing",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "988AAC99": {
+   "name": "STUStatescriptStatePathGoal_DistanceEnvelope",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "98C7D67E": {
+   "name": "STUStatescriptStateArrayKeyCounter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9932D728": {
+   "name": "STUStatescriptStateBeamEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9935FBC8": {
+   "name": "STUStatescriptStateLimitAim",
+   "stec": false,
+   "codec": "linked_target",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    },
+    {
+     "op": "if",
+     "c": "H&full",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "has_entity"
+      },
+      {
+       "op": "if",
+       "c": "has_entity",
+       "then": [
+        {
+         "op": "entity_id",
+         "f": "entity"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "repeat",
+       "count": 7,
+       "f": "values",
+       "body": [
+        {
+         "op": "bits",
+         "n": 1,
+         "f": "set"
+        },
+        {
+         "op": "if",
+         "c": "set",
+         "then": [
+          {
+           "op": "f32",
+           "f": "value"
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "99B885B8": {
+   "name": "STUStatescriptStateBlinkEffect",
+   "stec": false,
+   "codec": "blink",
+   "layout": [
+    {
+     "op": "if",
+     "c": "!H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 32,
+       "f": "value"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "9AAEC19C": {
+   "name": "STUStatescriptStateAIStartRandomEncounter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "9AE19A4B": {
+   "name": "STUStatescriptStateUXSubtitles",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9C9A422A": {
+   "name": "STUStatescriptStateDefer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9D36688A": {
+   "name": "STUStatescriptStateUXCustomGameSettingsHeroRoster",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9D6CF8AC": {
+   "name": "STUStatescriptStateGameMessageEntry",
+   "stec": false,
+   "codec": "message",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "has_sender"
+      },
+      {
+       "op": "if",
+       "c": "has_sender",
+       "then": [
+        {
+         "op": "bits",
+         "n": 1,
+         "f": "sender_kind"
+        },
+        {
+         "op": "var_b",
+         "f": "sender"
+        }
+       ],
+       "else": []
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "stacked"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "9D7BF987": {
+   "name": "STUStatescriptStateClientOnlySharedVars",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "9D8CEE83": {
+   "name": "STUStatescriptStatePathConstraint_DistanceFromTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "9DABFA04": {
+   "name": "STUStatescriptStatePlacedCamera",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9E3A8497": {
+   "name": "STUStatescriptStateSequencer",
+   "stec": false,
+   "codec": "9E3A8497",
+   "layout": null,
+   "status": "UNVERIFIED"
+  },
+  "9EED9FD8": {
+   "name": "STUStatescriptStateUXCustomGameSaveSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "9FC136D7": {
+   "name": "STUStatescriptStateGameModeReady",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A0CB9E6E": {
+   "name": "STUStatescriptStateTrackAtoB",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A103C85E": {
+   "name": "STUStatescriptStateSuppressLowHealthEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A1830C5A": {
+   "name": "STUStatescriptStateTrackFlowProgress",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A1B5CBD6": {
+   "name": "STUStatescriptStateArrangeHeroes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A26E172F": {
+   "name": "STUStatescriptStatePathGoal_BehindWallUpDown",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A2D0B338": {
+   "name": "STUStatescriptStateMoveTo",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A2FED3C1": {
+   "name": "STUStatescriptStateDoNotFireWhileAirborne",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A3DC6A25": {
+   "name": "STUStatescriptStateDestroyMapLayerEntities",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A4368A1E": {
+   "name": "STUStatescriptStateUXRankedWelcomeDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A44F340F": {
+   "name": "STUStatescriptStateUXReplayViewerGames",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A486D403": {
+   "name": "STUStatescriptStateUXLobbyBNetCaptcha",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A4F3808F": {
+   "name": "STUStatescriptStateUXMatchStatus",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A5A26BA2": {
+   "name": "STUStatescriptStateUXHeroCustomizationFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A5EBDE9E": {
+   "name": "STUStatescriptStateVoiceConversationLine",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A66E6E4B": {
+   "name": "STUStatescriptStateAIPlayerCommand",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A6F5A33A": {
+   "name": "STUStatescriptStateDoNotObserveOthers",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A875CA49": {
+   "name": "STUStatescriptStateSetOverrideAnimBlendTreeSet",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "A8E9D4FC": {
+   "name": "STUStatescriptStateAIDeclareSpawnFamily",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A97E6999": {
+   "name": "STUStatescriptStateStackAnimParam",
+   "stec": false,
+   "codec": "stack",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "top"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "under"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "A980BFA0": {
+   "name": "STUStatescriptStateDebugMenu",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "A9C4FF83": {
+   "name": "STUStatescriptStateAccelerate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "A9D1FAD3": {
+   "name": "STUStatescriptStatePathGoal_InCone",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "AA6ADB38": {
+   "name": "STUStatescriptStateTimeScaleAnimation",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "AB09B113": {
+   "name": "STUStatescriptStateReloader",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "AB9B30EF": {
+   "name": "STUStatescriptStatePathGoal_AtTarget",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "ABA73F86": {
+   "name": "STUStatescriptStatePathGoal_LOS",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "ABC7061E": {
+   "name": "STUStatescriptStateAIFight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "ABEDF4B8": {
+   "name": "STUStatescriptStatePackage",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "AC29FFB9": {
+   "name": "STUStatescriptStateImpactAdditionalDataflow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ACCDE2DA": {
+   "name": "STUStatescriptStateUXHighlightsRecordDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "AD4F324E": {
+   "name": "STUStatescriptStateUXVoiceChat",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ADE0C4CA": {
+   "name": "STUStatescriptStateThrottleInDirection",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "AE1E0C8D": {
+   "name": "STUStatescriptStateAIStartSpecifiedEncounter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "AE99F2C7": {
+   "name": "STUStatescriptStateTargetSelectorTeamKillsBy",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "AEBCA9BA": {
+   "name": "STUStatescriptStateSetMoverPosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "AF1A4047": {
+   "name": "STUStatescriptStateAimRotate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "AF6080EA": {
+   "name": "STUStatescriptStateUXCustomGameSettingsHeroes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B075CE83": {
+   "name": "STUStatescriptStatePathGoal_InsideAreaList",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B0B07014": {
+   "name": "STUStatescriptStatePhysicsPusher",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B0C1EEEA": {
+   "name": "STUStatescriptStatePathGoal_Preference",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B17E88C9": {
+   "name": "STUStatescriptStateTargetSelectorHealthPercentage",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B1E625C8": {
+   "name": "STUStatescriptStatePauseAFK",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B1FA9C2A": {
+   "name": "STUStatescriptStateScriptedPathdataInvalidate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B28C2E5E": {
+   "name": "STUStatescriptStatePathConstraint",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B2B24227": {
+   "name": "STUStatescriptStateUXCustomGameScriptDebugger",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B3D53E80": {
+   "name": "STUStatescriptStateUXProgression",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B43F4F6C": {
+   "name": "STUStatescriptStateUXLobbyArcadeItem",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B443D58B": {
+   "name": "STUStatescriptStateForceClientMode",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B44D7393": {
+   "name": "STU_B44D7393",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B480A974": {
+   "name": "STUStatescriptStateLogicalButton",
+   "stec": true,
+   "codec": "button",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "bits",
+       "n": 4,
+       "f": "counter"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "B4CD94F4": {
+   "name": "STUStatescriptStateMovementAspect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B546BE99": {
+   "name": "STUStatescriptStateAIPerception",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "B591EBFE": {
+   "name": "STUStatescriptStateBooleanSwitchAdvanced",
+   "stec": false,
+   "codec": "two_bits",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "a"
+    },
+    {
+     "op": "if",
+     "c": "!a",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "B5C87F3D": {
+   "name": "STUStatescriptStateSoundImportanceThreat",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B61E6681": {
+   "name": "STUStatescriptStateMoveMutatorBoidSeparation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B63ECEB8": {
+   "name": "STUStatescriptStateContactSet",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B6C6668E": {
+   "name": "STUStatescriptStateUXHeroCustomizationMythicSkin",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B6CA503C": {
+   "name": "STUStatescriptStateUXHeroCustomizationItemEquipPreview",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B7D2C9C0": {
+   "name": "STUStatescriptStateOverrideAIName",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B8BE7F37": {
+   "name": "STUStatescriptStateUXSocialMenu",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "B9898052": {
+   "name": "STUStatescriptStateClientOnlyPulser",
+   "stec": false,
+   "codec": "pulser",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "fresh"
+    },
+    {
+     "op": "bits",
+     "n": 8,
+     "f": "count"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "BA2FCDEB": {
+   "name": "STUStatescriptStateAIPointFinder",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BA4C2296": {
+   "name": "STUStatescriptStatePhysicsImpulseRay",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BA73F3E2": {
+   "name": "STUStatescriptStatePreserveButtonState",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BB1054F4": {
+   "name": "STUStatescriptStateCreateEntity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BB4E4EC1": {
+   "name": "STUStatescriptStateUXParty",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BB7F6C27": {
+   "name": "STUStatescriptStateForceLobbyHero",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BBC763F9": {
+   "name": "STUStatescriptStateUXCustomGameSettingsSingleMode",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BBF32277": {
+   "name": "STUStatescriptStateTargetSelectorBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "BCD004B5": {
+   "name": "STUStatescriptStateAIFacing",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "BD02E168": {
+   "name": "STUStatescriptStateClientOnlyController",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BD55DBE1": {
+   "name": "STUStatescriptStateUXPatchNotes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BD7E14CE": {
+   "name": "STUStatescriptStateOverridePerceptionRange",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "BE519AD9": {
+   "name": "STUStatescriptStateUXLookingForGroupMergeRequest",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "BEAB146F": {
+   "name": "STUStatescriptStateFriendlyAimAssist",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "BF916E6E": {
+   "name": "STUStatescriptStatePublishGlobalDataFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C05608BC": {
+   "name": "STUStatescriptStateDisableKillVolumes",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "C168636D": {
+   "name": "STUStatescriptStateSteer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C18969E1": {
+   "name": "STUStatescriptStateForEachIndex",
+   "stec": false,
+   "codec": "hits",
+   "layout": [
+    {
+     "op": "w_u16",
+     "f": "n"
+    },
+    {
+     "op": "repeat",
+     "count": "n",
+     "f": "hits",
+     "body": [
+      {
+       "op": "value",
+       "f": "value"
+      },
+      {
+       "op": "entity_id",
+       "f": "entity"
+      },
+      {
+       "op": "if",
+       "c": "valid:entity",
+       "then": [
+        {
+         "op": "var_b",
+         "f": "extra"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "w_u16",
+       "f": "w"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "a"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "b"
+      }
+     ]
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "flag"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "C1BA7545": {
+   "name": "STUStatescriptStateFlight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C356E3CD": {
+   "name": "STUStatescriptStateTransitionToReplayWorld",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C3704D59": {
+   "name": "STUStatescriptStateSetLightingLayer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C38B92B4": {
+   "name": "STUStatescriptStateAbility",
+   "stec": false,
+   "codec": "ability",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 8,
+     "f": "flags",
+     "block": "7EEFB57A"
+    },
+    {
+     "op": "link",
+     "f": "link"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_cur"
+    },
+    {
+     "op": "if",
+     "c": "has_cur",
+     "then": [
+      {
+       "op": "f32",
+       "f": "cur"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "has_rate"
+      },
+      {
+       "op": "if",
+       "c": "has_rate",
+       "then": [
+        {
+         "op": "f32",
+         "f": "rate"
+        }
+       ],
+       "else": []
+      },
+      {
+       "op": "var_b",
+       "f": "t"
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "C3CA88AA": {
+   "name": "STUStatescriptStateTrackLastValidatedPosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C4C4708C": {
+   "name": "STUStatescriptStateUXGameModeDuelRecap",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C4D6876F": {
+   "name": "STUStatescriptStateOverrideScriptDebuggerEntityName",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C4FD6C9D": {
+   "name": "STUStatescriptStatePathGoal_TacticalVolume",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "C537444C": {
+   "name": "STUStatescriptStateNewWallBounce",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C5AE3090": {
+   "name": "STUStatescriptStateAIEncounter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "C5D842D8": {
+   "name": "STUStatescriptStateAlwaysReceiveCrits",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "C72FF969": {
+   "name": "STUStatescriptStateArrayBorrow",
+   "stec": false,
+   "codec": "C72FF969",
+   "layout": null,
+   "status": "UNVERIFIED"
+  },
+  "C74B3C33": {
+   "name": "STUStatescriptStateUXVoiceChatPlayer",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "C7CA6ECD": {
+   "name": "STUStatescriptStateLimitedAIPerceptionList",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "C806144D": {
+   "name": "STUStatescriptStateUXPlacementMatches",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CA60E86E": {
+   "name": "STUStatescriptStateAnim",
+   "stec": false,
+   "codec": "anim",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    },
+    {
+     "op": "bits",
+     "n": 3,
+     "f": "counter"
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_time"
+    },
+    {
+     "op": "if",
+     "c": "has_time",
+     "then": [
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "time_set"
+      },
+      {
+       "op": "if",
+       "c": "time_set",
+       "then": [
+        {
+         "op": "var_b",
+         "f": "time"
+        }
+       ],
+       "else": []
+      }
+     ],
+     "else": []
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "CA6C9BEB": {
+   "name": "STUStatescriptStateStoreProductPurchaser",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CA861E44": {
+   "name": "STUStatescriptStatePossessControl",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "CAA96334": {
+   "name": "STUStatescriptStateAIIgnoreStaticObstacles",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "CAD56283": {
+   "name": "STUStatescriptStateUXMenuSoundSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CB4905E9": {
+   "name": "STUStatescriptStatePlayScript",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CB6C0ED7": {
+   "name": "STUStatescriptStateUXScreenSpaceAngle",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CB8D36F7": {
+   "name": "STUStatescriptStateLightingOverride",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CC5AF32A": {
+   "name": "STUStatescriptStateUXConsoleOpenLinkAccountURL",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CD46AF93": {
+   "name": "STUStatescriptStateForCodeSynced",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CD9F4EA5": {
+   "name": "STUStatescriptStateMovementAspect_Fly",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "CE7CF545": {
+   "name": "STUStatescriptStateProxyExit",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CF6A8191": {
+   "name": "STUStatescriptStateSetTeamColor",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CF8C7CC5": {
+   "name": "STUStatescriptStateAIOrientationMouseSimulation",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CF950CB5": {
+   "name": "STUStatescriptStateHistoryBuilder",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "CF9B25C2": {
+   "name": "STUStatescriptStatePetMasterTargetFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "CFA338CB": {
+   "name": "STUStatescriptStateMoveMutatorSineWave",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D040C3EF": {
+   "name": "STUStatescriptStateEnableHighClothSimRate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D06FC89B": {
+   "name": "STUStatescriptStateUXOrbisCustomPSPlusUpsellDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D07EBF01": {
+   "name": "STUStatescriptStateInvincible",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D0806FE4": {
+   "name": "STUStatescriptStateUXLootBoxScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D09BD154": {
+   "name": "STUStatescriptStateForcePredictedAim",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D1674894": {
+   "name": "STUStatescriptStateUXLoading",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D1BF5FA6": {
+   "name": "STUStatescriptDisableGyroUntilIronsight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D1D0DED6": {
+   "name": "STUStatescriptStateUsePetMasterForControllerLookup",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D1F74E0E": {
+   "name": "STUStatescriptStateAutoInput",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D2E53215": {
+   "name": "STUStatescriptStateAIDPSFalloffCurve",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D30D15AC": {
+   "name": "STUStatescriptStateUXCustomGameSettingsSingleHero",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D3CDCF04": {
+   "name": "STUStatescriptStateAIPressButton",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D3DD98CA": {
+   "name": "STUStatescriptStateUXLobbyBlizzardInventoryScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D3F71FCF": {
+   "name": "STUStatescriptStateModifyProjectile",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D40B4D13": {
+   "name": "STUStatescriptStateAIGetAverageRecentMovementDirection",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D4282F72": {
+   "name": "STUStatescriptStateUXCustomGameInviteDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D52B9026": {
+   "name": "STUStatescriptStateTargetSelectorTeamPainFrom",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D64C5581": {
+   "name": "STUStatescriptStateUXOrbisCheckNPAvailable",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D65A9824": {
+   "name": "STUStatescriptStateUXConsoleStartScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D68203F6": {
+   "name": "STUStatescriptStateUXHeroCustomizationListView",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D6A91ABA": {
+   "name": "STUStatescriptStateUXHighlightRenameDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D6BB748C": {
+   "name": "STUStatescriptStateTournamentMatches",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D70C08E1": {
+   "name": "STUStatescriptStatePathConstraint_BehindWallUpDown",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D74BF5C8": {
+   "name": "STUStatescriptStateAIRegisterThreatPosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D74D4F47": {
+   "name": "STUStatescriptStateWaitForCommandFrames",
+   "stec": false,
+   "codec": "frames",
+   "layout": [
+    {
+     "op": "bits",
+     "n": 32,
+     "f": "target",
+     "block": "3D70B9F1"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "D75CDECC": {
+   "name": "STUStatescriptStateSpoolReel",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D7F9E1C3": {
+   "name": "STUStatescriptStateForceAIFiring",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D8915B1D": {
+   "name": "STUStatescriptStatePhysicsExplosion",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D8B75937": {
+   "name": "STUStatescriptStateAutomationRoam",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D9498E7C": {
+   "name": "STUStatescriptStateAllowSkinThemeChange",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "D9843704": {
+   "name": "STUStatescriptStateMovementAspect_JumpDown",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "D98C2699": {
+   "name": "STUStatescriptStatePathGoal_AvoidEnemyLocations",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "DA41541E": {
+   "name": "STUStatescriptStatePathGoal_Random",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "DB7F4E37": {
+   "name": "STUStatescriptStateUXMenuOptions",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DC80F7E6": {
+   "name": "STUStatescriptStateSpecialRenderMode",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DC85DADE": {
+   "name": "STUStatescriptStateProjectedMovement",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DCBBE315": {
+   "name": "STUStatescriptStateSetMultiPositionSoundLocations",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DD4F525F": {
+   "name": "STUStatescriptStateWeaponAccuracy",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DEBD057B": {
+   "name": "STUStatescriptStateSwitch",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "DF3C1036": {
+   "name": "STUStatescriptActionSpawnAsHeroState",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "DF965EEB": {
+   "name": "STUStatescriptStateAimBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E0079489": {
+   "name": "STUStatescriptStatePreloadPackages",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E0D2F3AA": {
+   "name": "STUStatescriptStateAimLead",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E13B30A8": {
+   "name": "STUStatescriptStateUXHealth",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E14079AA": {
+   "name": "STUStatescriptStateUXProfileStatistics",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E178B0DC": {
+   "name": "STUStatescriptStateUXCustomGameSettingsMaps",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E1EB5746": {
+   "name": "STUStatescriptStateUXLoginFlow",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E1FB28B9": {
+   "name": "STU_E1FB28B9",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E20E50B3": {
+   "name": "STUStatescriptStateUXDisableToggleUX",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E3C424E1": {
+   "name": "STUStatescriptFreezeAnimComponent",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "E3CEF6B9": {
+   "name": "STUStatescriptStateWaitForServerFrames",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E3E443AD": {
+   "name": "STUStatescriptStateDisableVoiceChat",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "E474EECD": {
+   "name": "STUStatescriptStatePathEval",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E4A30BCF": {
+   "name": "STUStatescriptStateDisableLogicalButton",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "E526E527": {
+   "name": "STUStatescriptStateUXDialogBoxPresenter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E56BA8D8": {
+   "name": "STUStatescriptStateApplyTargetTags",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E573A30E": {
+   "name": "STUStatescriptReplayTelemetryWatch",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E5ACB014": {
+   "name": "STUStatescriptStateVectorRotator",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E5DD45F9": {
+   "name": "STUStatescriptStateUXRankedCompleteDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E6118369": {
+   "name": "STUStatescriptStateEnableResolutionScaling",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E71BCE43": {
+   "name": "STUStatescriptStatePreviewSprayEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E760AFC5": {
+   "name": "STUStatescriptStatePauseAllAFK",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E785C74B": {
+   "name": "STUStatescriptStateResourceMgrListener",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E820EDF7": {
+   "name": "STUStatescriptStateForwardValueToGlobalScript",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E834E718": {
+   "name": "STUStatescriptStateTargetSelectorScriptedBonus",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E88BA88B": {
+   "name": "STUStatescriptStateForceAimDir",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E8D976BE": {
+   "name": "STUStatescriptStateUXSuppressLocalHitEffects",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "E9485CAF": {
+   "name": "STUStatescriptStateCriteria",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "E9B7223A": {
+   "name": "STUStatescriptStateAIRequestEscortSlot",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "EAA31A76": {
+   "name": "STUStatescriptStateReelReady",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EB378C3B": {
+   "name": "STUStatescriptStateSetWind",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EB41F27F": {
+   "name": "STUStatescriptStateUXObjectiveEscort",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EBF60325": {
+   "name": "STUStatescriptStateUXMatchStatusPvE",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ECAEE401": {
+   "name": "STUStatescriptStateAIMoveDesire",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ED09C88C": {
+   "name": "STUStatescriptStateUXCustomGameSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ED306913": {
+   "name": "STUStatescriptStateLaunchVelocity",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ED6496A4": {
+   "name": "STUStatescriptStateUXUnlockMultiple",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "ED66C5C8": {
+   "name": "STUStatescriptStateUXLookingForGroupJoin",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EDA8D10B": {
+   "name": "STUStatescriptStateDrawDebugSphere",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EE25ADA5": {
+   "name": "STUStatescriptStateAIGetBestHideVolume",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "EE4839A5": {
+   "name": "STUStatescriptStateUXPOTGCam",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "EED6D952": {
+   "name": "STUStatescriptStateWeaponVolley",
+   "stec": true,
+   "codec": "volley",
+   "layout": [
+    {
+     "op": "if",
+     "c": "H",
+     "then": [
+      {
+       "op": "signed_var",
+       "f": "t1"
+      },
+      {
+       "op": "bits",
+       "n": 1,
+       "f": "has_offset"
+      },
+      {
+       "op": "if",
+       "c": "has_offset",
+       "then": [
+        {
+         "op": "signed_var",
+         "f": "offset"
+        },
+        {
+         "op": "w_u16",
+         "f": "subindex"
+        }
+       ],
+       "else": []
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "bits",
+     "n": 1,
+     "f": "has_volleys"
+    },
+    {
+     "op": "if",
+     "c": "has_volleys",
+     "then": [
+      {
+       "op": "w_u16",
+       "f": "volleys"
+      }
+     ],
+     "else": []
+    },
+    {
+     "op": "bits",
+     "n": 6,
+     "f": "counter"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "EF47A28F": {
+   "name": "STUStatescriptStateTargetSelectorInFOV",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "EF4C12FB": {
+   "name": "STUStatescriptStateScriptedFlight",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F08E1453": {
+   "name": "STUStatescriptStateAIUntargetable",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F1635DF7": {
+   "name": "STUStatescriptStatePathConstraint_AvoidFear",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F2C55363": {
+   "name": "STUStatescriptStatePublishToRegistry",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "F3104738": {
+   "name": "STUStatescriptStateAIHitReactions",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F3FB2413": {
+   "name": "STUStatescriptStateCameraShake",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F43F04CA": {
+   "name": "STUStatescriptStateWorldPhysicsGravityScalar",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "F4876F8D": {
+   "name": "STUStatescriptStateBacklitKeyboardEffect",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "F4BB90EA": {
+   "name": "STUStatescriptStateSequence",
+   "stec": false,
+   "codec": "link",
+   "layout": [
+    {
+     "op": "link",
+     "f": "link"
+    }
+   ],
+   "status": "VERIFIED"
+  },
+  "F4BBA185": {
+   "name": "STUStatescriptStateRangeEnvelopeTargetFilter",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F5917199": {
+   "name": "STUStatescriptStateTrackHealthpacks",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F5A99B2A": {
+   "name": "STUStatescriptStatePopulateTips",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "F5C4CFAA": {
+   "name": "STUStatescriptStateUXMenuGamePlaySettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "F5D6F542": {
+   "name": "STUStatescriptStateAutomationCollectScenePerformance",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F60310C1": {
+   "name": "STUStatescriptStatePathGoal_AvoidEnemyFOVApproximate",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F66CEBE4": {
+   "name": "STUStatescriptStateAIDeclarePursuingObjective",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F71A43A7": {
+   "name": "STUStatescriptStateTargetSelectorSeenTime",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F7216D4F": {
+   "name": "STUStatescriptStateAFKSettings",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F7B7BBA0": {
+   "name": "STUStatescriptStateMovementModObjectContinuous",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "F867AC71": {
+   "name": "STUStatescriptStateUXLoginAccountLinkingDialog",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "F89A564A": {
+   "name": "STUStatescriptStateCGLogicRegisterChasedVar",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FA98335E": {
+   "name": "STUStatescriptStateSetPosition",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FAC489FF": {
+   "name": "STUStatescriptStateSphereInterference",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FB25206E": {
+   "name": "STUStatescriptStateAIRequestFrontAssignment",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FBFF5DE7": {
+   "name": "STUStatescriptStateTrackSlamming",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "FC063208": {
+   "name": "STUStatescriptStateCombatModBase",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FC16FF45": {
+   "name": "STUStatescriptStateAIFaceVector",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "FC802009": {
+   "name": "STUStatescriptStateAISetActiveEcology",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  },
+  "FE508F28": {
+   "name": "STUStatescriptStateWallBounce",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "FE50BBFC": {
+   "name": "STUStatescriptStateUXLobbyShowModeEnterNameScreen",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "FEF82E37": {
+   "name": "STUStatescriptStateCinematicMode",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED"
+  },
+  "FFBD7225": {
+   "name": "STUStatescriptStatePathGoal_Distance",
+   "stec": false,
+   "codec": "none",
+   "layout": [],
+   "status": "VERIFIED",
+   "placeholder": true
+  }
+ }
+}

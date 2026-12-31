@@ -1,0 +1,29 @@
+# Build / runtime outputs
+/tools/
+/state/
+/data/
+/logs/
+/config.json
+/bin/obj/
+/release/dist/
+/release/staging/
+/release/release_state.json
+*.tmp
+*.temp
+*.log
+__pycache__/
+*.py[cod]
+
+# OS noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/
+.idea/
+
+# Vendor runtime/build outputs (source + licenses remain tracked)
+/vendor/openwatch/.toolchain/
+/vendor/openwatch/local/
+/vendor/openwatch/logs/
+/vendor/openwatch/build/

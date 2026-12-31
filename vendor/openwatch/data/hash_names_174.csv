@@ -1,0 +1,79 @@
+kind,hash,name,note
+jam.server,0xF5FF548A,InConnect,"20500 hello, 20502 player record, 20504 content keys, 20505 preload"
+jam.server,0x2411DE56,Party,"20700 party state, 20701 invite"
+jam.server,0x1A9879A4,Lobby,"20800-20825 lobby status, settings (20802), career profile (20807)"
+jam.server,0x21286B49,CustomGames,23301 custom game maps and training maps
+jam.server,0xAA91BE18,CustomPresets,"40900 the custom game presets, 40901-40906 one preset's settings"
+jam.server,0x779A8581,ProgressionIn,"24300 record, 24305 box result, 24306 unlock bought, 24307 credits"
+jam.server,0x70E5A247,HeroCatalog,"24900 catalog, 24901 unlock granted, 24902 item equipped"
+jam.server,0xB9DCA497,ModeRules,27202 game modes per hero and map
+jam.server,0x79BFDDBE,Endorsements,"52002 player, 52004 level, 52005 client stub, 52006 given cooldowns, 52007 rewards"
+jam.server,0xF470E2AB,Friends,"27100 friends, 27104 news, 27113 presence, 27116/27117 whispers"
+jam.server,0xBCD57A46,Permissions,55500 account features (a u32 in the frame header)
+jam.server,0xD5550262,Profiles,"39000 leaderboard page, 39001 profile status (a client stub), 39002 summary"
+jam.server,0x981D6A52,NameReply,58301 names
+jam.server,0x00A8654E,Arcade,
+jam.server,0x8B77C823,Events,"38900 celebrations, 38901 new celebrations, 38902 challenge progress"
+jam.server,0x1732EBF2,Config,"36600 dynamic config, 36602 clock, 36603, 36605 deferred resource keys (not sent)"
+jam.server,0x5894D085,Replays,"the Replays tab: 51800 a match row, 51802 its record, 51804 the storage roots, 51805-51817"
+jam.server,0x4BAD7A7E,Store,"26400 products, 26404"
+jam.server,0x5F913F6B,ChatIn,"20400 message, 20401 channel members, 20402 joined, 20404 left"
+jam.server,0x074DAD18,Handoff,20600 game-server handoff
+jam.server,0x1CFB43CD,MatchLobby,"53000 state, 53001 settings, 53002 roster, 53003 left"
+jam.server,0xA1498A6A,QueueWaits,56200 estimated waits of the role cards
+jam.server,0xB4F8BC62,Queue,"44200 queue list, 44201 queue joined {key, ...}, 44202 queue left {key, reason}"
+jam.server,0xDDA583EF,Ping,35500 data centers to ping
+jam.server,0xBDDBF58A,Groups,"52300 groups found, 52301 group changed, 52302 group closed (u32 in the header)"
+jam.server,0x713D7589,OWLLive,43200 Overwatch League live matches
+jam.server,0x2372A2E8,Ranked,"36300 competitive state, 36302 ratings of one competitive card"
+jam.server,0xAD1C34BA,Passes,"58500 one priority pass count, 58501 all of them"
+jam.server,0x262EF305,GameBrowser,"40603 custom game browser search results, 40600-40602 its other lists"
+jam.server,0xCEA98618,Voice,"51500 login credentials, 51501 channel credentials (internal/voice)"
+jam.server,0x267FDE9E,Achievements,"28001 achievements (the login sends it), 28000, 28002"
+jam.server,0x0DFEEFEF,Data,38300 check command; empty login payload enables 38202 reporting
+jam.server,0x48151833,Restrictions,"41604 restrictions set {value, slot}, 41605 one slot cleared (content.Restrictions)"
+jam.server,0xAFBE5037,Letters,"43000 the player's letters {id, 0EB, texts} (content.Letters), 43001"
+jam.server,0x2558BD8D,Migration,"console progress migration: 59900 server count, 59901 list, 59903-59906 results and queue"
+jam.server,0x273FF626,VirtualCurrency,"60900 balance, 60902 granted, 60903 spent, 60904 grant reversed"
+jam.server,0x5F8C3ADD,Tournaments,42401 tournament match {name and ids}
+jam.server,0x8133E1F5,Clubs,"59000-59029 clubs, 59000 result and club id"
+jam.server,0x34BB385D,BlizzardInventory,"43300 reward toast {id, reward, giver} -> 09A/04F7, 43301 status/sequence"
+jam.server,0xC81200AF,PlatformFriends,"31800-31805 cross-platform friends, blocks and contacts (subsystem 22)"
+jam.client,0x3C7E3468,OutConnect,"21800 login, 21809 locale"
+jam.client,0x7F4F46CB,ProgressionOut,"24201 open box, 24203 purchase"
+jam.client,0xB68870B8,GalleryOut,"24500 equip {hero, unlock, slot}, 24501 item seen {hero, unlock}"
+jam.client,0x75D32AE2,SocialOut,"22200-22204 settings, 22206 career profile request"
+jam.client,0x46DC9706,NameQuery,58202 account ids
+jam.client,0x5217E4CD,StoreQuery,26500
+jam.client,0x1F8A43DD,LeaderboardOut,"39100 leaderboard page request {key, page}"
+jam.client,0x28A2A1CD,ChatOut,"21700 send {channel, text, flags}, 21701 who"
+jam.client,0xB2FF5A5E,PartyOut,"22102 invite, 22103 answer, 22105 kick, 22107 leave"
+jam.client,0xA287DF29,FriendsOut,"27004 whisper {token, target, sender, text}"
+jam.client,0xA6E53896,GameRequest,24000 create game (kind 2 / flags 4 is the Practice Range)
+jam.client,0x1C6EC712,Matchmake,"44100 enter queue, 44102 cancel"
+jam.client,0x888716D3,MatchLobbyOut,"52900 match lobby request, 52903 answer to a 53000 of a popped queue"
+jam.client,0x9529F0ED,GroupFinder,"52201 group state, 52203 chosen roles (client to server only)"
+jam.client,0xEB45AD29,OWLPoll,"42600 asks for Overwatch League live matches, every few seconds"
+jam.client,0x17CCBFB2,RankedOut,36200 {card}: the season intro of that card was closed
+jam.client,0x783EE77A,BrowserOut,"40703 custom game browser search, 40700-40702 browser screen state"
+jam.client,0xFB2E5CAC,VoiceOut,"51400 login credentials request, 51401 channel credentials request, 51402 (internal/voice)"
+jam.client,0xCAE25D1B,ReplaysOut,"the Replays tab: 51900/51902 refresh, 51903 share, 51904 import, 51905 pin, 51906 unpin"
+jam.client,0x1CA9B786,CustomLaunch,"40800-40814: 40802 the settings a custom game's Start uploads, then its maps (40803), modes (40804) and heroes"
+jam.client,0x1D80BD86,LettersOut,"43100 a letter's OK {id, 0EB} (handlers.letterRead)"
+jam.client,0x49963FA6,MigrationOut,"60002 migration status request, 60004 linked account confirmation"
+jam.client,0xBAA07D0C,EndorsementsOut,"52100 endorse player {target, ...} from endorse screen, 52109"
+jam.client,0xB689E024,VirtualCurrencyOut,60800-60804 virtual currency requests
+jam.telemetry,0xC64B397E,ClientReports,"38200 runCommand text, 38201 bytes, 38202 a check's report (after 38300), 38203 the answer to 20819"
+jam.telemetry,0x692C511B,ScreenTimeReports,"58400 time spent on UX screens {start, end, screen}"
+jam.telemetry,0x158BBD52,UsageReports,"39200 periodic usage entries every 30 s, 39201 store screen telemetry"
+jam.telemetry,0x8B3DC153,PingResults,35600 latency measurements for each data center from 35500
+ux,0x6C00056F,propContent,a content control's Content
+ux,0xAEE5128B,propContentTemplate,a content control's ContentTemplate (a static reference)
+ux,0x3EB9343E,propVisibility,a framework element's Visibility
+ux,0xAC926F0F,propItemsSource,an items control's ItemsSource
+ux,0x9589EEF1,propItemTemplate,an items control's ItemTemplate
+ux,0x5C56BDE7,propMargin,"a framework element's Margin (thickness: left, right, top, bottom)"
+ux,0xAFFE286A,challengeLineKey,the key the Play menu (05A/04D4) finds the challenge line's template by
+ux,0xB7580628,questType,the challenge line's data type in 1.74
+config,0x87053C32,MenuHeroKey,the key that sets the menu hero
+config,0x45D4C9FB,subtitlesKey,the key that shows the Subtitles option in the settings

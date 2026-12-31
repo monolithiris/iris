@@ -1,0 +1,2244 @@
+{
+ "settings": {
+  "Ability Cooldown Time": [
+   {
+    "key": "0x2538"
+   }
+  ],
+  "Accretion": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Accretion Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Accretion Knockback Scalar": [
+   {
+    "key": "0x5917"
+   }
+  ],
+  "Adaptive Shield": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Adaptive Shield Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Allow Hero Switching": [
+   {
+    "key": "0x2533"
+   }
+  ],
+  "Ammunition Clip Size Scalar": [
+   {
+    "key": "0x2819"
+   }
+  ],
+  "Ammunition Regeneration Time Scalar": [
+   {
+    "key": "0x2AC5"
+   }
+  ],
+  "Amp It Up": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Amp It Up Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Ball Count Increase Period (Seconds)": [
+   {
+    "key": "0x7246"
+   }
+  ],
+  "Barrier Field": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Barrier Field Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Barrier Field Recharge Rate": [
+   {
+    "key": "0x262F"
+   }
+  ],
+  "Barrier Projector": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Barrier Projector Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Barrier Shield": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Barrier Shield Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Barrier Shield Recharge Rate": [
+   {
+    "key": "0x373C"
+   }
+  ],
+  "Base Score for Killing a Bounty Target": [
+   {
+    "key": "0x8477"
+   }
+  ],
+  "Biotic Energy Maximum": [
+   {
+    "key": "0x2FA3"
+   }
+  ],
+  "Biotic Energy Recharge Rate": [
+   {
+    "key": "0x2FA2"
+   }
+  ],
+  "Biotic Field": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Biotic Field Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Biotic Grenade": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Biotic Grenade Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Biotic Orb": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Biotic Orb Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Biotic Orb Max Damage Scalar": [
+   {
+    "key": "0x314B"
+   }
+  ],
+  "Biotic Orb Max Healing Scalar": [
+   {
+    "key": "0x314A"
+   }
+  ],
+  "Blink": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Blink Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Blitz Flag Locations": [
+   {
+    "key": "0x6CC5"
+   }
+  ],
+  "Blizzard Freeze Minimum": [
+   {
+    "key": "0x2FEB"
+   }
+  ],
+  "Blizzard Freeze Rate Scalar": [
+   {
+    "key": "0x2FEC"
+   }
+  ],
+  "Bonus Ball Spawn Period (Seconds)": [
+   {
+    "key": "0x7415"
+   }
+  ],
+  "Bonus Ball Value": [
+   {
+    "key": "0x7AD8"
+   }
+  ],
+  "Boosters": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Boosters Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Boosters Knockback Scalar": [
+   {
+    "key": "0x2973"
+   }
+  ],
+  "Bounty Increase per Kill as Bounty Target": [
+   {
+    "key": "0x859E"
+   }
+  ],
+  "Bounty Target Count": [
+   {
+    "key": "0x8480"
+   }
+  ],
+  "Call Mech Knockback Scalar": [
+   {
+    "key": "0x2A7C"
+   }
+  ],
+  "Capture Objective Tiebreaker": [
+   {
+    "key": "0x28C4"
+   }
+  ],
+  "Capture Speed Modifier": [
+   {
+    "key": "0x252E"
+   }
+  ],
+  "Chain Hook": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Chain Hook Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Charge": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Charge Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Charge Knockback Scalar": [
+   {
+    "key": "0x2991"
+   }
+  ],
+  "Coach Gun": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Coach Gun Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Coach Gun Knockback Scalar (Enemy)": [
+   {
+    "key": "0x4400"
+   }
+  ],
+  "Coach Gun Knockback Scalar (Self)": [
+   {
+    "key": "0x4401"
+   }
+  ],
+  "Combat Roll": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Combat Roll Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Competitive Rules": [
+   {
+    "key": "0x2548"
+   }
+  ],
+  "Concussion Mine": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Concussion Mine Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Concussion Mine Knockback Scalar": [
+   {
+    "key": "0x2976"
+   }
+  ],
+  "Concussive Blast": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Concussive Blast Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Concussive Blast Knockback Scalar": [
+   {
+    "key": "0x297A"
+   }
+  ],
+  "Configuration: Tank Weapon Knockback Scalar": [
+   {
+    "key": "0x2986"
+   }
+  ],
+  "Crossfade": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Crossfade Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Cryo-Freeze": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Cryo-Freeze Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Damage Dealt": [
+   {
+    "key": "0x2539"
+   }
+  ],
+  "Damage Interrupts Flag Interaction": [
+   {
+    "key": "0x25A4"
+   }
+  ],
+  "Damage Received": [
+   {
+    "key": "0x253D"
+   }
+  ],
+  "Defense Matrix": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Defense Matrix Maximum Time": [
+   {
+    "key": "0x2632"
+   }
+  ],
+  "Defense Matrix Recharge Rate": [
+   {
+    "key": "0x2631"
+   }
+  ],
+  "Deflect": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Deflect Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Deploy Turret": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Deploy Turret Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Difficulty": [
+   {
+    "key": "0x1A5F"
+   }
+  ],
+  "Door Health Scalar": [
+   {
+    "key": "0x2FB7"
+   }
+  ],
+  "Draw After Match Time Elapsed With No Tiebreaker": [
+   {
+    "key": "0x2959"
+   }
+  ],
+  "Dynamite": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Dynamite Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Dynamite Fuse Time Scalar": [
+   {
+    "key": "0x4402"
+   }
+  ],
+  "Endless Mode": [
+   {
+    "key": "0x2C7A"
+   }
+  ],
+  "Enemy Health Bars": [
+   {
+    "key": "0x2543"
+   }
+  ],
+  "Experimental Barrier": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Experimental Barrier Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Experimental Barrier Recharge Rate": [
+   {
+    "key": "0x591A"
+   }
+  ],
+  "Fade": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Fade Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Fire Strike": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Fire Strike Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Flag Carrier Abilities": [
+   {
+    "key": "0x25A5"
+   }
+  ],
+  "Flag Dropped Lock Time": [
+   {
+    "key": "0x35D4"
+   }
+  ],
+  "Flag Pickup Time": [
+   {
+    "key": "0x25A1"
+   }
+  ],
+  "Flag Return Time": [
+   {
+    "key": "0x25A3"
+   }
+  ],
+  "Flag Score Respawn Time": [
+   {
+    "key": "0x35D3"
+   }
+  ],
+  "Flashbang": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Flashbang Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Flight": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Flight Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Focusing Beam": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Focusing Beam Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Fortify": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Fortify Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Frag Launcher Knockback Scalar": [
+   {
+    "key": "0x298E"
+   }
+  ],
+  "Freeze Stacking": [
+   {
+    "key": "0x301F"
+   }
+  ],
+  "Game Length (Minutes)": [
+   {
+    "key": "0x25B9"
+   }
+  ],
+  "Game Length (Seconds)": [
+   {
+    "key": "0x2B10"
+   }
+  ],
+  "Game Length In Minutes": [
+   {
+    "key": "0x2C22",
+    "owners": [
+     "0x023000000000001D"
+    ]
+   },
+   {
+    "key": "0x2C23",
+    "owners": [
+     "0x023000000000001E",
+     "0x0230000000000059",
+     "0x0230000000000070"
+    ]
+   }
+  ],
+  "Game Mode Start": [
+   {
+    "key": "0x25C8"
+   }
+  ],
+  "Glide": [
+   {
+    "key": "0x263A"
+   }
+  ],
+  "Goals Needed To Win": [
+   {
+    "key": "0x2B15"
+   }
+  ],
+  "Grappling Claw": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Grappling Claw Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Grappling Claw Knockback Scalar": [
+   {
+    "key": "0x3FD9"
+   }
+  ],
+  "Grappling Hook": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Grappling Hook Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Guardian Angel": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Guardian Angel Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Hack": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Hack Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Halt!": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Halt! Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Healing Dealt": [
+   {
+    "key": "0x2534"
+   }
+  ],
+  "Healing Received": [
+   {
+    "key": "0x253E"
+   }
+  ],
+  "Health": [
+   {
+    "key": "0x2537"
+   }
+  ],
+  "Health Pack Respawn Time Scalar": [
+   {
+    "key": "0x2532"
+   }
+  ],
+  "Helix Rockets": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Helix Rockets Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Helix Rockets Knockback Scalar": [
+   {
+    "key": "0x2982"
+   }
+  ],
+  "Hero Limit": [
+   {
+    "key": "0x254C"
+   }
+  ],
+  "Hero Selection": [
+   {
+    "key": "0x2547"
+   }
+  ],
+  "Hero Selection Time": [
+   {
+    "key": "0x231E"
+   }
+  ],
+  "Hover Jets": [
+   {
+    "key": "0x263A"
+   }
+  ],
+  "Hover Jets Maximum Time": [
+   {
+    "key": "0x263C"
+   }
+  ],
+  "Hover Jets Recharge Rate": [
+   {
+    "key": "0x263D"
+   }
+  ],
+  "Hover Jets Unlimited Fuel": [
+   {
+    "key": "0x263B"
+   }
+  ],
+  "Hover Jets Vertical Speed Scalar": [
+   {
+    "key": "0x296D"
+   }
+  ],
+  "Ice Wall": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Ice Wall Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Imbalanced Team Score To Win": [
+   {
+    "key": "0x2E18"
+   }
+  ],
+  "Immortality Field": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Immortality Field Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Infinite Ultimate Duration": [
+   {
+    "key": "0x32E9"
+   }
+  ],
+  "Initial Ball Count": [
+   {
+    "key": "0x7247"
+   }
+  ],
+  "Jump Jet": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Jump Jet Acceleration Scalar": [
+   {
+    "key": "0x296C"
+   }
+  ],
+  "Jump Jet Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Jump Pack": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Jump Pack Acceleration Scalar": [
+   {
+    "key": "0x296E"
+   }
+  ],
+  "Jump Pack Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Jump Pack Knockback Scalar": [
+   {
+    "key": "0x2992"
+   }
+  ],
+  "Jump Vertical Speed": [
+   {
+    "key": "0x296B"
+   }
+  ],
+  "Kill Cam": [
+   {
+    "key": "0x2545"
+   }
+  ],
+  "Kill Feed": [
+   {
+    "key": "0x2544"
+   }
+  ],
+  "Kinetic Grasp": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Kinetic Grasp Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Limit Roles": [
+   {
+    "key": "0x2598"
+   }
+  ],
+  "Limit Valid Control Points": [
+   {
+    "key": "0x2549"
+   }
+  ],
+  "Limited Choice Pool": [
+   {
+    "key": "0x294C"
+   }
+  ],
+  "Lunge": [
+   {
+    "key": "0x3A6E"
+   }
+  ],
+  "Lunge Cooldown Time": [
+   {
+    "key": "0x3A6F"
+   }
+  ],
+  "Lunge Distance Scalar": [
+   {
+    "key": "0x3A70"
+   }
+  ],
+  "Max Ball Count": [
+   {
+    "key": "0x7286"
+   }
+  ],
+  "Max Bonus Ball Count": [
+   {
+    "key": "0x7411"
+   }
+  ],
+  "Maximum Simultaneous Meat Spawns": [
+   {
+    "key": "0x32D5"
+   }
+  ],
+  "Mercy Resurrect Counteracts Kills": [
+   {
+    "key": "0x2B97"
+   }
+  ],
+  "Meteor Strike Knockback Scalar": [
+   {
+    "key": "0x2ACD"
+   }
+  ],
+  "Micro Missiles": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Micro Missiles Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Minefield Knockback Scalar": [
+   {
+    "key": "0x3FDD"
+   }
+  ],
+  "Movement Gravity": [
+   {
+    "key": "0x2564"
+   }
+  ],
+  "Movement Speed": [
+   {
+    "key": "0x2531"
+   }
+  ],
+  "No Ammunition Requirement": [
+   {
+    "key": "0x281A"
+   }
+  ],
+  "No Automatic Fire": [
+   {
+    "key": "0x292D"
+   }
+  ],
+  "No Scope": [
+   {
+    "key": "0x292E"
+   }
+  ],
+  "Orb of Discord": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Orb of Discord Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Orb of Harmony": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Orb of Harmony Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Overload": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Overload Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Overload Duration Scalar": [
+   {
+    "key": "0x4501"
+   }
+  ],
+  "Particle Barrier": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Particle Barrier Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Particle Cannon Secondary Knockback Scalar": [
+   {
+    "key": "0x297D"
+   }
+  ],
+  "Payload Speed Modifier": [
+   {
+    "key": "0x2530"
+   }
+  ],
+  "Piledriver": [
+   {
+    "key": "0x3FDA"
+   }
+  ],
+  "Piledriver Cooldown Time": [
+   {
+    "key": "0x3FDB"
+   }
+  ],
+  "Primal Rage Melee Knockback Scalar": [
+   {
+    "key": "0x297C"
+   }
+  ],
+  "Primary Fire": [
+   {
+    "key": "0x2637"
+   }
+  ],
+  "Projected Barrier": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Projected Barrier Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Projectile Gravity": [
+   {
+    "key": "0x2565"
+   }
+  ],
+  "Projectile Speed": [
+   {
+    "key": "0x2536"
+   }
+  ],
+  "Protective Barrier": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Protective Barrier Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Quick Melee": [
+   {
+    "key": "0x2638"
+   }
+  ],
+  "Recall": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Recall Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Receive Headshots Only": [
+   {
+    "key": "0x254A"
+   }
+  ],
+  "Reconfigure": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Reconfigure Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Regeneration": [
+   {
+    "key": "0x263A"
+   }
+  ],
+  "Regenerative Burst": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Regenerative Burst Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Repair Pack": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Repair Pack Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Reset Players After Goal Scored": [
+   {
+    "key": "0x2B37"
+   }
+  ],
+  "Respawn As Random Hero": [
+   {
+    "key": "0x228F"
+   }
+  ],
+  "Respawn Speed Buff Duration": [
+   {
+    "key": "0x6D23"
+   }
+  ],
+  "Respawn Time Scalar": [
+   {
+    "key": "0x253B"
+   }
+  ],
+  "Restrict Previously Used Heroes": [
+   {
+    "key": "0x28D7"
+   }
+  ],
+  "Resurrect": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Resurrect Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Reveal Heroes": [
+   {
+    "key": "0x28C2"
+   }
+  ],
+  "Reveal Heroes After Match Time Elapsed": [
+   {
+    "key": "0x2957"
+   }
+  ],
+  "Rising Uppercut": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Rising Uppercut Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Rising Uppercut Knockback Scalar": [
+   {
+    "key": "0x2ACE"
+   }
+  ],
+  "Rocket Hammer Knockback Scalar": [
+   {
+    "key": "0x2A7D"
+   }
+  ],
+  "Rocket Launcher Knockback Scalar": [
+   {
+    "key": "0x297E"
+   }
+  ],
+  "Rocket Punch": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Rocket Punch Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Rocket Punch Knockback Scalar": [
+   {
+    "key": "0x2ACF"
+   }
+  ],
+  "Roll": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Roll Always Active": [
+   {
+    "key": "0x3FDF"
+   }
+  ],
+  "Roll Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Score Lead Needed To Win": [
+   {
+    "key": "0x7230"
+   }
+  ],
+  "Score To Win": [
+   {
+    "key": "0x2295"
+   }
+  ],
+  "Score per Kill": [
+   {
+    "key": "0x8475"
+   }
+  ],
+  "Score per Kill as Bounty Target": [
+   {
+    "key": "0x8476"
+   }
+  ],
+  "Scoring Speed Modifier": [
+   {
+    "key": "0x252F"
+   }
+  ],
+  "Secondary Fire": [
+   {
+    "key": "0x290C"
+   }
+  ],
+  "Seismic Slam": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Seismic Slam Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Self Destruct Knockback Scalar": [
+   {
+    "key": "0x2990"
+   }
+  ],
+  "Self Initiated Respawn": [
+   {
+    "key": "0x2B94"
+   }
+  ],
+  "Self-Repair": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Self-Repair Maximum Time": [
+   {
+    "key": "0x263F"
+   }
+  ],
+  "Self-Repair Recharge Rate": [
+   {
+    "key": "0x263E"
+   }
+  ],
+  "Sentry Turret": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Sentry Turret Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Shadow Step": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Shadow Step Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Shield Bash": [
+   {
+    "key": "0x3724"
+   }
+  ],
+  "Shield Bash Cooldown Time": [
+   {
+    "key": "0x3725"
+   }
+  ],
+  "Shield Bash Knockback Scalar": [
+   {
+    "key": "0x3732"
+   }
+  ],
+  "Skins": [
+   {
+    "key": "0x2535"
+   }
+  ],
+  "Sleep Dart": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Sleep Dart Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Soccer Ball Knockback Scalar": [
+   {
+    "key": "0x2B1E"
+   }
+  ],
+  "Sonic Arrow": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Sonic Arrow Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Soundwave": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Soundwave Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Soundwave Knockback Scalar": [
+   {
+    "key": "0x2977"
+   }
+  ],
+  "Spawn Health Packs": [
+   {
+    "key": "0x2546"
+   }
+  ],
+  "Spawn Training Bots": [
+   {
+    "key": "0x6B7A"
+   }
+  ],
+  "Spawn With Ultimate Ready": [
+   {
+    "key": "0x32E0"
+   }
+  ],
+  "Spawn Without Mech": [
+   {
+    "key": "0x308C"
+   }
+  ],
+  "Sprint": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Sprint Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Stealth": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Stealth Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Steel Trap": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Steel Trap Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Sticky Bombs": [
+   {
+    "key": "0x260F"
+   }
+  ],
+  "Sticky Bombs Cooldown Time": [
+   {
+    "key": "0x2610"
+   }
+  ],
+  "Storm Arrows": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Storm Arrows Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Storm Arrows Quantity": [
+   {
+    "key": "0x3AA3"
+   }
+  ],
+  "Swift Strike": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Swift Strike Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Take a Breather": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Take a Breather Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Team 1 Score To Win": [
+   {
+    "key": "0x2E19"
+   }
+  ],
+  "Team 2 Score To Win": [
+   {
+    "key": "0x2E1A"
+   }
+  ],
+  "Team Needs Flag At Base To Score": [
+   {
+    "key": "0x2559"
+   }
+  ],
+  "Team Wins Upon Scoring Enough Goals": [
+   {
+    "key": "0x2B14"
+   }
+  ],
+  "Teleporter": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Teleporter Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Tiebreaker After Match Time Elapsed": [
+   {
+    "key": "0x295A"
+   }
+  ],
+  "Time Limit In Minutes": [
+   {
+    "key": "0x32EB"
+   }
+  ],
+  "Time To Capture": [
+   {
+    "key": "0x2963"
+   }
+  ],
+  "Training Bot Respawn Time Scalar": [
+   {
+    "key": "0x6C03"
+   }
+  ],
+  "Training Partner": [
+   {
+    "key": "0x730A"
+   }
+  ],
+  "Translocator": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Translocator Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Ultimate Ability": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Amplification Matrix": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability B.O.B.": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Barrage": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Blizzard": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Call Mech": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Coalescence": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Configuration: Tank": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Deadeye": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Death Blossom": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Dragonblade": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Dragonstrike": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Duplicate": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability EMP": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Earthshatter": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Gravitic Flux": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Graviton Surge": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Infra-Sight": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Meteor Strike": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Minefield": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Molten Core": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Nano Boost": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Photon Barrier": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Primal Rage": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Pulse Bomb": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability RIP-Tire": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Rally": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Sound Barrier": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Supercharger": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Tactical Visor": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Transcendence": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Valkyrie": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Ability Whole Hog": [
+   {
+    "key": "0x253A"
+   }
+  ],
+  "Ultimate Duration": [
+   {
+    "key": "0x32E8"
+   }
+  ],
+  "Ultimate Generation": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation - Combat": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Amplification Matrix": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat B.O.B.": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Barrage": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Blizzard": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Call Mech": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Coalescence": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Configuration: Tank": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Deadeye": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Death Blossom": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Dragonblade": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Dragonstrike": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Duplicate": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat EMP": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Earthshatter": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Gravitic Flux": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Graviton Surge": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Infra-Sight": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Meteor Strike": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Minefield": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Molten Core": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Nano Boost": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Photon Barrier": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Primal Rage": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Pulse Bomb": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat RIP-Tire": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Rally": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Sound Barrier": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Supercharger": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Tactical Visor": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Transcendence": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Valkyrie": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Combat Whole Hog": [
+   {
+    "key": "0x32DE"
+   }
+  ],
+  "Ultimate Generation - Passive": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Amplification Matrix": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive B.O.B.": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Barrage": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Blizzard": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Call Mech": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Coalescence": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Configuration: Tank": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Deadeye": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Death Blossom": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Dragonblade": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Dragonstrike": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Duplicate": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive EMP": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Earthshatter": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Gravitic Flux": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Graviton Surge": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Infra-Sight": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Meteor Strike": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Minefield": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Molten Core": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Nano Boost": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Photon Barrier": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Primal Rage": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Pulse Bomb": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive RIP-Tire": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Rally": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Sound Barrier": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Supercharger": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Tactical Visor": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Transcendence": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Valkyrie": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation - Passive Whole Hog": [
+   {
+    "key": "0x3276"
+   }
+  ],
+  "Ultimate Generation Amplification Matrix": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation B.O.B.": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Barrage": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Blizzard": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Call Mech": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Coalescence": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Configuration: Tank": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Deadeye": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Death Blossom": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Dragonblade": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Dragonstrike": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Duplicate": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation EMP": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Earthshatter": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Gravitic Flux": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Graviton Surge": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Infra-Sight": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Meteor Strike": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Minefield": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Molten Core": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Nano Boost": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Photon Barrier": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Primal Rage": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Pulse Bomb": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation RIP-Tire": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Rally": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Sound Barrier": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Supercharger": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Tactical Visor": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Transcendence": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Valkyrie": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Ultimate Generation Whole Hog": [
+   {
+    "key": "0x253C"
+   }
+  ],
+  "Venom Mine": [
+   {
+    "key": "0x2542"
+   }
+  ],
+  "Venom Mine Cooldown Time": [
+   {
+    "key": "0x2541"
+   }
+  ],
+  "Weapon Freeze Duration Scalar": [
+   {
+    "key": "0x300D"
+   }
+  ],
+  "Weapon Freeze Minimum": [
+   {
+    "key": "0x2FEA"
+   }
+  ],
+  "Weapon Freeze Rate Scalar": [
+   {
+    "key": "0x2FE6"
+   }
+  ],
+  "Weapons Enabled": [
+   {
+    "key": "0x290B"
+   }
+  ],
+  "Whip Shot": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Whip Shot Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Whip Shot Knockback Scalar": [
+   {
+    "key": "0x3733"
+   }
+  ],
+  "Whole Hog Knockback Scalar": [
+   {
+    "key": "0x297B"
+   }
+  ],
+  "Wraith Form": [
+   {
+    "key": "0x253F"
+   }
+  ],
+  "Wraith Form Cooldown Time": [
+   {
+    "key": "0x2540"
+   }
+  ],
+  "Yeti Score To Win": [
+   {
+    "key": "0x2295"
+   }
+  ]
+ },
+ "choices": {
+  "0x195E": "Normal",
+  "0x195F": "Hard",
+  "0x1960": "Legendary",
+  "0x254D": "Off",
+  "0x254E": "1 Per Team",
+  "0x254F": "1 Per Game",
+  "0x2550": "2 Of Each Role Per Team",
+  "0x2551": "2 Per Team",
+  "0x2552": "2 Per Game",
+  "0x2553": "Any",
+  "0x2554": "Random",
+  "0x2555": "Random (Mirrored)",
+  "0x2561": "None",
+  "0x2576": "All",
+  "0x2577": "First",
+  "0x2578": "Second",
+  "0x2579": "Third",
+  "0x25A6": "Restricted",
+  "0x25A7": "All",
+  "0x25BD": "Determined By Mode",
+  "0x25BE": "Enabled",
+  "0x25BF": "Disabled",
+  "0x25C9": "Immediately",
+  "0x25CA": "All Slots Filled",
+  "0x25CB": "Manual",
+  "0x26DF": "Expert",
+  "0x28D3": "Limited",
+  "0x28D4": "Off",
+  "0x28D5": "After Round Won",
+  "0x28D6": "After Round Played",
+  "0x2908": "Rivet Gun Only",
+  "0x2909": "Forge Hammer Only",
+  "0x290A": "All",
+  "0x2948": "Team Size",
+  "0x2949": "Team Size +1",
+  "0x294A": "Team Size +2",
+  "0x294B": "Team Size +3"
+ }
+}

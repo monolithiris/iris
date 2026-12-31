@@ -1,0 +1,66 @@
+# Release / Installer Build
+
+Builds the Windows installer, portable zip, payload manifest and checksums for iris.
+
+## Prerequisites
+
+- Windows x64 with Visual Studio 2022 Build Tools (Desktop C++), Python 3.12+.
+- Go 1.27.2+ and Git on `PATH` (to build OpenWatch).
+- Inno Setup 6: `release\build_installer.py` locates it automatically, and downloads/installs it into `tools\innosetup` when missing (network required on first use).
+
+## Build
+
+```powershell
+# 1. Launcher -> bin\iris.exe
+cmd /c src\launcher\build.bat
+
+# 2. OpenWatch server + client DLL -> vendor\openwatch\build\
+python src\build\build_openwatch_win.py
+
+# 3. Installer + portable zip + checksums -> release\dist\
+python release\build_installer.py
+```
+
+### Game executable argument
+
+By default the installer lets the user confirm/select the Overwatch 1.74 executable on a wizard page, pre-filled from auto-detection (`mygame.exe`, then `Overwatch.exe` under `C:\Overwatch\_retail_`) or an existing `config.json`. To bake a specific executable into the build:
+
+```powershell
+python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"
+```
+
+This calls `src\release\prepare_payload.py --game-exe ...`, which writes `config.json` with `game_path` into the payload. At install time you can override it with `/GAMEEXE=<path>` (alias `/GAME_EXE=`), e.g. for silent installs:
+
+```powershell
+iris-Setup-1.0.0.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"
+```
+
+Upgrades preserve an existing `config.json` unless `/GAMEEXE=` is passed explicitly; then only `game_path` is updated.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--version X` | Version string (default: `VERSION` / `release\VERSION`) |
+| `--game-exe PATH` | Bake `game_path` into the payload config / prefill installer |
+| `--payload-dir DIR` | Use an already assembled payload |
+| `--staging-dir DIR` / `--dist-dir DIR` | Override staging / output folders |
+| `--no-portable` / `--no-installer` | Skip the portable zip / Inno Setup build |
+| `--iscc PATH` / `--inno-dir DIR` | Explicit Inno Setup compiler or install directory |
+| `--ensure-inno` | Locate or install Inno Setup only (does not build artifacts) |
+
+## Outputs (`release\dist\`)
+
+- `iris-Setup-<version>.exe` — per-user installer (no admin). Installs into `%USERPROFILE%\Documents\Overwatch\iris`; Start Menu entry + optional Desktop shortcut; uninstall keeps `config.json`, `state\`, `data\`, `logs\`.
+- `iris-Portable-<version>.zip` — same payload at the archive root (unzip anywhere, run `iris.exe`).
+- `payload-manifest.json` — SHA-256 of every payload file.
+- `SHA256SUMS.txt` — checksums for the release assets.
+- `RELEASE_NOTES.md` — generated release notes (includes new-machine instructions and checksums).
+
+## Payload contents
+
+`iris.exe`, `openwatch\openwatch.exe`, `openwatch\openwatch.dll`, `openwatch\data\` (32 JSON/CSV files), `openwatch\LICENSE`, `openwatch\NOTICE`, `openwatch\LICENSES\*`. No Python runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was requested) is bundled.
+
+## CI Release
+
+`.github\workflows\release.yml` runs on pushes to `main`, `v*` tags, and manual `workflow_dispatch`: builds the launcher and OpenWatch from source, checks version/tag against existing releases, builds the installer + portable zip, and publishes or updates the GitHub Release with all assets.

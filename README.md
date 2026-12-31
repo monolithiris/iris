@@ -1,0 +1,153 @@
+# iris
+
+A lightweight standalone launcher, replay-capture tool, and native replay importer for **Overwatch 1.74 (build 104319)**, **built on [OpenWatch](https://git.bore.rip/OpenWatch/OpenWatch)** — the open-source-available community server/client project.
+
+Play offline with custom games and bots, record matches, capture replays from other OpenWatch servers, and import them into your offline library — **one small installer, no Python, no separate OpenWatch build**.
+
+**Windows x64 · self-contained installer and portable zip · built on OpenWatch · no Python runtime**
+
+---
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| **Installer / Releases** | Per-user installer and portable zip published on Releases. Bundles the launcher plus a minimal OpenWatch runtime (`openwatch.exe`, `openwatch.dll`, `data\`, licenses). No Python, Go, or separate OpenWatch build needed to run. |
+| **Play Offline** | Starts the bundled OpenWatch server with the game on an isolated port set: custom games, bots, automatic match recording, and the in-game Replays tab. First run prepares the OpenWatch client profile and data cache from your own game install automatically. |
+| **Native Replay Import** | Built-in C++ importer adds captured `.prp` files to the offline replay store so they appear in Career → Replays. No external runtime required. |
+| **Replay Capture** | Attaches read-only to a running Overwatch 1.74 game process (any OpenWatch launcher/server) and exports server-streamed replays to real `.prp` files. |
+| **Any Compatible Game Executable** | Works with `mygame.exe`, `Overwatch.exe`, or any compatible Overwatch 1.74 client executable name. The launcher resolves the executable from config or auto-detection; process name and module for status, capture, attach, and conflict checks follow that executable. |
+| **Random Bot Skins** | Hero bots (`.bot`, `.pocket`, `.ally`, custom-game fillers) get seeded random skins and occasional golden weapons. |
+
+Workshop-code importing is planned but not implemented yet.
+
+---
+
+## Built on OpenWatch
+
+iris wraps a vendored, patched **OpenWatch v1.0.8** snapshot (`vendor/openwatch/`) and ships the compiled OpenWatch runtime inside the installer (`openwatch\openwatch.exe`, `openwatch.dll`, `data\`, licenses). OpenWatch provides sign-in, lobby, match simulation, the game client DLL, and the replay store/streaming protocol. All OpenWatch source and license notices are included under `vendor/openwatch/` (OpenWatch Snapshot License 1.0; non-commercial).
+
+---
+
+## What you need on a new machine
+
+| Goal | Download from Releases | Also need | Not needed |
+| --- | --- | --- | --- |
+| **Just play / capture replays** (normal user) | **`iris-Setup-<version>.exe`** (recommended) — includes the launcher + complete bundled OpenWatch runtime | Windows x64 and a lawfully obtained **Overwatch 1.74 (build 104319)** install; choose its game executable in the installer (auto-detected when found) | Python, Go, Git, Visual Studio, a separate OpenWatch download or build |
+| **No installer** | `iris-Portable-<version>.zip` — same payload, unzip and run `iris.exe` | Same as above | Installer |
+| **Build from source / develop** | This repository (clone or source ZIP) | Visual Studio 2022 C++ Build Tools, Python 3.12+ (build scripts only), Go 1.27.2+, Git; Inno Setup auto-downloads | Prebuilt binary |
+
+So on a fresh PC, **the installer from Releases is the only download you need**. Optional: `SHA256SUMS.txt` to verify downloads. After installing, click **Play Offline** once — the first run prepares the OpenWatch client profile and data cache from your game install automatically.
+
+---
+
+## Game Executable Support
+
+iris is not tied to one process name. It works with `mygame.exe`, `Overwatch.exe`, or any compatible Overwatch 1.74 client executable name; the resolved executable's filename supplies the process/module name used for status, capture, attach, and conflict checks.
+
+| Setting | Behaviour |
+| --- | --- |
+| Installer wizard | A game executable page is pre-filled from `/GAMEEXE=`, an existing `config.json`, or auto-detection; the selected path is written to `config.json` (`game_path`). |
+| Installer command line | `iris-Setup-<version>.exe /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"` (alias `/GAME_EXE=`; add `/VERYSILENT` for unattended installs). Upgrades preserve an existing `config.json` unless this argument is given explicitly. |
+| Auto-detect (default) | If `game_path` is unset or empty, the launcher searches common Overwatch install locations (`C:\Overwatch\_retail_`, `C:\Program Files (x86)\Overwatch\_retail_`, `C:\Program Files\Overwatch\_retail_`), matching case-insensitive `mygame.exe` / `Overwatch.exe`. The detected path is saved to `config.json`; a clear message is shown if no game is found. |
+| Manual config | Set `"game_path": "C:\\Overwatch\\_retail_\\Overwatch.exe"` (or any compatible client executable path) in `config.json`. |
+| Launcher CLI | `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` verifies the path exists and saves `game_path`; a one-run `--game PATH` override is accepted by `--status`, `--print-play-command`, `--capture-once`, `--prepare`, and the GUI. |
+
+First run uses the resolved executable: if `state\local\client_profile.json` is missing or was prepared for a different executable path, `client prepare --game <resolved>` runs again; the data cache and Play Offline also use the resolved path.
+
+---
+
+## Download / Install
+
+Download the latest **`iris-Setup-<version>.exe`** (or `iris-Portable-<version>.zip`) from the repository's **Releases** page (GitHub Actions builds and publishes a fresh installer after new commits), or build from source below.
+
+| Item | Location |
+| --- | --- |
+| Install folder / runtime base | `%USERPROFILE%\Documents\Overwatch\iris` (per-user, no admin; override with `IRIS_HOME`) |
+| Launcher | `iris.exe` |
+| Bundled OpenWatch runtime | `openwatch\` (`openwatch.exe`, `openwatch.dll`, `data\`, licenses) |
+| User data (kept on uninstall/upgrade) | `config.json`, `state\`, `data\replays\`, `logs\` |
+
+Requirements to run: Windows x64 and a lawfully obtained **Overwatch 1.74** install (build 104319).
+
+### First run
+
+1. Launch **iris** from the Start Menu or install folder.
+2. Click **Play Offline**. On first use it prepares `state\local\client_profile.json` for the resolved game executable and the OpenWatch data cache/collision from your game install (a few minutes, ~1 GB, one-time), then starts the game.
+3. Use **Capture Replay** to grab replays from another running OpenWatch server, and **Import to Offline Server** to make them appear in Career → Replays.
+
+### Window controls
+
+- **Play Offline** — prepares data if needed, then starts local OpenWatch + the game on an isolated port set.
+- **Capture Replay / Auto-monitor** — captures a streamed replay from a running game into `data\replays\`.
+- **Import to Offline Server** — adds a selected `.prp` to the offline replay store (`state\local\replays`).
+- **Open Replays Folder** — opens `data\replays\`.
+
+CLI flags: `--selftest`, `--status`, `--capture-once`, `--import`, `--prepare`, `--print-play-command`, `--set-game`, and the global `--game PATH` override. See [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+---
+
+## Build from Source
+
+```powershell
+# Launcher -> bin\iris.exe
+cmd /c src\launcher\build.bat
+
+# OpenWatch server + client DLL -> vendor\openwatch\build\
+python src\build\build_openwatch_win.py
+
+# Installer + portable zip -> release\dist\
+python release\build_installer.py
+
+# Optional: preset game_path in the payload's config.json
+python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"
+```
+
+`--game-exe PATH` on `release\build_installer.py` is passed to `src\release\prepare_payload.py --game-exe PATH`, which writes `game_path` into the payload's `config.json`. Source builds need Visual Studio 2022 Build Tools (C++), Python 3.12+ (build scripts only), and Go 1.27.2+ / Git for OpenWatch. Runtime needs none of them. Full instructions: [docs/INSTALL.md](docs/INSTALL.md).
+
+---
+
+## Repository Layout
+
+```text
+bin\iris.exe            built launcher
+src\
+  launcher\                    C++17 Win32 launcher + capture engine + native importer + build.bat
+  build\build_openwatch_win.py builds OpenWatch server + client DLL
+  release\prepare_payload.py   assembles the self-contained OpenWatch runtime payload
+vendor\openwatch\              OpenWatch v1.0.8 source + iris patches (license included)
+release\                       Inno Setup script + installer/portable build script + VERSION
+.github\workflows\release.yml  CI: rebuild + publish installer on new commits/releases
+docs\                          INSTALL · LAUNCHER · REPLAY_IMPORT · BOT_SKINS_PLAN · PATCHES · ARCHITECTURE
+```
+
+Runtime `config.json`, `state\`, `data\`, and `logs\` live outside the repo in `%USERPROFILE%\Documents\Overwatch\iris`.
+
+---
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/INSTALL.md](docs/INSTALL.md) | Installer/release usage, game executable setup, build steps, isolated runtime checklist |
+| [docs/LAUNCHER.md](docs/LAUNCHER.md) | UI controls, config keys, CLI flags, game/OpenWatch resolution, capture pipeline, limits |
+| [docs/REPLAY_IMPORT.md](docs/REPLAY_IMPORT.md) | Offline replay store schema and native importer rules |
+| [docs/BOT_SKINS_PLAN.md](docs/BOT_SKINS_PLAN.md) | How random bot skins work |
+| [docs/PATCHES.md](docs/PATCHES.md) | OpenWatch source patches and rebuild steps |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | High-level layout, game executable resolution, and data flow |
+
+---
+
+## Releases and Versioning
+
+- Pushing to `main` triggers `.github/workflows/release.yml`, which builds the launcher and OpenWatch from source, builds the Inno Setup installer + portable zip, and publishes/updates a GitHub Release.
+- First push of a version (from `release\VERSION`) creates stable `v<version>`; later commits with the same version create prerelease `v<version>-<shortsha>`; the same commit is skipped unless manually forced.
+- Installer upgrades keep `config.json`, `state\`, `data\`, and `logs\`; uninstall removes only installed files and leaves user data.
+
+---
+
+## License and Notices
+
+- **iris** own code (`src\`, `docs\`, `release\`).
+- **Vendored OpenWatch** (`vendor\openwatch\`) is under the **OpenWatch Snapshot License 1.0** — see `vendor/openwatch/LICENSE`, `NOTICE`, and `LICENSES\`. Keep them intact when building or redistributing. This is a non-commercial local build; public hosting has source-availability obligations under that license.
+- Overwatch is a trademark of Blizzard Entertainment; this project is an independent community tool and is not affiliated with or endorsed by Blizzard.

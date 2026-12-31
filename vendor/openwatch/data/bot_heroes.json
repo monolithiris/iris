@@ -1,0 +1,297 @@
+{
+  "about": "The vs-AI fillers' play per hero (package match, botdecide.go, botrole.go, botevents.go): the server's own design, hand tuned, not game data. class: the part a hero plays when it is not its role's usual one (flank, back, mid). melee: closes with its target into its swing's reach. ultReach: metres an enemy's ultimate of this hero is answered within. graph: the buttons its own AI graphs press (botgraphaction.go), which its tactics then leave alone. attack: how it presses to hurt a target (meleeShield, melee, scoped, bow, secondary, touch: beside the target; absent: fire). tactics: its plays, first that holds first; button is ability1 (0x08), ability2 (0x10), ultimate (0x20), secondary, fire or melee; when is a condition of botdecide.go's condition table ([name, args...], all/any/foeUltOr take conditions); heal is the heal play on that button; steer takes the body or pet an ultimate gives to the nearest enemy and presses its button within so many metres, for most seconds at most (botsteer.go). move: what it gets about with (botmove.go): a hook or a gate for a place within reach metres that saves so many metres of walking, or a ball for that much way ahead, form its body variable; every: seconds between two. graphVars: a body variable its AI graphs ask that this version's body no longer writes, and the one whose value now says the same (botworld.go). graphFaces: its AI graphs turn its body themselves (herobrain.go).",
+  "heroes": {
+    "Ana": {
+      "graph": ["ability1", "ability2", "ultimate"],
+      "tactics": [
+        {"name": "sleep", "button": "ability1", "every": 14, "level": 2, "when": ["all", ["visible"], ["targetCloser", 12], ["teamHasDivers"]], "thenLevel": 3, "then": [
+          {"name": "sleep nade", "button": "ability2", "after": 30, "within": 15}
+        ]},
+        {"name": "nade", "button": "ability2", "every": 10, "level": 2, "when": ["allyBelow", 0.55], "aim": "lowestAlly"},
+        {"name": "nano", "button": "ultimate", "every": 5, "ult": true, "when": ["all", ["inFight"], ["hasLowestAlly"]], "aim": "lowestAlly"},
+        {"heal": "fire"}
+      ]
+    },
+    "Baptiste": {
+      "tactics": [
+        {"name": "lamp", "button": "ability2", "every": 25, "level": 2, "when": ["alliesLowNear", 1]},
+        {"name": "burst", "button": "ability1", "every": 15, "when": ["any", ["healthBelow", 0.7], ["alliesLowNear", 1]]},
+        {"name": "window", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]},
+        {"heal": "secondary"}
+      ]
+    },
+    "Mercy": {
+      "tactics": [
+        {"name": "resurrect", "button": "ability2", "every": 30, "when": ["allyFallen"], "aim": "fallenAlly"},
+        {"name": "guardian angel", "button": "ability1", "every": 3, "level": 2, "when": ["lowestBetween", 9, 28], "aim": "lowestAlly"},
+        {"name": "valkyrie", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]},
+        {"heal": "fire"},
+        {"name": "damage boost", "button": "secondary", "every": 0, "hold": 24, "when": ["guards"], "aim": "guarded"}
+      ]
+    },
+    "Moira": {
+      "attack": "secondary",
+      "tactics": [
+        {"name": "orb", "button": "ability2", "every": 10, "when": ["all", ["visible"], ["targetBetween", 0, 22]]},
+        {"name": "fade", "button": "ability1", "every": 6, "when": ["foeUltOr", ["selfBelow", 0.35]]},
+        {"name": "coalescence", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]},
+        {"heal": "fire"}
+      ]
+    },
+    "Zenyatta": {
+      "tactics": [
+        {"name": "harmony", "button": "ability1", "every": 3, "level": 2, "when": ["allyBelow", 0.8], "aim": "lowestAlly"},
+        {"name": "discord", "button": "ability2", "every": 3, "level": 2, "when": ["visible"]},
+        {"name": "transcendence answer", "button": "ultimate", "every": 5, "level": 2, "ult": true, "answer": true, "when": ["answersUlt"]},
+        {"name": "transcendence", "button": "ultimate", "every": 5, "ult": true, "when": ["alliesLowNear", 2]}
+      ]
+    },
+    "Lúcio": {
+      "graph": ["ability1", "secondary"],
+      "tactics": [
+        {"name": "boop", "button": "secondary", "every": 4, "level": 2, "when": ["targetBetween", 0, 6]},
+        {"name": "amp", "button": "ability2", "every": 12, "when": ["all", ["inFight"], ["alliesLowNear", 1]]},
+        {"name": "beat answer", "button": "ultimate", "every": 5, "level": 2, "ult": true, "answer": true, "when": ["answersUlt"]},
+        {"name": "beat", "button": "ultimate", "every": 5, "ult": true, "when": ["alliesLowNear", 2]}
+      ]
+    },
+    "Brigitte": {
+      "class": "mid",
+      "melee": true,
+      "attack": "melee",
+      "tactics": [
+        {"name": "pack", "button": "ability2", "every": 6, "when": ["allyBelow", 0.7], "aim": "lowestAlly"},
+        {"name": "whip", "button": "ability1", "every": 4, "level": 2, "when": ["targetBetween", 5, 18]},
+        {"name": "rally", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Zarya": {
+      "ultReach": 25,
+      "tactics": [
+        {"name": "self bubble", "button": "ability1", "every": 10, "when": ["foeUltOr", ["selfBelow", 0.75]]},
+        {"name": "ally bubble", "button": "ability2", "every": 8, "level": 2, "when": ["allyBelow", 0.6], "aim": "lowestAlly"},
+        {"name": "graviton", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Reinhardt": {
+      "ultReach": 22,
+      "attack": "meleeShield",
+      "tactics": [
+        {"name": "charge", "button": "ability1", "every": 10, "level": 2, "when": ["all", ["targetBelow", 0.7], ["targetBetween", 5, 18]]},
+        {"name": "firestrike", "button": "ability2", "every": 6, "when": ["targetBetween", 6, 20]},
+        {"name": "earthshatter", "button": "ultimate", "every": 5, "ult": true, "when": ["all", ["visible"], ["foesAtTarget", 2, 10]]}
+      ]
+    },
+    "Orisa": {
+      "tactics": [
+        {"name": "barrier", "button": "ability2", "every": 9, "when": ["all", ["visible"], ["inFight"]]},
+        {"name": "halt", "button": "secondary", "every": 8, "when": ["all", ["visible"], ["targetBetween", 6, 22]], "thenLevel": 2, "then": [
+          {"name": "halt pull", "button": "secondary", "after": 30}
+        ]},
+        {"name": "fortify", "button": "ability1", "every": 10, "when": ["selfBelow", 0.6]},
+        {"name": "supercharger", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Sigma": {
+      "ultReach": 25,
+      "tactics": [
+        {"name": "barrier", "button": "secondary", "every": 6, "hold": 30, "when": ["all", ["visible"], ["inFight"]]},
+        {"name": "grasp", "button": "ability1", "every": 12, "when": ["selfBelow", 0.7]},
+        {"name": "accretion", "button": "ability2", "every": 10, "when": ["targetBetween", 4, 25]},
+        {"name": "gravitic flux", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Winston": {
+      "tactics": [
+        {"name": "leap", "button": "ability1", "every": 6, "when": ["targetBetween", 7, 18]},
+        {"name": "barrier", "button": "ability2", "every": 12, "when": ["foeUltOr", ["selfBelow", 0.7]]},
+        {"name": "primal rage", "button": "ultimate", "every": 5, "ult": true, "when": ["selfBelow", 0.5]}
+      ]
+    },
+    "D.Va": {
+      "ultReach": 20,
+      "tactics": [
+        {"name": "boosters", "button": "ability1", "every": 5, "level": 2, "when": ["targetBetween", 10, 22]},
+        {"name": "matrix", "button": "secondary", "every": 4, "hold": 90, "level": 2, "when": ["any", ["answersUlt"], ["all", ["selfBelow", 0.6], ["visible"]]]},
+        {"name": "missiles", "button": "ability2", "every": 7, "when": ["targetBetween", 0, 20]},
+        {"name": "self-destruct", "button": "ultimate", "every": 5, "ult": true, "when": ["all", ["visible"], ["foesAtTarget", 2, 8]]}
+      ]
+    },
+    "Wrecking Ball": {
+      "class": "flank",
+      "ultReach": 20,
+      "move": {"kind": "ball", "button": "ability1", "claw": "secondary", "slam": "crouch", "form": 1216, "reach": 21, "saves": 14, "every": 5},
+      "tactics": [
+        {"name": "shields", "button": "ability2", "every": 15, "when": ["foesNearAtLeast", 2]},
+        {"name": "minefield", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 10]}
+      ]
+    },
+    "Roadhog": {
+      "ultReach": 15,
+      "tactics": [
+        {"name": "breather", "button": "ability2", "every": 8, "when": ["selfBelow", 0.55]},
+        {"name": "hook", "button": "ability1", "every": 8, "when": ["targetBetween", 5, 18], "thenLevel": 2, "then": [
+          {"name": "hook shot", "button": "fire", "after": 20, "hold": 6, "within": 7},
+          {"name": "hook melee", "button": "melee", "after": 14, "within": 4}
+        ]},
+        {"name": "whole hog", "button": "ultimate", "every": 5, "ult": true, "when": ["targetBetween", 0, 12]}
+      ]
+    },
+    "Tracer": {
+      "class": "flank",
+      "ultReach": 10,
+      "tactics": [
+        {"name": "recall", "button": "ability2", "every": 12, "when": ["foeUltOr", ["selfBelow", 0.35]]},
+        {"name": "blink", "button": "ability1", "every": 3, "when": ["targetBetween", 7, 20]},
+        {"name": "pulse bomb", "button": "ultimate", "every": 5, "ult": true, "when": ["targetBetween", 0, 6]}
+      ]
+    },
+    "Reaper": {
+      "class": "flank",
+      "ultReach": 15,
+      "tactics": [
+        {"name": "wraith", "button": "ability1", "every": 8, "when": ["foeUltOr", ["selfBelow", 0.3]]},
+        {"name": "death blossom", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 8]}
+      ]
+    },
+    "Genji": {
+      "class": "flank",
+      "ultReach": 20,
+      "tactics": [
+        {"name": "deflect", "button": "ability2", "every": 8, "when": ["foeUltOr", ["selfBelow", 0.5]]},
+        {"name": "swift strike", "button": "ability1", "every": 8, "when": ["targetBetween", 5, 15]},
+        {"name": "dragonblade", "button": "ultimate", "every": 5, "ult": true, "when": ["targetBetween", 0, 15]}
+      ]
+    },
+    "Doomfist": {
+      "class": "flank",
+      "ultReach": 20,
+      "tactics": [
+        {"name": "rocket punch", "button": "secondary", "every": 4, "hold": 60, "when": ["all", ["visible"], ["targetBetween", 5, 16]]},
+        {"name": "uppercut", "button": "ability1", "every": 7, "when": ["targetBetween", 0, 6], "thenLevel": 2, "then": [
+          {"name": "uppercut shot", "button": "fire", "after": 14, "hold": 12, "within": 8},
+          {"name": "uppercut slam", "button": "ability2", "after": 18, "within": 12}
+        ]},
+        {"name": "slam", "button": "ability2", "every": 7, "when": ["targetBetween", 4, 15]},
+        {"name": "meteor", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 20], "steer": {"press": "fire", "within": 2, "most": 6}}
+      ]
+    },
+    "Sombra": {
+      "graph": ["ability1", "ability2", "secondary"],
+      "graphVars": {"215": 8925},
+      "graphFaces": true,
+      "class": "flank",
+      "ultReach": 20,
+      "tactics": [
+        {"name": "emp", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 15]}
+      ]
+    },
+    "Soldier: 76": {
+      "tactics": [
+        {"name": "biotic field", "button": "ability2", "every": 15, "when": ["selfBelow", 0.6]},
+        {"name": "rockets", "button": "secondary", "every": 6, "when": ["targetBetween", 3, 30]},
+        {"name": "tactical visor", "button": "ultimate", "every": 5, "ult": true, "when": ["targetBetween", 0, 35]}
+      ]
+    },
+    "Cassidy": {
+      "ultReach": 30,
+      "tactics": [
+        {"name": "flashbang", "button": "ability2", "every": 10, "when": ["targetBetween", 0, 6], "thenLevel": 2, "then": [
+          {"name": "flash fan", "button": "secondary", "after": 10, "hold": 40, "within": 8},
+          {"name": "flash melee", "button": "melee", "after": 42, "within": 4}
+        ]},
+        {"name": "roll", "button": "ability1", "every": 6, "when": ["selfBelow", 0.5]},
+        {"name": "deadeye", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Ashe": {
+      "class": "back",
+      "attack": "scoped",
+      "tactics": [
+        {"name": "coach gun", "button": "ability1", "every": 10, "when": ["targetBetween", 0, 6]},
+        {"name": "dynamite", "button": "ability2", "every": 12, "when": ["targetBetween", 6, 25]},
+        {"name": "bob", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Hanzo": {
+      "class": "back",
+      "ultReach": 30,
+      "attack": "bow",
+      "tactics": [
+        {"name": "sonic arrow", "button": "ability1", "every": 12, "when": ["targetBetween", 0, 40]},
+        {"name": "storm arrows", "button": "ability2", "every": 10, "when": ["targetBetween", 0, 30]},
+        {"name": "dragonstrike", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 40]}
+      ]
+    },
+    "Widowmaker": {
+      "class": "back",
+      "attack": "scoped",
+      "move": {"kind": "hook", "button": "ability1", "reach": 19, "rise": 3, "saves": 6, "every": 12},
+      "tactics": [
+        {"name": "venom mine", "button": "ability2", "every": 15, "when": ["targetBetween", 0, 10]},
+        {"name": "infra-sight", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Junkrat": {
+      "graph": ["ability1", "secondary"],
+      "ultReach": 25,
+      "tactics": [
+        {"name": "trap", "button": "ability2", "every": 12, "when": ["targetBetween", 0, 8]},
+        {"name": "riptire", "button": "ultimate", "every": 5, "hold": 20, "ult": true, "when": ["all", ["visible"], ["targetBetween", 5, 25]], "steer": {"press": "fire", "within": 2.5, "most": 13}}
+      ]
+    },
+    "Mei": {
+      "graph": ["secondary"],
+      "ultReach": 25,
+      "tactics": [
+        {"name": "ice wall", "button": "ability2", "every": 13, "level": 2, "when": ["all", ["selfBelow", 0.55], ["targetBetween", 7, 25]]},
+        {"name": "cryo-freeze", "button": "ability1", "every": 12, "when": ["foeUltOr", ["selfBelow", 0.35]]},
+        {"name": "blizzard", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Pharah": {
+      "ultReach": 30,
+      "tactics": [
+        {"name": "jump jet", "button": "ability1", "every": 10, "when": ["inFight"]},
+        {"name": "concussive", "button": "ability2", "every": 9, "when": ["targetBetween", 0, 12]},
+        {"name": "barrage", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Echo": {
+      "tactics": [
+        {"name": "focusing beam", "button": "ability2", "every": 8, "hold": 120, "when": ["all", ["targetBelow", 0.5], ["targetBetween", 0, 14]]},
+        {"name": "sticky bombs", "button": "secondary", "every": 6, "when": ["all", ["visible"], ["targetBetween", 0, 25]]},
+        {"name": "flight", "button": "ability1", "every": 6, "when": ["selfBelow", 0.6]},
+        {"name": "duplicate", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Torbjörn": {
+      "graph": ["ability1"],
+      "tactics": [
+        {"name": "overload", "button": "ability2", "every": 12, "when": ["selfBelow", 0.7]},
+        {"name": "molten core", "button": "ultimate", "every": 5, "ult": true, "when": ["foesAtTarget", 2, 25]}
+      ]
+    },
+    "Bastion": {
+      "graph": ["ability1", "secondary"],
+      "tactics": [
+        {"name": "tank", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Symmetra": {
+      "move": {"kind": "gate", "button": "ability2", "place": "fire", "enter": "interact", "reach": 28, "saves": 14, "every": 15},
+      "tactics": [
+        {"name": "sentry", "button": "ability1", "every": 4, "when": ["all", ["visible"], ["targetBetween", 0, 15]]},
+        {"name": "barrier", "button": "ultimate", "every": 5, "ult": true, "when": ["inFight"]}
+      ]
+    },
+    "Heavy Assault": {"class": "front"},
+    "Slicer": {"class": "front"},
+    "Eradicator": {"attack": "secondary"},
+    "Zombardier": {"attack": "secondary"},
+    "Assassin": {"melee": true, "attack": "touch"},
+    "Zomnic": {"melee": true, "attack": "touch"},
+    "Shock-Tire": {"melee": true, "attack": "touch"},
+    "Detonator": {"melee": true, "attack": "touch"}
+  }
+}

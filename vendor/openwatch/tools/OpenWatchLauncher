@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Run OpenWatchServer.exe under GE-Proton + SteamLinuxRuntime_4 (SLR: host Python is often too old).
+# No args: join from OpenWatchLauncher.env beside this script. Args go to the exe.
+# Prefers OpenWatchServer.exe and falls back to openwatch.exe.
+# OPENWATCH_DRY_RUN=1 prints the exe and args, then exits.
+set -euo pipefail
+TMP_PASSWORD_FILE=""
+trap '[[ -n "${TMP_PASSWORD_FILE:-}" ]] && rm -f -- "$TMP_PASSWORD_FILE"' EXIT INT TERM
+HERE="$(cd "$(dirname "$0")" && pwd)"
+NAME="$(basename "$0")"
+STEAM="${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$HOME/.local/share/Steam}"
+export STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM"
+export STEAM_COMPAT_DATA_PATH="${STEAM_COMPAT_DATA_PATH:-$STEAM/steamapps/compatdata/openwatch}"
+export STEAM_COMPAT_APP_ID="${STEAM_COMPAT_APP_ID:-0}"
+PROTON="${PROTON:-$HOME/.steam/root/compatibilitytools.d/GE-Proton11-12-x86_64/proton}"
+SLR="${STEAM_LINUX_RUNTIME:-$STEAM/steamapps/common/SteamLinuxRuntime_4}"
+
+first_exe() {
+	local dir=$1 name
+	for name in OpenWatchServer.exe openwatch.exe; do
+		if [[ -f "$dir/$name" ]]; then
+			printf '%s\n' "$dir/$name"
+			return 0
+		fi
+	done
+	return 1
+}
+
+EXE=""
+if EXE="$(first_exe "$HERE")"; then
+	:
+elif EXE="$(first_exe "$(cd "$HERE/.." && pwd)/build")"; then
+	:
+else
+	echo "$NAME: missing OpenWatchServer.exe or openwatch.exe (beside this script or in build/)" >&2
+	exit 1
+fi
+
+win_path() {
+	local p
+	p="$(readlink -f "$1")"
+	printf 'Z:%s' "${p//\//\\}"
+}
+
+# Relative paths are beside this script, not the caller's cwd.
+host_path() {
+	local p=$1
+	if [[ "$p" == "~" || "$p" == "~/"* ]]; then
+		p="${HOME}${p:1}"
+	fi
+	if [[ "$p" != /* ]]; then
+		p="$HERE/$p"
+	fi
+	readlink -f "$p"
+}
+
+trim() {
+	local s=$1
+	s="${s#"${s%%[![:space:]]*}"}"
+	s="${s%"${s##*[![:space:]]}"}"
+	printf '%s' "$s"
+}
+
+join_from_env() {
+	local envf="$HERE/OpenWatchLauncher.env"
+	if [[ ! -f "$envf" ]]; then
+		echo "$NAME: missing $envf" >&2
+		if [[ -f "$HERE/OpenWatchLauncher.env.example" ]]; then
+			echo "Copy OpenWatchLauncher.env.example to OpenWatchLauncher.env and set host, account, password, and game." >&2
+		fi
+		exit 2
+	fi
+
+	local -A cfg
+	local line key val lineno=0
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		lineno=$((lineno + 1))
+		line="${line%$'\r'}"
+		line="$(trim "$line")"
+		[[ -z "$line" || "$line" == \#* ]] && continue
+		if [[ "$line" != *=* ]]; then
+			echo "$NAME: bad line $lineno in OpenWatchLauncher.env (expected key=value)" >&2
+			exit 2
+		fi
+		key="$(trim "${line%%=*}")"
+		val="$(trim "${line#*=}")"
+		if [[ ${#val} -ge 2 ]]; then
+			first="${val:0:1}"
+			last="${val: -1}"
+			if [[ ( "$first" == '"' && "$last" == '"' ) || ( "$first" == "'" && "$last" == "'" ) ]]; then
+				val="${val:1:${#val}-2}"
+			fi
+		fi
+		case "$key" in
+		host|account|password|password_file|game|dll)
+			[[ -v "cfg[$key]" ]] && { echo "$NAME: duplicate key $key" >&2; exit 2; }
+			cfg[$key]="$val"
+			;;
+		*)
+			echo "$NAME: unknown key $key in OpenWatchLauncher.env" >&2
+			exit 2
+			;;
+		esac
+	done <"$envf"
+
+	local missing=()
+	for key in host account game; do
+		[[ -n "${cfg[$key]:-}" ]] || missing+=("$key")
+	done
+	if [[ ${#missing[@]} -gt 0 ]]; then
+		echo "$NAME: OpenWatchLauncher.env needs ${missing[*]}" >&2
+		exit 2
+	fi
+	if [[ -n "${cfg[password]:-}" && -n "${cfg[password_file]:-}" ]]; then
+		echo "$NAME: give only one of password and password_file" >&2
+		exit 2
+	fi
+	if [[ -z "${cfg[password]:-}" && -z "${cfg[password_file]:-}" ]]; then
+		echo "$NAME: OpenWatchLauncher.env needs password or password_file" >&2
+		exit 2
+	fi
+
+	local password_abs game_abs
+	if [[ -n "${cfg[password]:-}" ]]; then
+		password_abs="$(umask 077 && mktemp)"
+		TMP_PASSWORD_FILE="$password_abs"
+		printf '%s\n' "${cfg[password]}" >"$password_abs"
+	else
+		password_abs="$(host_path "${cfg[password_file]}")"
+		[[ -f "$password_abs" ]] || { echo "$NAME: password file not found: ${cfg[password_file]}" >&2; exit 2; }
+	fi
+	game_abs="$(host_path "${cfg[game]}")"
+	[[ -e "$game_abs" ]] || { echo "$NAME: game not found: ${cfg[game]}" >&2; exit 2; }
+
+	JOIN_ARGS=(
+		join "${cfg[host]}"
+		--account "${cfg[account]}"
+		--password-file "$(win_path "$password_abs")"
+		--game "$(win_path "$game_abs")"
+	)
+	if [[ -n "${cfg[dll]:-}" ]]; then
+		local dll_abs
+		dll_abs="$(host_path "${cfg[dll]}")"
+		[[ -f "$dll_abs" ]] || { echo "$NAME: dll not found: ${cfg[dll]}" >&2; exit 2; }
+		JOIN_ARGS+=(--dll "$(win_path "$dll_abs")")
+	fi
+}
+
+if [[ $# -eq 1 && ( "$1" == "--license" || "$1" == "license" ) ]]; then
+	if [[ -f "$HERE/LICENSE" ]]; then
+		cat "$HERE/LICENSE"
+	else
+		echo "OpenWatch - Copyright (C) 2026 OpenWatch Team | OpenWatch Snapshot License v1.0 (LicenseRef-OpenWatch-Snapshot-1.0; NO WARRANTY) | Not affiliated with Blizzard Entertainment, Inc."
+	fi
+	exit 0
+fi
+
+if [[ $# -eq 0 ]]; then
+	join_from_env
+	set -- "${JOIN_ARGS[@]}"
+fi
+
+if [[ "${OPENWATCH_DRY_RUN:-}" == 1 ]]; then
+	printf '%s\n' "$(win_path "$EXE")" "$@"
+	exit 0
+fi
+
+if [[ ! -x "$SLR/_v2-entry-point" ]]; then
+	echo "$NAME: SteamLinuxRuntime_4 not found at $SLR (set STEAM_LINUX_RUNTIME)" >&2
+	exit 1
+fi
+if [[ ! -x "$PROTON" ]]; then
+	echo "$NAME: Proton not found at $PROTON (set PROTON)" >&2
+	exit 1
+fi
+
+cd "$(dirname "$EXE")"
+if [[ -n "${TMP_PASSWORD_FILE:-}" ]]; then
+	set +e
+	"$SLR/_v2-entry-point" --verb=waitforexitandrun -- \
+		python3 "$PROTON" waitforexitandrun "$(win_path "$EXE")" "$@"
+	rc=$?
+	exit "$rc"
+fi
+exec "$SLR/_v2-entry-point" --verb=waitforexitandrun -- \
+	python3 "$PROTON" waitforexitandrun "$(win_path "$EXE")" "$@"

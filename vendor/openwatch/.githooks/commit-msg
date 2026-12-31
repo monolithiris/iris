@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python tools/gate.py --msg "$1"

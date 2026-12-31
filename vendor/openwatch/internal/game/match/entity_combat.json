@@ -1,0 +1,7 @@
+[
+  {
+    "definition": "04000000000028B7",
+    "muzzles": ["0DC0000000000005", "0DC0000000000007"],
+    "missionTarget": true
+  }
+]

@@ -1,0 +1,90 @@
+# storm-rising: the moments of the snapshot run, in the order they came, with the reliable messages sent to the viewer
+# between the moment before and this one (message id x count).
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+stage-none.txt: the mode graph's stage becomes -1; messages 20301 x1, 20302 x1
+arrival-E.txt: the first create of definition 40000000000000E sent; messages 20308 x1
+arrival-16B2.txt: the first create of definition 4000000000016B2 sent; messages 
+mode-graph-19A3.txt: the client is sent the mode entity's first instance of graph 0x19A3; messages 
+stage-1.txt: the mode graph's stage becomes 1; messages 20308 x1
+mode-graph-3F2.txt: the client is sent the mode entity's first instance of graph 0x3F2; messages 
+mode-graph-C8F.txt: the client is sent the mode entity's first instance of graph 0xC8F; messages 
+mode-graph-CB6.txt: the client is sent the mode entity's first instance of graph 0xCB6; messages 
+mode-graph-CBB.txt: the client is sent the mode entity's first instance of graph 0xCBB; messages 
+mode-graph-F8E.txt: the client is sent the mode entity's first instance of graph 0xF8E; messages 
+mode-graph-11A6.txt: the client is sent the mode entity's first instance of graph 0x11A6; messages 
+mode-graph-180A.txt: the client is sent the mode entity's first instance of graph 0x180A; messages 
+mode-graph-194D.txt: the client is sent the mode entity's first instance of graph 0x194D; messages 
+mode-graph-1950.txt: the client is sent the mode entity's first instance of graph 0x1950; messages 
+mode-graph-1951.txt: the client is sent the mode entity's first instance of graph 0x1951; messages 
+mode-graph-1952.txt: the client is sent the mode entity's first instance of graph 0x1952; messages 
+mode-graph-1954.txt: the client is sent the mode entity's first instance of graph 0x1954; messages 
+mode-graph-197B.txt: the client is sent the mode entity's first instance of graph 0x197B; messages 
+mode-graph-1B4A.txt: the client is sent the mode entity's first instance of graph 0x1B4A; messages 
+stage-2.txt: the mode graph's stage becomes 2; messages 20308 x2
+mode-graph-1195.txt: the client is sent the mode entity's first instance of graph 0x1195; messages 
+mode-graph-13A6.txt: the client is sent the mode entity's first instance of graph 0x13A6; messages 
+arrival-1.txt: the first create of definition 400000000000001 sent; messages 25009 x1
+arrival-E4.txt: the first create of definition 4000000000000E4 sent; messages 
+stage-3.txt: the mode graph's stage becomes 3; messages 
+phase-0.txt: the mission's phase becomes 0; messages 
+mode-graph-FF9.txt: the client is sent the mode entity's first instance of graph 0xFF9; messages 
+mode-graph-100E.txt: the client is sent the mode entity's first instance of graph 0x100E; messages 
+mode-graph-1279.txt: the client is sent the mode entity's first instance of graph 0x1279; messages 
+mode-graph-196D.txt: the client is sent the mode entity's first instance of graph 0x196D; messages 
+mode-graph-196E.txt: the client is sent the mode entity's first instance of graph 0x196E; messages 
+mode-graph-198D.txt: the client is sent the mode entity's first instance of graph 0x198D; messages 
+mode-graph-19A6.txt: the client is sent the mode entity's first instance of graph 0x19A6; messages 
+mode-graph-19C7.txt: the client is sent the mode entity's first instance of graph 0x19C7; messages 
+mode-graph-1B2C.txt: the client is sent the mode entity's first instance of graph 0x1B2C; messages 
+mode-graph-1B31.txt: the client is sent the mode entity's first instance of graph 0x1B31; messages 
+mode-graph-1CA2.txt: the client is sent the mode entity's first instance of graph 0x1CA2; messages 
+mode-graph-1CF2.txt: the client is sent the mode entity's first instance of graph 0x1CF2; messages 
+arrival-1D40.txt: the first create of definition 400000000001D40 sent; messages 27500 x1
+arrival-2279.txt: the first create of definition 400000000002279 sent; messages 
+arrival-1D41.txt: the first create of definition 400000000001D41 sent; messages 
+arrival-227A.txt: the first create of definition 40000000000227A sent; messages 
+down.txt: a player goes down: B; messages 20308 x2, 27500 x1
+mode-graph-127A.txt: the client is sent the mode entity's first instance of graph 0x127A; messages 27500 x1
+phase-1.txt: the mission's phase becomes 1; messages 27500 x12
+kill-ordinary.txt: the first death of an ordinary unit (400000000001D40); messages 
+arrival-1FDA.txt: the first create of definition 400000000001FDA sent; messages 27500 x5
+mode-graph-FE9.txt: the client is sent the mode entity's first instance of graph 0xFE9; messages 27500 x4
+arrival-1E7D.txt: the first create of definition 400000000001E7D sent; messages 27500 x7
+arrival-1E7E.txt: the first create of definition 400000000001E7E sent; messages 
+mode-graph-1C60.txt: the client is sent the mode entity's first instance of graph 0x1C60; messages 27500 x22
+phase-2.txt: the mission's phase becomes 2; messages 27500 x1
+mode-graph-1CA3.txt: the client is sent the mode entity's first instance of graph 0x1CA3; messages 
+phase-3.txt: the mission's phase becomes 3; messages 27500 x5
+mode-graph-1972.txt: the client is sent the mode entity's first instance of graph 0x1972; messages 27500 x1
+mode-graph-1B54.txt: the client is sent the mode entity's first instance of graph 0x1B54; messages 
+arrival-1EBD.txt: the first create of definition 400000000001EBD sent; messages 27500 x4
+arrival-1EBE.txt: the first create of definition 400000000001EBE sent; messages 
+arrival-1EBB.txt: the first create of definition 400000000001EBB sent; messages 27500 x43
+arrival-1EBC.txt: the first create of definition 400000000001EBC sent; messages 
+kill-special.txt: the first death of the mission's special unit (400000000001EBB); messages 27500 x2
+phase-4.txt: the mission's phase becomes 4; messages 27500 x7
+mode-graph-1B61.txt: the client is sent the mode entity's first instance of graph 0x1B61; messages 
+mode-graph-1D06.txt: the client is sent the mode entity's first instance of graph 0x1D06; messages 
+mode-graph-FEF.txt: the client is sent the mode entity's first instance of graph 0xFEF; messages 27500 x5
+phase-5.txt: the mission's phase becomes 5; messages 27500 x30
+mode-graph-1D17.txt: the client is sent the mode entity's first instance of graph 0x1D17; messages 27500 x1
+phase-6.txt: the mission's phase becomes 6; messages 27500 x33
+mode-graph-1971.txt: the client is sent the mode entity's first instance of graph 0x1971; messages 27500 x1
+stage-4.txt: the mode graph's stage becomes 4; messages 25013 x2, 27500 x1
+phase-7.txt: the mission's phase becomes 7; messages 
+victory.txt: the match is over: victory; messages 
+mode-graph-14D5.txt: the client is sent the mode entity's first instance of graph 0x14D5; messages 
+mode-graph-B46.txt: the client is sent the mode entity's first instance of graph 0xB46; messages 
+mode-graph-14CC.txt: the client is sent the mode entity's first instance of graph 0x14CC; messages 
+mode-graph-17E3.txt: the client is sent the mode entity's first instance of graph 0x17E3; messages 
+mode-graph-17E4.txt: the client is sent the mode entity's first instance of graph 0x17E4; messages 
+mode-graph-17FD.txt: the client is sent the mode entity's first instance of graph 0x17FD; messages 
+mode-graph-14CD.txt: the client is sent the mode entity's first instance of graph 0x14CD; messages 
+end-board.txt: the mode's sequencer plays the end of the match (the end board); messages 
+not reached: raised (B was not raised within 30 s of standing by him)

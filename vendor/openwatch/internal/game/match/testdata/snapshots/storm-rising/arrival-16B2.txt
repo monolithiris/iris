@@ -1,0 +1,219 @@
+# storm-rising, arrival-16B2: the first create of definition 4000000000016B2 sent
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+
+server: stage -1, phase -1, over false
+  player A: hero 2E000000000006E, team 0, body false, dead false, health none
+  player B: hero 2E000000000006E, team 0, body false, dead false, health none
+
+client: entities it has, by kind
+  16B2: 1
+  E: 1
+  placeables: 417
+
+client: the moment's entity
+  mode: at (0.00 0.00 0.00)
+    create: definition 4000000000016B2, flags 0x0C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 114 (GameModeComponent): 1:0x230000000000043 2:0xFD00000000000B0
+    graph 0x19A3#1: on []
+    var entity #10274 = true
+    var entity #13408 = true
+    var entity #14145 = true
+
+client: the mode entity
+  mode: at (0.00 0.00 0.00)
+    create: definition 4000000000016B2, flags 0x0C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 114 (GameModeComponent): 1:0x230000000000043 2:0xFD00000000000B0
+    graph 0x19A3#1: on []
+    var entity #10274 = true
+    var entity #13408 = true
+    var entity #14145 = true
+
+client: the map objects that have a state on or a health bar (doors, terminals, the payload)
+  placeable:1022: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1024: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1025: graph 0x120E on [s2:Invisible]
+  placeable:1040: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1056: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1068: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1085: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1093: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1096: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1120: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1121: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1124: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1127: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1135: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1146: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1158: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1176: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1188: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1209: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1213: graph 0xFA8 on [s2:Invisible]
+  placeable:1215: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1225: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1233: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1239: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1248: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1261: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1284: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1287: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1289: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1303: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1318: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1319: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1331: graph 0xFA8 on [s2:Invisible]
+  placeable:1338: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1351: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1370: graph 0x1465 on [s18:GameMessageEntry s37:ClientOnlySharedVars]
+  placeable:1388: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1407: graph 0x1CB7 on [s11:Stack s3:ForCodeSynced]
+  placeable:1408: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1417: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1432: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1441: graph 0x1D08 on [s4:ClientOnlySharedVars]
+  placeable:1448: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1454: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1462: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1483: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1485: graph 0x1DC4 on [s3:ClientOnlySharedVars]
+  placeable:1486: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1492: graph 0x1CB7 on [s11:Stack s3:ForCodeSynced]
+  placeable:1497: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1500: graph 0xFA8 on [s2:Invisible]
+  placeable:1505: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1532: graph 0x1D9E on [s3:ClientOnlySharedVars]
+  placeable:1534: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1553: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1584: graph 0xFA8 on [s2:Invisible]
+  placeable:1614: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1616: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:1625: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1632: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1638: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1658: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1667: graph 0xFA8 on [s2:Invisible]
+  placeable:1669: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1674: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1683: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1703: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1706: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1736: graph 0x1465 on [s18:GameMessageEntry s37:ClientOnlySharedVars]
+  placeable:1747: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1752: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1769: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1779: graph 0xFA8 on [s2:Invisible]
+  placeable:1781: graph 0x14A0 on [s11:ClientOnlySharedVars]
+  placeable:1784: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1801: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1804: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1815: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:1816: graph 0x1465 on [s18:GameMessageEntry s37:ClientOnlySharedVars]
+  placeable:1824: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1846: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1870: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1887: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1899: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1902: graph 0x1CB7 on [s11:Stack s3:ForCodeSynced]
+  placeable:1909: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1921: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1925: graph 0x1241 on [s1:GameMessageEntry]
+  placeable:1933: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:1935: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1944: graph 0xFA8 on [s2:Invisible]
+  placeable:1950: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:1959: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:1981: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:1985: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:1991: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1998: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:1999: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:2009: graph 0x1908 on [s0:SendGameMessage]
+  placeable:2041: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:2051: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:2060: graph 0x1CB7 on [s11:Stack s3:ForCodeSynced]
+  placeable:2073: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:2083: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:276: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:288: graph 0x1CB7 on [s11:Stack s3:ForCodeSynced]
+  placeable:289: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:311: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:314: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:321: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:334: graph 0x121E on [s1:GameMessageEntry s2:GameMessageEntry]
+  placeable:339: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:358: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:365: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:385: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:396: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:400: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:413: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:438: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:439: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:451: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:464: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:471: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:485: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:490: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:495: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:497: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:500: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:510: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:547: graph 0x1465 on [s18:GameMessageEntry s37:ClientOnlySharedVars]
+  placeable:559: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:584: graph 0x1A52 on [s13:HealthPool s14:CombatModFilter s15:Stack s40:Anim s88:DataFlowMapping s92:ClientOnlySharedVars]
+  placeable:593: graph 0xFA8 on [s2:Invisible]
+  placeable:605: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:640: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:643: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:664: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:685: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:687: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:708: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:715: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:727: graph 0xF65 on [s11:Stack s3:ForCodeSynced]
+  placeable:745: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:749: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:751: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:764: graph 0x1D08 on [s4:ClientOnlySharedVars]
+  placeable:765: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+  placeable:768: graph 0x1DC4 on [s3:ClientOnlySharedVars]
+  placeable:774: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:776: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:783: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:787: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:811: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:821: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:839: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:884: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:889: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:891: graph 0xFA8 on [s2:Invisible]
+  placeable:907: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:928: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s9:Stack]
+  placeable:936: graph 0x1D1B on [s3:ClientOnlySharedVars]
+  placeable:942: graph 0xE8B on [s0:GameMessageEntry s1:Stack]
+  placeable:943: graph 0xD62 on [s2:GameMessageEntry]
+  placeable:944: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:945: graph 0xFA8 on [s2:Invisible]
+  placeable:946: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:952: graph 0xFA8 on [s2:Invisible]
+  placeable:953: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:954: graph 0xFA8 on [s2:Invisible s4:GameMessageEntry]
+  placeable:955: graph 0xFA8 on [s2:Invisible]
+  placeable:977: graph 0xD73 on [s2:Invisible s4:GameMessageEntry s5:Stack]
+
+client: the viewer's own entity (its controller: the hero select, the line-up, the HUD)
+  player:A: at (0.00 0.00 0.00)
+    create: definition 40000000000000E, flags 0x3C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 26 (no class): 0:0x840001
+    component 29 (PlayerControllerComponent): 0:[1 72057594037927936] 1:A
+    component 64 (no class): 0:{603482350067646501 0} 1:{603482350067648137 0} 2:{603482350067648028 0} 5:0x860000000000025 6:0x860000000000689 7:0x86000000000061C 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0 16:0 17:0 18:0 19:0 20:225 21:0 22:0 23:0 24:0 25:0 26:0 27:0 28:0 29:0 30:0 31:0 32:0 33:0 34:0 36:0 37:0 38:0 39:0 40:0 41:0 42:0 43:0 44:0
+    component 74 (no class): 2:0 6:1 7:1
+
+messages sent to the viewer in the moment's tick and the 4 ticks after it
+  20308 player card {+0x78:false +0x80:{+0x0:{+0x0:1 +0x8:0x100000000000000} +0x10:{+0x0:1 +0x8:0x100000000000000} +0x40:A}}

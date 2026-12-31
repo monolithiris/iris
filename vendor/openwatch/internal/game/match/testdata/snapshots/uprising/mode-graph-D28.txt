@@ -1,0 +1,82 @@
+# uprising, mode-graph-D28: the client is sent the mode entity's first instance of graph 0xD28
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+
+server: stage -1, phase -1, over false
+  player A: hero 2E000000000006E, team 0, body false, dead false, health none
+  player B: hero 2E000000000006E, team 0, body false, dead false, health none
+  player C: hero 2E000000000006E, team 0, body false, dead false, health none
+  player D: hero 2E000000000006E, team 0, body false, dead false, health none
+
+client: entities it has, by kind
+  16B2: 1
+  E: 1
+  placeables: 117
+
+client: the mode entity
+  mode: at (0.00 0.00 0.00)
+    create: definition 4000000000016B2, flags 0x0C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 114 (GameModeComponent): 1:0x23000000000000F 2:0xFD0000000000061
+    graph 0xD28#1: on []
+    var entity #10274 = true
+    var entity #13408 = true
+    var entity #6751 = asset D8000000000195F
+
+client: the map objects that have a state on or a health bar (doors, terminals, the payload)
+  placeable:1207: graph 0xD58 on [s2:ScriptedPathdataInvalidate]
+  placeable:1242: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:1263: graph 0xD57 on [s102:ClientOnlySharedVars s23:HealthPool s24:CombatModFilter s25:Stack s52:Anim s73:Invisible s85:Effect]
+  placeable:1283: graph 0xE66 on [s4:GameMessageEntry]
+  placeable:1295: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:309: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:345: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:377: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:403: graph 0xF6 on [s4:Invisible]
+  placeable:404: graph 0xF6 on [s4:Invisible]
+  placeable:427: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:498: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:613: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:826: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:962: graph 0xEF3 on [s1:GameMessageEntry]
+
+client: the viewer's own entity (its controller: the hero select, the line-up, the HUD)
+  player:A: at (0.00 0.00 0.00)
+    create: definition 40000000000000E, flags 0x3C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 26 (no class): 0:0x840001
+    component 29 (PlayerControllerComponent): 0:[1 72057594037927936] 1:A
+    component 64 (no class): 0:{603482350067646501 0} 1:{603482350067648033 0} 2:{603482350067648028 0} 5:0x860000000000025 6:0x860000000000621 7:0x86000000000061C 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0 16:0 17:0 18:0 19:0 20:225 21:0 22:0 23:0 24:0 25:0 26:0 27:0 28:0 29:0 30:0 31:0 32:0 33:0 34:0 36:0 37:0 38:0 39:0 40:0 41:0 42:0 43:0 44:0
+    component 74 (no class): 2:0 6:1 7:1
+    graph 0x215#1: on [s27:Stack s31:ClientOnlySharedVars]
+    graph 0xC90#1: on [s105:BooleanSwitch s106:Reloader s117:SubScript s119:SubScript s11:Stack s120:Stack s12:GameMessageEntry s135:BooleanSwitch s137:ClientOnlySharedVars s14:Bridge s15:GameMessageEntry s16:GameMessageEntry s17:GameMessageEntry s18:GameMessageEntry s1:HeroSelect s23:BooleanSwitch s28:GameMessageEntry s2:GameMessageEntry s33:GameMessageEntry s3:Stack s40:GameMessageEntry s42:GameMessageEntry s47:Switch s52:Switch s55:BooleanSwitch s61:FilterArray s63:GameMessageEntry s65:GameMessageEntry s6:BooleanSwitch s71:BooleanSwitch s74:BooleanSwitch s77:GameMessageEntry s79:BooleanSwitch s7:BooleanSwitch s86:Watch s92:BooleanSwitch]
+    graph 0xD2A#1: on [s0:BooleanSwitch s13:GameMessageEntry s1:SendGameMessage s2:SubScript s4:GameMessageEntry s6:SubScript]
+    graph 0x1194#1: on [s28:ClientOnlySharedVars s5:GameMessageEntry]
+    graph 0x288A#1: on [s0:SubScript s1:SubScript s7:GameMessageEntry s9:BooleanSwitch]
+    graph 0x288B#1: on [s100:GameMessageEntry s120:ForCodeSynced s121:BooleanSwitch s126:GameMessageEntry s138:Watch s145:ClientOnlySharedVars s18:BooleanSwitch s32:GameMessageEntry s37:BooleanSwitch s40:BooleanSwitch s47:BooleanSwitch s71:GameMessageEntry s94:BooleanSwitch]
+    graph 0x288D#1: on []
+    var 0x1194#1 #12164 = false
+    var 0x1194#1 #154 = 0
+    var 0x1194#1 #9830 = 1
+    var 0x1194#1 #9831 = false
+    var 0x215#1 #21925 = null
+    var 0x288B#1 #32791 = asset 0
+    var 0xC90#1 #10476 = []
+    var 0xC90#1 #10489 = []
+    var 0xC90#1 #12318 = true
+    var 0xC90#1 #12511 = null
+    var 0xC90#1 #13162 = 0
+    var 0xC90#1 #1646 = [asset 2E0000000000003 asset 2E0000000000004 asset 2E0000000000006 asset 2E0000000000007]
+    var 0xC90#1 #17598 = asset 0
+    var 0xC90#1 #2114 = null
+    var 0xC90#1 #8419 = null
+    var 0xC90#1 #8738 = 0
+    var 0xD2A#1 #9102 = 90
+    var entity #10537 = true
+    var entity #13161 = asset 0
+    var entity #34707 = asset 0
+
+messages sent to the viewer in the moment's tick and the 31 ticks after it

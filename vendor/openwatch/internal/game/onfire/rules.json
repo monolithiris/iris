@@ -1,0 +1,3 @@
+{
+  "config": {"threshold": 225, "decay": 4.25, "min_burn": 18}
+}

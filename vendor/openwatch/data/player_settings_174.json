@@ -1,0 +1,546 @@
+{
+ "_": "0x0C880000000000E0 (STUEnumeration): player settings default values for keys with no saved value.",
+ "table": "0x0C880000000000E0",
+ "settings": [
+  {
+   "id": "0x0D8000000000614D",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000614E",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000600D",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F5B",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000006711",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F5C",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006439",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000068D2",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F5D",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000006657",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F5E",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F5F",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000065EF",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F60",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F61",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F62",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F63",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F64",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F65",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F66",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F67",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F68",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F69",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6A",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6B",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6C",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6D",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6E",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F6F",
+   "type": "int",
+   "default": 246
+  },
+  {
+   "id": "0x0D80000000007F70",
+   "type": "int",
+   "default": 247
+  },
+  {
+   "id": "0x0D800000000065AA",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006894",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F71",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F72",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000061B8",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000061BD",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F73",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000070A2",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007F75",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E00",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E01",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E02",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E03",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E04",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007C2B",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C2D",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C2C",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C2E",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C1D",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C27",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C1E",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C1F",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C25",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C26",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C28",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C20",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C21",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C22",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C23",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007F24",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C24",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007C2A",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007EAE",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000007E92",
+   "type": "int",
+   "default": 20
+  },
+  {
+   "id": "0x0D80000000007FDE",
+   "type": "float",
+   "default": 0.05
+  },
+  {
+   "id": "0x0D80000000007FDD",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000007E90",
+   "type": "int",
+   "default": 70
+  },
+  {
+   "id": "0x0D800000000083FC",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000850E",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000084E7",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000871B",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D800000000083E5",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000008676",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000008677",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000008695",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000008696",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000873A",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000885E",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000008CB0",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000008BEC",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000008C76",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000008FAE",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000009488",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000009489",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000948A",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000948B",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D800000000094E5",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000A1C7",
+   "type": "float",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A46C",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A46D",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A46E",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A46F",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D800000000065FF",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006426",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006047",
+   "type": "bool",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000A474",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006740",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006725",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D800000000062BC",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000656F",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D80000000006572",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D800000000062F1",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D80000000005FE9",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000A483",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A484",
+   "type": "int",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000600C",
+   "type": "bool",
+   "default": 1
+  },
+  {
+   "id": "0x0D8000000000A7B7",
+   "type": "int",
+   "default": 0
+  },
+  {
+   "id": "0x0D8000000000B03A",
+   "type": "int",
+   "default": 0
+  }
+ ]
+}

@@ -1,0 +1,192 @@
+diff --git a/vendor/openwatch/internal/game/match/deps.go b/vendor/openwatch/internal/game/match/deps.go
+--- a/vendor/openwatch/internal/game/match/deps.go
++++ b/vendor/openwatch/internal/game/match/deps.go
+@@ -30,6 +30,7 @@
+ 	"openwatch/internal/game/statescript"
+ 	"openwatch/internal/game/stats"
+ 	"openwatch/internal/game/stu/stuname"
++	"openwatch/internal/gamehost"
+ 	"openwatch/internal/logx"
+ )
+ 
+@@ -52,6 +53,9 @@
+ 	// Spawnable is Heroes and, after them, every NPC body of the install's hero records (graph.Body.NPC): what a bot can be.
+ 	// The hero select and a player's own hero are Heroes alone.
+ 	Spawnable *catalog.GameHeroes
++	// BotSkins are the skins a hero bot may wear by hero GUID: the item table's Skin unlocks (data/lobby_items_174.json),
++	// one entry per skin. A hero that is missing has none (an NPC) and its bots keep the hero's own look.
++	BotSkins map[uint64][]gamehost.Skin
+ 	// Encounter is the Archives mission's encounter script (archives.LoadEncounter, encounter.go); nil without its data.
+ 	Encounter *archives.Encounter
+ 	Maps      *catalog.GameMaps
+diff --git a/vendor/openwatch/internal/game/match/load.go b/vendor/openwatch/internal/game/match/load.go
+--- a/vendor/openwatch/internal/game/match/load.go
++++ b/vendor/openwatch/internal/game/match/load.go
+@@ -38,6 +38,7 @@
+ 	"openwatch/internal/game/server"
+ 	"openwatch/internal/game/statescript"
+ 	"openwatch/internal/game/stats"
++	"openwatch/internal/gamehost"
+ 	"openwatch/internal/logx"
+ 	"openwatch/internal/paths"
+ )
+@@ -187,6 +188,21 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	items, err := catalog.LoadItems(p.Data)
++	if err != nil {
++		return nil, fmt.Errorf("lobby items: %w", err)
++	}
++	botSkins := map[uint64][]gamehost.Skin{}
++	for _, u := range items.All() {
++		if u.Type != "Skin" || u.SkinTheme == 0 || u.Hero == "" {
++			continue
++		}
++		hero, ok := items.HeroByName(u.Hero)
++		if !ok {
++			continue
++		}
++		botSkins[hero] = append(botSkins[hero], gamehost.Skin{Theme: int(u.SkinTheme)})
++	}
+ 	if switches == nil {
+ 		switches = func(string) string { return "" }
+ 	}
+@@ -204,7 +220,7 @@
+ 		aimRoot = nil
+ 	}
+ 	deps := &Deps{
+-		Encounter: encounter, Heroes: heroTable, Spawnable: spawnableHeroes(heroTable, graphs), Maps: maps, Movers: movers, Collision: library, Graphs: graphs, Models: models.New(graphs), AimSheets: aimsheet.New(aimRoot, graphs),
++		BotSkins: botSkins, Encounter: encounter, Heroes: heroTable, Spawnable: spawnableHeroes(heroTable, graphs), Maps: maps, Movers: movers, Collision: library, Graphs: graphs, Models: models.New(graphs), AimSheets: aimsheet.New(aimRoot, graphs),
+ 		RayFilters: rayFilters, RayReceivers: rayReceivers, Casts: ReadCastNumbers(constants), Records: ReadRecordNumbers(constants),
+ 		ClipBit: int(constants.Word("match.kill_floor.clip_bit")), MadeKind: constants.Word("entities.kind"), ClientLead: constants.Ticks("commands.client_lead"),
+ 		Flights: ReadFlightNumbers(constants),
+diff --git a/vendor/openwatch/internal/game/match/herobot.go b/vendor/openwatch/internal/game/match/herobot.go
+--- a/vendor/openwatch/internal/game/match/herobot.go
++++ b/vendor/openwatch/internal/game/match/herobot.go
+@@ -6,6 +6,7 @@
+ import (
+ 	"fmt"
+ 	"math"
++	"math/rand"
+ 	"slices"
+ 
+ 	"openwatch/internal/catalog"
+@@ -193,6 +194,7 @@
+ 	p := newPlayer(m, slot, gamehost.PlayerSpec{Account: account, Name: name, Hero: hero.GUID, Team: team}, hero, int(retailQuanta))
+ 	kind.owner, kind.yaw = owner, yaw
+ 	p.bot, p.difficulties = &kind, map[uint64]gamehost.Difficulty{hero.GUID: kind.difficulty}
++	m.assignBotSkin(p, hero.GUID)
+ 	var ownerCard jamcodec.Message
+ 	if owner != nil {
+ 		ownerCard = owner.card
+@@ -214,6 +216,49 @@
+ 		m.switchHero(p, hero)
+ 	}
+ 	return p
++}
++
++// assignBotSkin gives a bot the skin it wears for a hero: a random skin of the hero's from the item table
++// (Deps.BotSkins), one no other bot of the match wears for that hero while one is left, kept for the bot's lifetime and
++// the same on every body of that hero (a respawn, a filler's new body). A hero with no skin in the table (an NPC) keeps
++// its own look. Now and then the skin comes with the hero's golden weapon, where the graph data has it.
++func (m *Match) assignBotSkin(p *Player, hero uint64) gamehost.Skin {
++	if skin, ok := p.skins[hero]; ok && skin.Theme != 0 {
++		return skin
++	}
++	list := m.deps.BotSkins[hero]
++	if len(list) == 0 {
++		return gamehost.Skin{}
++	}
++	used := map[int]bool{}
++	for _, b := range m.players {
++		if b == p || b.bot == nil || b.hero.GUID != hero {
++			continue
++		}
++		if skin, ok := b.skins[hero]; ok && skin.Theme != 0 {
++			used[skin.Theme] = true
++		}
++	}
++	pool := make([]gamehost.Skin, 0, len(list))
++	for _, skin := range list {
++		if !used[skin.Theme] {
++			pool = append(pool, skin)
++		}
++	}
++	if len(pool) == 0 {
++		pool = list
++	}
++	seed := uint64(m.seed) ^ uint64(p.account)*0x9E3779B97F4A7C15 ^ hero*0xBF58476D1CE4E5B9
++	rng := rand.New(rand.NewSource(int64(seed)))
++	skin := pool[rng.Intn(len(pool))]
++	if rng.Intn(8) == 0 && m.deps.Graphs.SkinWeapon(uint64(skin.Theme), true) != 0 {
++		skin.Golden = true
++	}
++	if p.skins == nil {
++		p.skins = map[uint64]gamehost.Skin{}
++	}
++	p.skins[hero] = skin
++	return skin
+ }
+ 
+ // botCard is a bot's card: its owner's (the icon, the frame and the level) with the bot's id and name.
+diff --git a/vendor/openwatch/internal/game/match/select.go b/vendor/openwatch/internal/game/match/select.go
+--- a/vendor/openwatch/internal/game/match/select.go
++++ b/vendor/openwatch/internal/game/match/select.go
+@@ -1032,6 +1032,9 @@
+ 			p.mover = mv
+ 		}
+ 	}
++	if p.bot != nil {
++		m.assignBotSkin(p, hero.GUID)
++	}
+ 	p.skin = p.skinFor(hero.GUID)
+ 	p.hasBody = true
+ 	p.bodyTick = m.tick
+diff --git a/vendor/openwatch/internal/game/match/bot_skin_test.go b/vendor/openwatch/internal/game/match/bot_skin_test.go
+new file mode 100644
+--- /dev/null
++++ b/vendor/openwatch/internal/game/match/bot_skin_test.go
+@@ -0,0 +1,42 @@
++// SPDX-FileCopyrightText: Copyright (C) 2026 OpenWatch Team
++// SPDX-License-Identifier: LicenseRef-OpenWatch-Snapshot-1.0
++
++package match
++
++import (
++	"testing"
++
++	"openwatch/internal/gamehost"
++)
++
++func TestABotKeepsARandomSkinOfItsHero(t *testing.T) {
++	const hero = uint64(0x02E0000000000003)
++	list := []gamehost.Skin{{Theme: 0x0A500000000016F7}, {Theme: 0x0A50000000001C96}, {Theme: 0x0A50000000001D0A}}
++	m := &Match{deps: &Deps{BotSkins: map[uint64][]gamehost.Skin{hero: list}}, seed: 42}
++	a := &Player{account: 1}
++	a.bot = &heroBot{}
++	first := m.assignBotSkin(a, hero)
++	if first.Theme == 0 {
++		t.Fatal("a bot of a hero with skins got none")
++	}
++	inList := false
++	for _, s := range list {
++		if s.Theme == first.Theme {
++			inList = true
++		}
++	}
++	if !inList {
++		t.Fatalf("skin %+v is not one of the hero's %v", first, list)
++	}
++	if again := m.assignBotSkin(a, hero); again != first {
++		t.Fatalf("respawn changed the skin from %+v to %+v", first, again)
++	}
++	b := &Player{account: 2}
++	b.bot = &heroBot{}
++	if second := m.assignBotSkin(b, hero); second.Theme == first.Theme {
++		t.Fatalf("two bots of the hero got the same skin %+v while three were on offer", first)
++	}
++	if none := m.assignBotSkin(&Player{account: 3, bot: &heroBot{}}, 0x02E00000000000FF); none.Theme != 0 {
++		t.Fatalf("a hero with no skins got %+v", none)
++	}
++}

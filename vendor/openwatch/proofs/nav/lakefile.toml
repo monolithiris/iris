@@ -1,0 +1,5 @@
+name = "nav"
+defaultTargets = ["Nav"]
+
+[[lean_lib]]
+name = "Nav"

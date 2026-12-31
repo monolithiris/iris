@@ -1,0 +1,1100 @@
+{
+ "note": "Gameplay and simulation constants (timings, lags, margins, windows, thresholds, flag words) indexed by symbolic name (package clientconst).",
+ "constants": {
+  "ai.avoid_edges.cast_lift": {
+   "value": "0.1",
+   "unit": "m",
+   "note": "The height above the pawn's place and above the point its look-ahead walk reached from which the edge mutator (STUStatescriptStateMoveMutatorAvoidEdges) walks the floor"
+  },
+  "ai.avoid_edges.clear": {
+   "value": "999",
+   "unit": "m",
+   "note": "The side distance the edge mutator's update takes for a side whose floor walk did not stop short, and for both sides on a frame it does not cast"
+  },
+  "ai.avoid_edges.lookahead_default": {
+   "value": "2",
+   "unit": "m",
+   "note": "m_lookaheadDistance of an edge mutator whose field is unset or unanswered"
+  },
+  "ai.avoid_edges.width_default": {
+   "value": "2",
+   "unit": "m",
+   "note": "m_width of an edge mutator whose field is unset or unanswered"
+  },
+  "ai.avoid_edges.weight_default": {
+   "value": "0",
+   "unit": "ratio",
+   "note": "m_weight of an edge mutator whose field is unset or unanswered"
+  },
+  "ai.avoid_edges.moved_default": {
+   "value": "1",
+   "unit": "ratio",
+   "note": "m_updateBotPositionDiff of an edge mutator whose field is unset or unanswered"
+  },
+  "ai.avoid_edges.period_very_fast": {
+   "value": "0.016666668",
+   "unit": "s",
+   "note": "The seconds between an edge mutator's casts for m_updateRate VERY_FAST (0)"
+  },
+  "ai.avoid_edges.period_fast": {
+   "value": "0.05",
+   "unit": "s",
+   "note": "The seconds between an edge mutator's casts for m_updateRate FAST (1)"
+  },
+  "ai.avoid_edges.period_medium": {
+   "value": "0.1",
+   "unit": "s",
+   "note": "The seconds between an edge mutator's casts for m_updateRate MEDIUM (2)"
+  },
+  "ai.avoid_edges.period_slow": {
+   "value": "0.2",
+   "unit": "s",
+   "note": "The seconds between an edge mutator's casts for m_updateRate SLOW (3) and for any value above VERY_SLOW"
+  },
+  "ai.avoid_edges.period_very_slow": {
+   "value": "0.5",
+   "unit": "s",
+   "note": "The seconds between an edge mutator's casts for m_updateRate VERY_SLOW (4)"
+  },
+  "ai.facing.chase_rate_default": {
+   "value": "5",
+   "unit": "1/s",
+   "note": "The chase rate an AI pawn's movement component (component 86) holds at with no STUStatescriptStateDefaultAIFacing state"
+  },
+  "ai.facing.chase_rate_least": {
+   "value": "0.1",
+   "unit": "1/s",
+   "note": "The least chase rate a STUStatescriptStateDefaultAIFacing state writes"
+  },
+  "ai.orientation.priority_default": {
+   "value": "9999",
+   "unit": "ratio",
+   "note": "The priority level an AI orientation record (STUStatescriptStateAIOrientationBasic, STUStatescriptStateAIOrientationMouseSimulation) takes when its m_priority names no record; the record builders and start the record with the same"
+  },
+  "ai.orientation.rate_default": {
+   "value": "3.1415927",
+   "unit": "1/s",
+   "note": "The turn rate, radians a second, of a basic AI orientation record (STUStatescriptStateAIOrientationBasic) whose m_yawRadiansPerSecond or m_pitchRadiansPerSecond is unset or evaluates to nothing"
+  },
+  "bots.arrive": {
+   "value": "0.05",
+   "unit": "m",
+   "note": "The distance from its point within which a training bot's walk needs no keys, when the AI's move names no arrival distance"
+  },
+  "bots.drop": {
+   "value": "4",
+   "unit": "m",
+   "note": "How far under its feet a walking or knocked training bot finds the floor (it falls on past that): chosen to cover the range's drops"
+  },
+  "bots.gun_kept": {
+   "value": "0.25",
+   "unit": "ratio",
+   "note": "The share of its guns' spread a shooting training bot keeps at the point its facing meets; from the play-testers' account of the shots' crossing"
+  },
+  "bots.plate_held": {
+   "value": "5",
+   "unit": "s",
+   "note": "The seconds an enemy training bot's plate stands from a player's hit"
+  },
+  "bots.plate_leave": {
+   "value": "1",
+   "unit": "m",
+   "note": "The metres past bots.plate_near a player's eyes go before a standing enemy bot's plate drops, so that it does not flicker on the edge (the server's own hysteresis; see bots.plate_held for where the plate's holder was looked for)"
+  },
+  "bots.plate_near": {
+   "value": "10",
+   "unit": "m",
+   "note": "The metres from an enemy training bot's middle within which a player's eyes, with nothing between, hold its plate up"
+  },
+  "bots.rest_speed": {
+   "value": "0.3",
+   "unit": "m/s",
+   "note": "The horizontal speed under which a knocked training bot on the ground, past the knockback's cut friction (mover.knockback_time), is handed back to its walk (which starts from a stand): chosen so that the slide's last centimetres are not cut. a knocked bot's body is one mover throughout, its AI's walk pressing keys on it; the server flies it with a mover and walks it with its own walk, so the hand-over is the server's"
+  },
+  "bots.step_up": {
+   "value": "0.6",
+   "unit": "m",
+   "note": "How far over its feet a walking training bot finds the floor under its next step (a step, a ramp): chosen over the bodies' step_down 0.5 so that the range's steps are climbed; the walk is the server's own law (bots package), not the mover's"
+  },
+  "bots.turn_after": {
+   "value": "0.5",
+   "unit": "s",
+   "note": "The seconds a training bot goes on turning toward the way it walked after it lets go of its keys (28 to 33 ticks); the AI states hold no turn (see bots.turn_rate)"
+  },
+  "bots.turn_rate": {
+   "value": "120",
+   "unit": "deg",
+   "note": "The degrees a second a walking training bot turns its yaw toward the way it walks (and toward its aim while it stands): the live bots turned twice as fast as"
+  },
+  "bots.wall_probe_high": {
+   "value": "1.4",
+   "unit": "m",
+   "note": "The upper height over its feet at which a walking training bot feels for the walls: chest height"
+  },
+  "bots.wall_probe_low": {
+   "value": "0.7",
+   "unit": "m",
+   "note": "The lower height over its feet at which a walking training bot feels for the walls it keeps its body's radius (the mover data's stand_radius) from: knee height, chosen to miss kerbs"
+  },
+  "combat.armour.block": {
+   "value": "5",
+   "unit": "count",
+   "note": "The points of a hit armour stops while it has some; no file of the install names it; the health component has only sum and per-list getters and one event handler, slot 19, whose body is junk code; the HealthPool and ModifyHealth states are plain states (no client implementation), and the CombatModFilter handler only evaluates a filter's factor into its out pointer"
+  },
+  "combat.armour.kept": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "Minimum fraction of incoming hit damage that armour lets through (caps reduction at half)."
+  },
+  "combat.bot_respawn": {
+   "value": "3",
+   "unit": "s",
+   "note": "The seconds a killed training bot lies dead before it is made again"
+  },
+  "combat.break_past": {
+   "value": "0.05",
+   "unit": "m",
+   "note": "How far past the map face a projectile ended at its prop search reaches, so that a prop whose shape is the face it met breaks; a margin of this server's"
+  },
+  "combat.credit_window": {
+   "value": "5",
+   "unit": "s",
+   "note": "How many seconds before a death a player's damage still earns them an elimination credit: a guess; no instruction holds 25005 as an immediate, so the builder of the message (where a window would be) is not found by its id"
+  },
+  "combat.critical_default": {
+   "value": "2",
+   "unit": "ratio",
+   "note": "The critical multiplier of a hit whose definition (STUStatescriptWeaponProjectileImpact) leaves m_critScalarOverride unwritten: the volleys the game lets crit write none, the ones that cannot write 1 and Soldier's rifle writes 1 or 2 by its visor; 2 is the multiplier the rifle writes"
+  },
+  "combat.head_below": {
+   "value": "0.2",
+   "unit": "m",
+   "note": "The metres under the eye where a body without hit volumes (a player's hero, a capsule) is hit at the head"
+  },
+  "combat.history": {
+   "value": "64",
+   "unit": "ticks",
+   "note": "The records of a remote body's movement the client keeps, which its shots' rewind samples; one record a datagram, and this server sends one every tick, so 64 ticks"
+  },
+  "combat.hit_flag.critical": {
+   "value": "0x1",
+   "unit": "word",
+   "note": "The 25001 flag bit of a critical hit; that is the critical count is"
+  },
+  "combat.hit_flag.killing": {
+   "value": "0x2",
+   "unit": "word",
+   "note": "The 25001 flag bit of a killing hit; that it is the kill is"
+  },
+  "combat.hitscan_range": {
+   "value": "200",
+   "unit": "m",
+   "note": "The metres a training bot's aim point is put along its facing (match botfire); a player's hitscan shot reaches its volley's own range, which every hitscan volley of the install writes (m_projectileRange: 27 of 27, 8 to 400 m, TestEveryHitscanVolleyOfTheInstallWritesItsRange), so combat keeps no fallback of its own"
+  },
+  "combat.mod_taken_floor": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "The least share of a strike a target's damage taken modifiers leave it (unless one of its factors is 0); no file of the install names it; the health component has only sum and per-list getters and one event handler, slot 19, whose body is junk code; the HealthPool and ModifyHealth states are plain states (no client implementation), and the CombatModFilter handler only evaluates a filter's factor into its out pointer"
+  },
+  "combat.own_share_default": {
+   "value": "1",
+   "unit": "ratio",
+   "note": "The share of an explosion's damage its shooter takes when the explosion (STUStatescriptWeaponProjectileExplosion) names no m_selfModifyHealthScalar; that the slot is the shooter's share is"
+  },
+  "combat.push_window": {
+   "value": "5",
+   "unit": "s",
+   "note": "How long a push stays the credit of a death that follows it (an environmental kill): \"recently\" is all any source says"
+  },
+  "combat.reflect_ahead": {
+   "value": "1.2",
+   "unit": "m",
+   "note": "The metres in front of the deflector's eye a projectile its deflection turns back starts at: past the deflection's boxes, so it does not meet them again; not read"
+  },
+  "combat.respawn_fallback": {
+   "value": "10",
+   "unit": "s",
+   "note": "The respawn wait of a mode whose graph sends no message.respawn_time with a constant: graph 0C8C, 0D28, 100B, 19A3 and 2250 send none, and 0F4A and 29A6 send it with the dynamic var 20680, whose only writer (0F4A n512: 10) no plug reaches; the mode graphs that send a constant send 10 or 12 (3 for the Practice Range); 10 is theirs"
+  },
+  "combat.stance_switch": {
+   "value": "0.996",
+   "unit": "ratio",
+   "note": "The share of a tick between two of a body's records at which a shot sees the later record's stance (its height and eye), where its feet are interpolated; so a discrete field is the later record's only from a share of 0.996."
+  },
+  "combat.stick.count_default": {
+   "value": "1",
+   "unit": "count",
+   "note": "The attaches a stick record (STUStatescriptWeaponProjectileSticky) that leaves m_numSticksAllowed may make"
+  },
+  "combat.stick.deadline_default": {
+   "value": "1",
+   "unit": "s",
+   "note": "The seconds a stuck projectile holds on when its stick record leaves m_stickDuration"
+  },
+  "combat.stick.floor_normal": {
+   "value": "0.70710671",
+   "unit": "ratio",
+   "note": "The cosine of 45 degrees as the client holds it that the spawn-record builder writes to the record's and, negated, for an absent value: a world hit whose normal's y is at or over it is a floor, at or under its negative a ceiling, else a wall; the former 0.70710677 is the float32 one bit above, which the image does not hold"
+  },
+  "combat.stick.fuse_default": {
+   "value": "-1",
+   "unit": "s",
+   "note": "A stick record's fuse when it leaves m_maxLifetimeOnceStuck: -1, none"
+  },
+  "combat.stick.lift_default": {
+   "value": "0.01",
+   "unit": "m",
+   "note": "How far off the surface a stuck projectile sits when its record leaves m_offsetAlongCollisionNormal"
+  },
+  "combat.stick.pause_default": {
+   "value": "1",
+   "unit": "flag",
+   "note": "A stick record that leaves m_pauseLifetimeWhileStuck holds its projectile's lifetime still while it is stuck"
+  },
+  "combat.unbounded_life": {
+   "value": "5",
+   "unit": "s",
+   "note": "How long a projectile (or a predicted hitscan's entity) lives when its volley bounds it by neither a lifetime above 0 nor a range: the three volleys that write a lifetime of 0 and no range and the predicted hitscans that write none; the volley configuration build gives a lifetime below 1.19e-5 sync 2 (a local projectile), whose own end is not read; 5 is the authored lifetime most volleys write; read; which field of the volley writes is not read"
+  },
+  "commands.client_lead": {
+   "value": "16",
+   "unit": "ticks",
+   "note": "The client leads the packet frame by at most this many command frames; the server admits a command at most this far past its clock (commands.Pace), the bound"
+  },
+  "driver.dash.ground_climb": {
+   "value": "0.3",
+   "unit": "m",
+   "note": "How far over the higher of the old and the new feet a capsule-less MoveTo looks down for the floor it went through, to stand the body on it (the walls stop such a dash, the floor would not)"
+  },
+  "driver.dash.rays.chest": {
+   "value": "1.3",
+   "unit": "m",
+   "note": "The third height over the feet a capsule-less MoveTo casts for walls at (see driver.dash.rays.knees)"
+  },
+  "driver.dash.rays.head": {
+   "value": "1.8",
+   "unit": "m",
+   "note": "The highest height over the feet a capsule-less MoveTo casts for walls at (see driver.dash.rays.knees)"
+  },
+  "driver.dash.rays.hips": {
+   "value": "0.8",
+   "unit": "m",
+   "note": "The second height over the feet a capsule-less MoveTo casts for walls at (see driver.dash.rays.knees)"
+  },
+  "driver.dash.rays.knees": {
+   "value": "0.3",
+   "unit": "m",
+   "note": "The lowest of the four heights over the feet a MoveTo that holds no capsule (a bot's or a pet's dash, BodyWorld.MoveToward without a slide) casts for walls at, the walls stopping it one standing radius short; chosen to span a 2 m body from the knees to the head (refuted by the modifier's own casts)"
+  },
+  "driver.rollback_every": {
+   "value": "12",
+   "unit": "ticks",
+   "note": "A controller's frame carrying only variables gets the rollback bit once this many command frames passed since the last one (the client checks its oldest record against 40 frames)"
+  },
+  "driver.rollback_limit": {
+   "value": "30",
+   "unit": "ticks",
+   "note": "A controller's frame always gets the rollback bit this many command frames after the last one"
+  },
+  "entities.dead": {
+   "value": "0.5",
+   "unit": "s",
+   "note": "How long a dead made entity stays for its graphs' last moments"
+  },
+  "entities.kind": {
+   "value": "0x8040",
+   "unit": "word",
+   "note": "Bit 15, pe9 filter census of the 1,402 entity filters; no body filter word has it, and every filter that names it is a pet/deployable search; bit 6; the bodies' other kind bits are not read for made entities"
+  },
+  "entities.life": {
+   "value": "120",
+   "unit": "s",
+   "note": "How long a made entity no state keeps lives when nothing else ends it"
+  },
+  "mapobjs.pickup_reach.height": {
+   "value": "1.75",
+   "unit": "m",
+   "note": "The height of that capsule above the feet: the reference server's"
+  },
+  "mapobjs.pickup_reach.radius": {
+   "value": "0.4",
+   "unit": "m",
+   "note": "The radius of the upright capsule from a body's feet that reaches a pickup volume's sphere (a health pack): the reference server's; a body's own capsule (stand_radius 0.5) would reach farther"
+  },
+  "mapobjs.slope_default": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "The slope evaluator STUConfigVarGetAutoBalanceScalar answers 0.5 unless its context entity has the component whose it reads; the server models no such component of a cart, so every cart reads it, the flat"
+  },
+  "match.body.hit_box.category": {
+   "value": "0x2000",
+   "unit": "word",
+   "note": "The category of a character's hit box, the physics proxy (a 176-byte broadphase record, filter {category, mask, group} u16 at +144) each training bot and hero body carries from its feet to 2 m over them: read live; a cast's entity stage tests a met body's proxies by the pair test (the proxy's category against the cast's m_collideWith, the cast's m_category against the proxy's mask; rayfilter.Table.MeetsShapes)"
+  },
+  "match.body.hit_box.mask": {
+   "value": "0x1100",
+   "unit": "word",
+   "note": "Collision filter mask of a character hit box."
+  },
+  "match.body.receiver_word": {
+   "value": "0",
+   "unit": "word",
+   "note": "The word of a body's component that a filter entry's test B reads; without it the pointer is 0 and the word stays 0, with it the word is the definition's m_gameplayFilterBits. Install data: 34 carry component 141, all breakables and props, bits 1, 5, 7 or 32; the earlier and were guesses"
+  },
+  "match.body.scene_flags": {
+   "value": "0x0101000000000000",
+   "unit": "word",
+   "note": "Scene-flag bitmask of a hero or bot body used by raycast filter assets."
+  },
+  "match.body_kind": {
+   "value": "0x14041",
+   "unit": "word",
+   "note": "The kind bits added to every body's filter word (component 26); bit 16 makes a body a candidate of a weapon trace's entity stage; without them a shooter's own projectiles passed through every body (refuted by a client body created with other bits)"
+  },
+  "match.record_ring": {
+   "value": "64",
+   "unit": "count",
+   "note": "The movement records a remote body's movement component keeps to pose it from; only records the client received enter it"
+  },
+  "match.record_whole_share": {
+   "value": "0.004",
+   "unit": "ratio",
+   "note": "The share of the time between two movement records within which the blend copies one record whole: the earlier within 0.004 of it, the later within 0.004 of the later (the float 0.0040000002); between, it interpolates the position, the yaw and the counters and takes the earlier record's words and flag byte (the dead flag among them); combat.stance_switch is the same blend's 1 - 0.004"
+  },
+  "match.dbid_word": {
+   "value": "0xB07",
+   "unit": "word",
+   "note": "The second word of a notice entity's DBID (component 29), as the traffic carries it"
+  },
+  "match.destroyed_id_rest": {
+   "value": "30",
+   "unit": "s",
+   "note": "The seconds the client ignores an entity id after its entity was destroyed, so a hero bot's slot (and its body's ids) rests that long before another bot takes it: the match's account of the client (a body switch takes a new id in the same frame for the same reason); refuted by a client that shows an entity made under an id destroyed less than 30 s before"
+  },
+  "match.interpolation_delay": {
+   "value": "0.020",
+   "unit": "s",
+   "note": "The interpolation delay D once its buffer has settled, (I + 4) ms; with the cvar at at -1 and the flag at at 1 D is C, which a critically damped spring moves toward the target C; the reset sets both to 2*(I + 4) ms, 4 the int at; per datagram grows the target by 15 ms up to 2*(I + 4) when a datagram comes later than I / 16 ms ticks after the one before, else shrinks it by 0.66 ms down to I + 4; the other mode sets it to the arrival spread capped at 0.2 s less half the round trip, floored at I + 4 too. I is the int at the connection's; only a replay's start sets it from its manifest's header. So I is the 16 ms whatever the server sends, and a server whose datagrams come every tick settles D at 20 ms; the 0.103 s"
+  },
+  "match.kill_floor.clip_bit": {
+   "value": "0x2",
+   "unit": "word",
+   "note": "The category bit that the Practice Range's invisible slabs carry beside the team proxies: a not-walkable triangle whose mask has no bit but these is clip geometry only characters meet, and a hero who stands on it dies"
+  },
+  "match.player_filter": {
+   "value": "0x10040001",
+   "unit": "word",
+   "note": "The filter word the session builder gives its own player; the server leaves out the spectator bit"
+  },
+  "match.made.receiver_word": {
+   "value": "0",
+   "unit": "word",
+   "note": "The word of a made entity's component that a filter entry's test B reads; wrong for the 34 definitions that carry the component (props and breakables, bits 1, 5, 7 or 32), whose own bits are not read (gap-probe-filter)"
+  },
+  "match.made.scene_flags": {
+   "value": "0x0201000000000000",
+   "unit": "word",
+   "note": "Scene-flag bitmask of a graph-spawned entity used by raycast filter assets."
+  },
+  "match.prop.scene_flags": {
+   "value": "0x0101000000000000",
+   "unit": "word",
+   "note": "Scene-flag bitmask of an intact breakable prop used by raycast filter assets."
+  },
+  "match.room.box_height": {
+   "value": "12",
+   "unit": "m",
+   "note": "The height of that box: the reference server's; read (P11c); that room is placed with team 1, so only its zone is this box"
+  },
+  "match.room.box_width": {
+   "value": "16",
+   "unit": "m",
+   "note": "The width and depth of the box set around a spawn room whose placeable names no area of the map's chunk: the reference server's box around the team's spawn point; read (P11c); that room is placed with team 1, so only its zone is this box"
+  },
+  "match.steer.coarse_drift": {
+   "value": "3",
+   "unit": "ticks",
+   "note": "Frames off the lead from which the clock is steered at the coarse step"
+  },
+  "match.steer.command_lead": {
+   "value": "1",
+   "unit": "ticks",
+   "note": "The newest command is this many frames past the packet frame when no dilation is sent"
+  },
+  "match.steer.reach": {
+   "value": "64",
+   "unit": "ticks",
+   "note": "Frames off the lead past which the newest command is too old to steer by"
+  },
+  "match.voice.pick_delay": {
+   "value": "0.5",
+   "unit": "s",
+   "note": "Seconds after the spawn before the hero's pick line is asked"
+  },
+  "match.voice.pick_give_up": {
+   "value": "5",
+   "unit": "s",
+   "note": "Seconds after which a pick line the client cannot play yet (the server waits for the client to hold the speaker's body) is dropped"
+  },
+  "mover.abyss": {
+   "value": "100",
+   "unit": "m",
+   "note": "How far under the map's lowest point the body may fall before the move gives up the floor"
+  },
+  "mover.blink.ground_divisor": {
+   "value": "1.5",
+   "unit": "ratio",
+   "note": "The navigation fallback's divisor of the distance found on the ground after a landing that was not walkable (the action's m_pathingPreference otherwise)"
+  },
+  "mover.blink.incomplete": {
+   "value": "0.01",
+   "unit": "ratio",
+   "note": "An attempt that scores under 1 less this asks for the next one, a radius higher"
+  },
+  "mover.blink.last_attempt": {
+   "value": "3",
+   "unit": "count",
+   "note": "The attempts' index runs from 0 through this (four attempts)"
+  },
+  "mover.blink.min_distance": {
+   "value": "1e-06",
+   "unit": "m",
+   "note": "A blink shorter than this returns the body's place at once"
+  },
+  "mover.blink.nav_diagonal": {
+   "value": "1.41421354",
+   "unit": "ratio",
+   "note": "The navigation fallback's sideways shift is the voxel's size times this per step"
+  },
+  "mover.blink.nav_reach": {
+   "value": "0.25",
+   "unit": "m",
+   "note": "The navigation fallback's floor walks are this much longer than the blink's distance"
+  },
+  "mover.blink.nav_sample": {
+   "value": "0.2",
+   "unit": "ratio",
+   "note": "A floor walk of more than five points is checked at its points near this share of the way and its multiples, then its last"
+  },
+  "mover.blink.nav_walks": {
+   "value": "5",
+   "unit": "count",
+   "note": "The navigation fallback walks this many times (shifts 0, -1, +1, -2, +2)"
+  },
+  "mover.blink.side": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "The attempts' side point is the side axis times the radius times this, to each side"
+  },
+  "mover.blink.skin": {
+   "value": "0.005",
+   "unit": "m",
+   "note": "The blink search's shrink of the head room's sphere, the path walk's stop and the landing's reach past the radius"
+  },
+  "mover.blink.step_rate": {
+   "value": "20",
+   "unit": "count",
+   "note": "An attempt's path takes at most ceil(this times its free fraction) rounds of the contact solver"
+  },
+  "mover.blink.travel_min": {
+   "value": "1.1920929e-07",
+   "unit": "m",
+   "note": "An attempt whose travel is not over this is not walked"
+  },
+  "mover.body.categories": {
+   "value": "0x1498",
+   "unit": "word",
+   "note": "The physics categories of the characters' bodies, both teams': what one body stops of another (refuted by another mask in the character body's shape setup)"
+  },
+  "mover.cast.rounds": {
+   "value": "5",
+   "unit": "count",
+   "note": "The contact solver's rounds of each slide"
+  },
+  "mover.cast.slices": {
+   "value": "3",
+   "unit": "count",
+   "note": "The MoveTo destination cast slides the capsule this many times, growing"
+  },
+  "mover.cast.step": {
+   "value": "0.333333343",
+   "unit": "ratio",
+   "note": "The share of the capsule each slide grows"
+  },
+  "mover.circle_scale": {
+   "value": "0.35",
+   "unit": "ratio",
+   "note": "The ground circle shrinks with the body scale down to this"
+  },
+  "mover.climb.angle_ceiling": {
+   "value": "179.996",
+   "unit": "deg",
+   "note": "An entry's angle and its extra stay under this"
+  },
+  "mover.climb.cast_shrink": {
+   "value": "0.95",
+   "unit": "ratio",
+   "note": "The first ray's sphere radius, in radii"
+  },
+  "mover.climb.pull_rate": {
+   "value": "35",
+   "unit": "1/s",
+   "note": "The pull towards the wall, per metre of gap and second"
+  },
+  "mover.climb.radius_min": {
+   "value": "0.1",
+   "unit": "m",
+   "note": "The climb search's radius at least"
+  },
+  "mover.climb.ramp_min": {
+   "value": "0.2",
+   "unit": "ratio",
+   "note": "Status 3's forward input at least"
+  },
+  "mover.climb.rise": {
+   "value": "0.5",
+   "unit": "m",
+   "note": "How high a jump still rises for the second ray of a search from the ground; not read"
+  },
+  "mover.climb.side_hint": {
+   "value": "0.3",
+   "unit": "s",
+   "note": "Seconds since the activation before the first ray on a wall is a sphere"
+  },
+  "mover.climb.small": {
+   "value": "0.004",
+   "unit": "ratio",
+   "note": "The climb modifier's smallest number"
+  },
+  "mover.climb.stuck_after": {
+   "value": "0.5",
+   "unit": "s",
+   "note": "Seconds of climbing before a slow climb stops"
+  },
+  "mover.crouch_again": {
+   "value": "0.15",
+   "unit": "s",
+   "note": "Seconds after standing up before a held crouch button crouches again"
+  },
+  "mover.disc_radius": {
+   "value": "0.0149999997",
+   "unit": "m",
+   "note": "The ground disc's points: this radius, this high"
+  },
+  "mover.eye_default": {
+   "value": "1.54999995",
+   "unit": "m",
+   "note": "The eye height of an entity with no first-person component; the statescript's eye point and the remote aim pass the float"
+  },
+  "mover.face_reach": {
+   "value": "0.0500000007",
+   "unit": "m",
+   "note": "A mesh hit's triangles within this of the hit count"
+  },
+  "mover.face_slack": {
+   "value": "1.1920929e-05",
+   "unit": "ratio",
+   "note": "The mesh hit's slack"
+  },
+  "mover.ai_shape.height": {
+   "value": "2.0",
+   "unit": "m",
+   "note": "The mover's value recompute"
+  },
+  "mover.ai_shape.radius": {
+   "value": "0.5",
+   "unit": "m",
+   "note": "The same block"
+  },
+  "mover.fit_radii": {
+   "value": "2.0999999",
+   "unit": "ratio",
+   "note": "Simulation constant for mover fit radii (ratio)."
+  },
+  "mover.flags.in_air": {
+   "value": "0x80000C",
+   "unit": "word",
+   "note": "The mover's flags of a body off the ground"
+  },
+  "mover.flags.roll": {
+   "value": "0x400000",
+   "unit": "word",
+   "note": "The movement state's flag of mover modifier class 15"
+  },
+  "mover.flags.rope": {
+   "value": "0x1000",
+   "unit": "word",
+   "note": "The movement state's flag of mover modifier class 14"
+  },
+  "mover.held.prune_window": {
+   "value": "30",
+   "unit": "ticks",
+   "note": "How far before the frame of a state of its own body the client keeps the mover modifiers that ended; which frame the handler's esi holds is"
+  },
+  "mover.history": {
+   "value": "64",
+   "unit": "count",
+   "note": "Command frames of predicted states kept"
+  },
+  "mover.knockback_air_micros": {
+   "value": "1000000",
+   "unit": "ratio",
+   "note": "Not read by the server. Microseconds a body with a knockback frame keeps the plain air deceleration while in the air (1 s)"
+  },
+  "mover.knockback_decel": {
+   "value": "0.01",
+   "unit": "ratio",
+   "note": "The ground deceleration's scalar after an impulse"
+  },
+  "mover.knockback_time": {
+   "value": "0.32",
+   "unit": "s",
+   "note": "Seconds an impulse's mod of the ground deceleration lasts; also read by and for a knockback frame"
+  },
+  "mover.land_limit": {
+   "value": "0.004",
+   "unit": "m/s",
+   "note": "The speed difference from the allowed speed past which the velocity is held to it (and the default of the land limit mod 36)"
+  },
+  "mover.ledge.back_slow": {
+   "value": "0.25",
+   "unit": "m/s",
+   "note": "The speed cap once the path is done and forward is released"
+  },
+  "mover.ledge.hit_facing": {
+   "value": "0.9396926207859084",
+   "unit": "ratio",
+   "note": "A hit counts if its normal faces the ray within 20 degrees (cos)"
+  },
+  "mover.ledge.min_radius": {
+   "value": "0.1",
+   "unit": "m",
+   "note": "The finder's radius at least"
+  },
+  "mover.ledge.rays": {
+   "value": "8",
+   "unit": "count",
+   "note": "The fan has this many rays + 1; the ledge state's configuration writes from on and leaves it"
+  },
+  "mover.ledge.reached": {
+   "value": "75",
+   "unit": "ticks",
+   "note": "How long (about 1.2 s) the ledge flag of the body's script stays up after a ledge grab began; the timing of the flag is not"
+  },
+  "mover.ledge.speed_min": {
+   "value": "0.1",
+   "unit": "m/s",
+   "note": "The least speed of a ledge grab's path; the mod's other fields are the state's fields (mover.LedgeConfig: twice m_searchAngleDegrees degrees as the arc, the cosine of half of it, m_findWallDistance, the cosine of |m_minSlopeDegrees| degrees, m_searchHeightMin, max(m_searchHeightMax, m_searchHeightMin), m_searchDepth)"
+  },
+  "mover.ledge.throttle": {
+   "value": "0.004",
+   "unit": "ratio",
+   "note": "The forward throttle must be more than this"
+  },
+  "mover.lift_speed": {
+   "value": "0.004",
+   "unit": "m/s",
+   "note": "The vertical speed gain by the velocity mods that takes a body off the ground"
+  },
+  "mover.parent.attach": {
+   "value": "1",
+   "unit": "ticks",
+   "note": "The change of parent has no wait; the probe's owner becomes the parent"
+  },
+  "mover.parent.detach": {
+   "value": "1",
+   "unit": "ticks",
+   "note": "The change of parent has no wait: it takes the step's probe record and gives the parent up on the first step whose record names no ground or other ground, as it boards (mover.parent.attach 1). The former hold of 2 (recorded on lifts and cars: ground lost at N, client still in the frame until N+2) stood for the server probing after the move."
+  },
+  "mover.parent.in_air": {
+   "value": "1",
+   "unit": "flag",
+   "note": "The parent follows the probe's owner also while the body is in the air; whether the probe meets an owner under a body in the air is the probe's"
+  },
+  "mover.physics_rounds": {
+   "value": "20",
+   "unit": "count",
+   "note": "The outer rounds of the physics move"
+  },
+  "mover.plane_steep": {
+   "value": "1.1920929e-04",
+   "unit": "ratio",
+   "note": "The probe meets the hit's plane when -n.dir is at least this"
+  },
+  "mover.probe_factor": {
+   "value": "1.1",
+   "unit": "ratio",
+   "note": "The ground probe's reach is max(step down, tan(slope) x dt x speed x this)"
+  },
+  "mover.ray_below": {
+   "value": "0.0399999991",
+   "unit": "m",
+   "note": "A probe ray runs down to this far below the hit"
+  },
+  "mover.ray_disc_spread": {
+   "value": "0.0199999996",
+   "unit": "m",
+   "note": "The five rays round a polytope hit are this far apart"
+  },
+  "mover.ray_nudge": {
+   "value": "0.00499999989",
+   "unit": "m",
+   "note": "A probe ray starts this far in under the hit"
+  },
+  "mover.rewind.stand_slack": {
+   "value": "0.01",
+   "unit": "m",
+   "note": "How far over the ground the feet may be when a rewind's hold ends for the body to stand there"
+  },
+  "mover.roll.change_min": {
+   "value": "0.00011920929",
+   "unit": "m/s",
+   "note": "The least change of the velocity by the move's contacts that the roll's contact step answers"
+  },
+  "mover.roll.wall_normal_y": {
+   "value": "0.707",
+   "unit": "ratio",
+   "note": "A contact of the move whose normal's up part is under this is a wall to the roll's contact step, and the change of the velocity must point less up than this for a bounce"
+  },
+  "mover.rope.break_min": {
+   "value": "0.000011920929",
+   "unit": "s",
+   "note": "A rope whose break time is at most this never breaks"
+  },
+  "mover.rope.slack": {
+   "value": "0.5",
+   "unit": "m",
+   "note": "How far past the rope's length the attach point must be for the rope's counter to count the frame; the rope breaks once the counted frames last its break time"
+  },
+  "mover.segment_part": {
+   "value": "0.100000001",
+   "unit": "ratio",
+   "note": "The capsule's segment is at least this part of its radius"
+  },
+  "mover.shape_small": {
+   "value": "0.0199999996",
+   "unit": "m",
+   "note": "The capsule's radius is at least this"
+  },
+  "mover.slope_limit": {
+   "value": "1.57078445",
+   "unit": "rad",
+   "note": "The steepest slope the mover takes, radians"
+  },
+  "mover.spring_rest": {
+   "value": "0.001953125",
+   "unit": "m",
+   "note": "A spring offset within 1/512 m is at rest"
+  },
+  "mover.thrust.lift": {
+   "value": "0.0040000002",
+   "unit": "m/s",
+   "note": "The rise along up that lifts a thrusting body off the ground"
+  },
+  "mover.time_scale_most": {
+   "value": "100",
+   "unit": "ratio",
+   "note": "The time scale mod's limit"
+  },
+  "mover.view.axis_dead": {
+   "value": "0.0099999998",
+   "unit": "ratio",
+   "note": "How far from 0 the right axis (the command's byte / 127) must be for a turn state to steer"
+  },
+  "mover.view.no_limit": {
+   "value": "10000",
+   "unit": "deg",
+   "note": "The view mods' limits with none on, degrees; the mover's reset stores the same at"
+  },
+  "mover.view.pitch_limit": {
+   "value": "1.55334306",
+   "unit": "rad",
+   "note": "The view step holds the pitch within +-89 degrees"
+  },
+  "mover.wall_normal": {
+   "value": "0.35",
+   "unit": "ratio",
+   "note": "A touched surface whose normal's up part is under this is a wall"
+  },
+  "mover.world_gravity": {
+   "value": "10",
+   "unit": "m/s2",
+   "note": "The world's gravity the step multiplies the body's gravity scale by; the mover step holds 10.0"
+  },
+  "natives.custom_game_logic": {
+   "value": "0x101",
+   "unit": "word",
+   "note": "What STUConfigVarCustomGameLogicEnabled answers"
+  },
+  "natives.entity_factor": {
+   "value": "1",
+   "unit": "ratio",
+   "note": "What STUConfigVarGetEntityCollisionRadius answers for an entity; the graphs multiply sizes, radii and offsets by it, as they do the scale; it was answered true before, which the arithmetic took as 1"
+  },
+  "natives.entity_scale": {
+   "value": "1",
+   "unit": "ratio",
+   "note": "What STUConfigVarGetEntityScale answers for an entity; the server's entities are made at scale 1"
+  },
+  "natives.hud_enabled": {
+   "value": "1",
+   "unit": "flag",
+   "note": "What STUConfigVarIsHUDEnabled (IsHUDEnabled) answers; the server has no player settings and answers the HUD on, as a normal game shows it; the settings reader returns its fourth argument when the player's settings hold no value for the key, and passes 0; no record is in the install, so the answer is the player's own client option"
+  },
+  "natives.reticle_setting.0": {
+   "value": "2",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 0 (its m_setting) answers"
+  },
+  "natives.reticle_setting.1": {
+   "value": "25",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 1 (its m_setting) answers"
+  },
+  "natives.reticle_setting.2": {
+   "value": "0",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 2 (its m_setting) answers"
+  },
+  "natives.reticle_setting.3": {
+   "value": "0.8",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 3 (its m_setting) answers"
+  },
+  "natives.reticle_setting.4": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 4 (its m_setting) answers"
+  },
+  "natives.reticle_setting.5": {
+   "value": "4",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 5 (its m_setting) answers"
+  },
+  "natives.reticle_setting.6": {
+   "value": "1",
+   "unit": "ratio",
+   "note": "What STUConfigVarReticleNumericSetting (ReticleNumericSetting) of kind 6 (its m_setting) answers"
+  },
+  "natives.reticle_type": {
+   "value": "0x8E6161",
+   "unit": "count",
+   "note": "What STUConfigVarReticleType (ReticleType) answers; that word is, the enumerator of the enum type"
+  },
+  "natives.spawn_lift": {
+   "value": "0.5",
+   "unit": "m",
+   "note": "Height offset above feet returned by STUConfigVarGetEntityBasePosition when no mover is attached."
+  },
+  "nodes.grapple.aim_clip_category": {
+   "value": "0xFFFF",
+   "unit": "word",
+   "note": "The category of the aim start's clip sweep"
+  },
+  "nodes.grapple.fan_least": {
+   "value": "2",
+   "unit": "m",
+   "note": "How far along the main ray a sweep of the grapple's fan must meet something to be taken"
+  },
+  "nodes.grapple.fan_least_fraction": {
+   "value": "-1",
+   "unit": "ratio",
+   "note": "The fraction a sweep of the grapple's fan must be over to be taken"
+  },
+  "nodes.grapple.fan_offset_default": {
+   "value": "0.2",
+   "unit": "m",
+   "note": "How far from the main ray the grapple's fan sweeps when the node leaves m_extraCastRadius out"
+  },
+  "nodes.grapple.normal_limit_default": {
+   "value": "2",
+   "unit": "ratio",
+   "note": "The highest normal's y a grapple's hit may have to be taken when the node leaves m_extraCastMaxYNormal out; 2 lets every hit through"
+  },
+  "nodes.grapple.up_tolerance": {
+   "value": "0.004",
+   "unit": "ratio",
+   "note": "How close to 1 the y of the grapple's direction may be for its fan's first offset to be crossed with +z instead of +y"
+  },
+  "nodes.moveto.cap_default": {
+   "value": "10000",
+   "unit": "m/s",
+   "note": "The exit velocity's horizontal, vertical and total caps of a MoveTo whose node leaves m_maxHorizSpeedOnEnd, m_maxVertSpeedOnEnd or m_maxTotalSpeedOnEnd out (8, 8 and 1 of the install's 15 MoveTo nodes)"
+  },
+  "nodes.moveto.progress_default": {
+   "value": "0",
+   "unit": "m",
+   "note": "The progress distance of a MoveTo whose node leaves m_stuckRadius out (3 of the install's 15 MoveTo nodes); with 0 every step counts as progress, so such a flight never stops stuck"
+  },
+  "nodes.moveto.refuse_near": {
+   "value": "2",
+   "unit": "m",
+   "note": "How near its point a MoveTo with m_robustDstResolve refuses to fly when the cast's end lies behind the body"
+  },
+  "nodes.moveto.steer_after": {
+   "value": "2",
+   "unit": "ticks",
+   "note": "The frames a velocity-setting MoveTo leaves the velocity alone after"
+  },
+  "nodes.moveto.stop_past_graph": {
+   "value": "0x058000000000005A",
+   "unit": "word",
+   "note": "The graph whose held MoveTo stops once it has passed its destination"
+  },
+  "nodes.moveto.stuck_default": {
+   "value": "0",
+   "unit": "s",
+   "note": "The stuck time of a MoveTo whose node leaves m_stuckTimeout out (none of the install's 15 does)"
+  },
+  "nodes.pulser.fresh": {
+   "value": "500",
+   "unit": "ms",
+   "note": "How old a pulse may be to count as fresh, and how long after the instance began a pulse must come"
+  },
+  "observers.lazy_ticks": {
+   "value": "8",
+   "unit": "ticks",
+   "note": "How often a delta of values only (no state on or off) goes to the other clients at most (the ultimate's meter)"
+  },
+  "onfire.decay": {
+   "value": "4.25",
+   "unit": "1/s",
+   "note": "How much the fire score falls a second; the fall's curve is not read; 225.0f is read only by a variable's initialiser, and a settings table's constructor, none of them fire; the HUD meter draws the threshold the server's component sends; the On Fire score evaluator STUConfigVarGetScoreStat is a server-only class"
+  },
+  "onfire.min_burn": {
+   "value": "18",
+   "unit": "s",
+   "note": "The seconds a player who catches fire burns at least (the score does not drop below the threshold until they pass); 225.0f is read only by a variable's initialiser, and a settings table's constructor, none of them fire; the HUD meter draws the threshold the server's component sends; the On Fire score evaluator STUConfigVarGetScoreStat is a server-only class"
+  },
+  "onfire.threshold": {
+   "value": "225",
+   "unit": "ratio",
+   "note": "The fire score at or above which a player burns; the client holds none of its own: the fire meter draws min over the threshold times 1.28, both values of the component the server sends (onfire value 20): the meter shows the threshold it is sent; whether the fire scoring holds one is not yet found; 225.0f is read only by a variable's initialiser, and a settings table's constructor, none of them fire; the HUD meter draws the threshold the server's component sends; the On Fire score evaluator STUConfigVarGetScoreStat is a server-only class"
+  },
+  "path.lap_tolerance": {
+   "value": "0.004",
+   "unit": "m",
+   "note": "A path follower's distance within this of the route's length is its end: |d - L| <= 0.004 or d > L in the mode functions"
+  },
+  "path.length_floor": {
+   "value": "0.1",
+   "unit": "m",
+   "note": "A segment's distance-to-position scales by 29 / max(0.1, its length), and the blend of a segment's two up vectors divides by the same floor"
+  },
+  "projectiles.finish_flags": {
+   "value": "0x0",
+   "unit": "word",
+   "note": "The two bits a finished projectile state reads after its +260 bit (bit 0 the first, bit 1 the second) go into the state's bytes +2 and +3; +2 is the expiry byte, which the projectile sets only at its lifetime's end. The impact rule counts a finished state's impacts as +88 plus one, unless +2 or +3 is set, and plays the impact (the contact set's effect for the struck surface) while that count exceeds the impacts the copy played. The server sends a finished state only for a shot that hit something (projectiles.finishing: HasHit), which is no expiry: both clear. With both set a copy the finish reached before its own landing played no impact at all, nor did its own later hit (its state was the server's): Junkrat's Steel Trap landed without a sound"
+  },
+  "projectiles.no_flight": {
+   "value": "1.0",
+   "unit": "s",
+   "note": "How long the entity of a volley that flies nothing and that the client does not predict lives"
+  },
+  "projectiles.release_margin": {
+   "value": "6",
+   "unit": "ticks",
+   "note": "The frames after the server's rocket ended before the release; the value is the server's wait, not a client number. READ; then -> -> steps it one frame at a time (frame += 1 when the subframe reaches 1.0) up to clock slot 2 ms * 0.001 + frames, at most 10.0 s past the copy's own time, applying the server's states at their frames on the way; a record's frame is in that timeline for a player (its command frame) and for a server shooter (the match tick): live recordings (20261109-live_7cc6ed57 inputs.jsonl dg lines, 85k datagrams) have every command frame 1-6 ticks (mode 2) ahead of the server tick it arrived at, so a copy is caught up by the viewer's lead and trip, never by the 10 s cap; = min(lead, 12 - latency/frame). Its age is state - component + state + state frame, and ends it at its configuration's lifetime: a copy ends by itself at launch frame + lifetime on every client, owner or not, so the release only has to come no earlier; how many frames after that the destroy may come without a visible stall is not read"
+  },
+  "projectiles.report_window": {
+   "value": "64",
+   "unit": "ticks",
+   "note": "The frames after a shot in which an owner frame may report it"
+  },
+  "projectiles.server_margin": {
+   "value": "1",
+   "unit": "ticks",
+   "note": "The release margin of a server shooter's shot (a training bot's): with 6 a bot's shot was seen to stop about 3 m behind the player it hit"
+  },
+  "projectiles.turn_ahead": {
+   "value": "1",
+   "unit": "ticks",
+   "note": "The frames ahead of the server's tick a projectile turn's state is stamped"
+  },
+  "projectiles.unreported": {
+   "value": "32",
+   "unit": "ticks",
+   "note": "A shot no owner frame reported gets its lease after this many frames"
+  },
+  "query.sight_low": {
+   "value": "0.3",
+   "unit": "ratio",
+   "note": "The share of a target's height over its base that a TrackTargets sight ray's default end is at, with no m_lineOfSightOverrideEndPos"
+  },
+  "query.sight_high": {
+   "value": "0.6",
+   "unit": "ratio",
+   "note": "The share of a target's height over its base of a TrackTargets sight ray's third end when the target's model has no hard point"
+  },
+  "query.sight_side_height": {
+   "value": "0.45",
+   "unit": "ratio",
+   "note": "The share of a target's height over its base that the two side rays of a TrackTargets state with m_lineOfSightExtraRayCasts end"
+  },
+  "query.sight_side_width": {
+   "value": "0.5",
+   "unit": "ratio",
+   "note": "The share of a target's width that the two side rays of a TrackTargets state with m_lineOfSightExtraRayCasts end off the line, either way"
+  },
+  "query.order_by_angle": {
+   "value": "3",
+   "unit": "count",
+   "note": "The value of a TrackTargets state's m_sortTargetsBy that sorts the targets by the angle off the view's axis: TrackTargets runs; after a scan the list is sorted again when or the ranking m_sortTargetsRule is set, by -> with the mode in r9d; there a ranking takes its own path, else the mode switch: 1 the distance from the source to the candidate's position, 3 a projection of 90 by 90 degrees from the source's view looking 10 m ahead, each candidate's point projected and keyed by the squared distance from the projected look point, FLT_MAX behind the view; then sorted ascending on the key. The two angles are equal, so that key orders as the angle off the axis alone: no distance term (query.angle_per_metre is gone); mode 2 is junk code from (beta IDB). The install's m_sortTargetsBy values: 0 in 253 TrackTargets, 3 in 39, 1 in 7, 2 in 2. The server orders mode 3 by the angle off the cone's axis (the source's facing) and the others nearest first; it reads no ranking yet"
+  },
+  "mover.wall_test.reach_min": {
+   "value": "0.01",
+   "unit": "m",
+   "note": "The shortest reach of the wall test's trial move (STUStatescriptStateTrackSlamming)"
+  },
+  "mover.wall_test.time": {
+   "value": "1",
+   "unit": "s",
+   "note": "The time of the wall test's trial move"
+  },
+  "mover.wall_test.slide_min": {
+   "value": "0.1",
+   "unit": "ratio",
+   "note": "The share of the reach a slid velocity (m_velocityBased) must be longer than to give a way; not longer, the way is zero"
+  },
+  "mover.wall_test.steep": {
+   "value": "0.707",
+   "unit": "ratio",
+   "note": "The up part from which the wall test keeps a slid way as it is"
+  },
+  "nodes.walltest.angle_default": {
+   "value": "0.001",
+   "unit": "deg",
+   "note": "The half angle of a wall test whose node leaves m_angleToleranceInDegrees out (none of the install's 5)"
+  },
+  "nodes.walltest.degree": {
+   "value": "0.017453292",
+   "unit": "ratio",
+   "note": "The radians of a degree the wall test turns its half angle into"
+  },
+  "nodes.walltest.steps_default": {
+   "value": "4",
+   "unit": "count",
+   "note": "The steps of a wall test whose node leaves m_iterations out (3 of the install's 5)"
+  },
+  "nodes.probe.epsilon": {
+   "value": "0.004",
+   "unit": "m",
+   "note": "The floor of a wall sweep's (STUStatescriptStateValidateWidth) lengths"
+  },
+  "nodes.probe.half": {
+   "value": "2",
+   "unit": "ratio",
+   "note": "What a ground probe (STUStatescriptStateValidateColumnHeight) divides m_width by for the offset of its four outer casts"
+  },
+  "fixedrand.seed": {
+   "value": "0x1",
+   "unit": "word",
+   "note": "The seed of the fixed random table (package fixedrand)"
+  },
+  "volley.spread.progress_param": {
+   "value": "0x33F",
+   "unit": "word",
+   "note": "The parameter a random spread's m_spreadProgressOverride reads the progress from; the one override of the install, graph n25, reads param(831) = param"
+  }
+ }
+}

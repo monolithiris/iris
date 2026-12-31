@@ -1,0 +1,188 @@
+settings
+{
+	main
+	{
+		Description: "OpenWatch synthetic Workshop test script"
+	}
+
+	lobby
+	{
+		Max Team 1 Players: 1
+		Max Team 2 Players: 1
+	}
+
+	modes
+	{
+		Elimination
+		{
+			Score To Win: 3
+
+			enabled maps
+			{
+				Ecopoint: Antarctica
+			}
+		}
+	}
+
+	heroes
+	{
+		General
+		{
+			Ability Cooldown Time: 100%
+		}
+	}
+}
+
+variables
+{
+	global:
+		0: RoundCounter
+
+	player:
+		0: DemoFlag
+}
+
+rule("reset cooldowns")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Has Spawned(Event Player) == True;
+	}
+
+	actions
+	{
+		Set Ability Cooldown(Event Player, Button(Ability 1), 0);
+		Set Ability Cooldown(Event Player, Button(Ability 2), 0);
+		Set Ability Cooldown(Event Player, Button(Secondary Fire), 0);
+	}
+}
+
+rule("fire triggers melee")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Button Held(Event Player, Button(Primary Fire)) == True;
+	}
+
+	actions
+	{
+		Press Button(Event Player, Button(Melee));
+	}
+}
+
+rule("between rounds reset")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Between Rounds == True;
+	}
+
+	actions
+	{
+		Event Player.DemoFlag = 0;
+	}
+}
+
+rule("reload crouch self damage")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Button Held(Event Player, Button(Reload)) == True;
+		Is Button Held(Event Player, Button(Crouch)) == True;
+	}
+
+	actions
+	{
+		Damage(Event Player, Null, 60);
+	}
+}
+
+rule("jump interact spawn bot")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Button Held(Event Player, Button(Jump)) == True;
+		Is Button Held(Event Player, Button(Interact)) == True;
+		Is Alive(Event Player) == True;
+	}
+
+	actions
+	{
+		Create Dummy Bot(Hero(Baptiste), Team Of(Event Player), -1, Position Of(Event Player), Facing Direction Of(Event Player));
+		Wait(0.25, Ignore Condition);
+		Event Player.DemoFlag = 1;
+	}
+}
+
+rule("global round counter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Is Between Rounds == True;
+	}
+
+	actions
+	{
+		Global.RoundCounter = 1;
+	}
+}
+
+disabled rule("disabled sample")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		disabled Is Alive(Event Player) == True;
+	}
+
+	actions
+	{
+		disabled Wait(1, Ignore Condition);
+	}
+}

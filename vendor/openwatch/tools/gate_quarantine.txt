@@ -1,0 +1,4 @@
+# Quarantined tests. They still run. A fail is reported but does not fail the gate.
+# A passing quarantined test fails the gate until its line is removed (leave quarantine when fixed).
+# One per line: TestName  #issue  -- reason
+# Use the test function name so a package move does not drop quarantine.

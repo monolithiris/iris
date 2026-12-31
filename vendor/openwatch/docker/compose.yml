@@ -1,0 +1,52 @@
+# OpenWatch server (Linux host). Join with OpenWatchLauncher.exe (Windows) or openwatch.exe (Windows/Proton). This image is the server only.
+#
+# Pin a release (preferred) or digest (see docker/README.md):
+#   IMAGE_REPO=registry.example/openwatch/openwatch
+#   image: ${IMAGE_REPO}:v1.2.3
+#   image: ${IMAGE_REPO}@sha256:...
+#
+# Standard start (mounts your compatible game client folder read-only at /game; the entrypoint resolves the executable inside it):
+#   SOURCE_URL=https://git.example/OpenWatch/OpenWatch \
+#     OW_GAME_TREE=/path/to/game docker compose -f docker/compose.yml up -d
+#
+# Headless mode. Set PACK to the host pack directory. Put client_profile.json in /config/local first.
+#   SOURCE_URL=https://git.example/OpenWatch/OpenWatch \
+#     PACK=/path/to/pack docker compose -f docker/compose.yml up -d
+#   ADVERTISE is ignored (old env files).
+#
+services:
+  openwatch:
+    image: ${IMAGE_REPO:-registry.example/openwatch/openwatch}:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        OW_COMMIT: local
+    container_name: openwatch
+    environment:
+      SOURCE_URL: ${SOURCE_URL:?set SOURCE_URL to this server's source URL}
+      ADVERTISE: ${ADVERTISE:-}
+      ACCOUNT: ${ACCOUNT:-host}
+      # 1 keeps no replays (docs/GUIDE.md, Memory on a small host).
+      NO_REPLAYS: ${NO_REPLAYS:-}
+      # Leave empty when using PACK; when both GAME and PACK are empty, the entrypoint resolves the client executable under /game.
+      GAME: ${GAME:-}
+      # Both modes share one read-only mount. PACK takes a host path.
+      PACK: ${PACK:+/game}
+      # Host size (docs/GUIDE.md, Sizing a host): GB the server may use (default: 9/10 of the container's limit or half the
+      # machine's), and the most matches at once.
+      MAX_RAM: ${MAX_RAM:-}
+      MAX_MATCHES: ${MAX_MATCHES:-}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - openwatch-config:/config
+      - "${PACK:-${OW_GAME_TREE:-}}:/game:ro"
+    ports:
+      - "13724:13724"
+      - "13726:13726"
+      - "13728:13728"
+      - "13730:13730/udp"
+    restart: unless-stopped
+
+volumes:
+  openwatch-config:

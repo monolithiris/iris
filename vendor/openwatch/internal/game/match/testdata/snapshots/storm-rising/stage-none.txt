@@ -1,0 +1,26 @@
+# storm-rising, stage-none: the mode graph's stage becomes -1
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+
+server: stage -1, phase -1, over false
+  player A: hero 2E000000000006E, team 0, body false, dead false, health none
+  player B: hero 2E000000000006E, team 0, body false, dead false, health none
+
+client: entities it has, by kind
+
+client: the mode entity
+  mode: never sent
+
+client: the map objects that have a state on or a health bar (doors, terminals, the payload)
+
+client: the viewer's own entity (its controller: the hero select, the line-up, the HUD)
+  player:A: never sent
+
+messages sent to the viewer in the moment's tick and the 31 ticks after it
+  20302 {+0x78:{+0x0:entity player:A} +0x7C:false +0x80:0}
+  20301 {+0x78:{+0x0:{+0x0:{+0xA8:0xFD00000000000B0 +0xB0:0x230000000000043 +0xC0:[{+0x18:[{+0x0:entity player:A} {+0x0:entity player:B}] +0x48:[4 41 3 9] +0x60:0 +0x61:4 +0x62:true} {+0x18:[] +0x60:1 +0x61:0}] +0xD8:[{+0x0:entity player:A}]} +0x274:16}}}

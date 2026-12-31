@@ -1,0 +1,16 @@
+# uprising-defeat: the moments of the snapshot run, in the order they came, with the reliable messages sent to the viewer
+# between the moment before and this one (message id x count).
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+stage-none.txt: the mode graph's stage becomes -1; messages 20301 x1, 20302 x1
+stage-1.txt: the mode graph's stage becomes 1; messages 20308 x6
+stage-2.txt: the mode graph's stage becomes 2; messages 20308 x2, 25009 x1
+stage-3.txt: the mode graph's stage becomes 3; messages 20308 x4, 25004 x1, 25013 x4, 27500 x6
+down.txt: a player goes down: A; messages 
+defeat.txt: the match is over: defeat; messages 
+end-board.txt: the mode's sequencer plays the end of the match (the end board); messages 25010 x1, 25012 x1, 27500 x2

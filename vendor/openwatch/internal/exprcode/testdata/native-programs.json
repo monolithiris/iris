@@ -1,0 +1,166 @@
+[
+  {
+    "Name": "greater",
+    "Graph": "0580000000000012",
+    "Instance": 41,
+    "CodeHex": "0e0006002400",
+    "Tables": {
+      "FloatBits": [
+        0
+      ],
+      "Dynamics": null,
+      "Configs": [
+        42
+      ]
+    }
+  },
+  {
+    "Name": "equal",
+    "Graph": "0580000000000012",
+    "Instance": 63,
+    "CodeHex": "08000e002500",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        64
+      ],
+      "Configs": [
+        65
+      ]
+    }
+  },
+  {
+    "Name": "repeated dynamic",
+    "Graph": "0580000000000016",
+    "Instance": 122,
+    "CodeHex": "080008000801191800",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        123,
+        124
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "divide",
+    "Graph": "0580000000000016",
+    "Instance": 352,
+    "CodeHex": "0600080008011a1800",
+    "Tables": {
+      "FloatBits": [
+        1065353216
+      ],
+      "Dynamics": [
+        353,
+        354
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "modulo",
+    "Graph": "0580000000000029",
+    "Instance": 689,
+    "CodeHex": "080006001b06012500",
+    "Tables": {
+      "FloatBits": [
+        1073741824,
+        0
+      ],
+      "Dynamics": [
+        690
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "ancestor",
+    "Graph": "0580000000000135",
+    "Instance": 95,
+    "CodeHex": "0a010000",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        96
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "input index",
+    "Graph": "0580000000000015",
+    "Instance": 45,
+    "CodeHex": "08000d011100",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        46,
+        47
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "nested and",
+    "Graph": "0580000000000014",
+    "Instance": 78,
+    "CodeHex": "0800060026020b08010600260204080200",
+    "Tables": {
+      "FloatBits": [
+        3212836864
+      ],
+      "Dynamics": [
+        79,
+        80,
+        81
+      ],
+      "Configs": [
+        82
+      ]
+    }
+  },
+  {
+    "Name": "or",
+    "Graph": "0580000000000015",
+    "Instance": 26,
+    "CodeHex": "08000304080100",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        27,
+        28
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "not and",
+    "Graph": "0580000000000015",
+    "Instance": 137,
+    "CodeHex": "08001e020508011e00",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": [
+        138,
+        139
+      ],
+      "Configs": null
+    }
+  },
+  {
+    "Name": "null or",
+    "Graph": "0580000000000076",
+    "Instance": 276,
+    "CodeHex": "0e0003040e0100",
+    "Tables": {
+      "FloatBits": null,
+      "Dynamics": null,
+      "Configs": [
+        277,
+        -1
+      ]
+    }
+  }
+]

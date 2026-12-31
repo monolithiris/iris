@@ -1,0 +1,10 @@
+{
+  "rules": [
+    {
+      "name": "set global 3 to 42 for each player",
+      "event": 1,
+      "conditions": [],
+      "actions": [{"graph": 4967, "args": [{"number": 3}, {"number": 42}]}]
+    }
+  ]
+}

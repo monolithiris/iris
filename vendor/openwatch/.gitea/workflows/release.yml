@@ -1,0 +1,221 @@
+# Publish launcher artifacts and the Linux server image on each SemVer Release.
+# Secrets: REGISTRY_USER, REGISTRY_TOKEN.
+# Vars: REGISTRY_HOST (defaults to github.server_url host), REGISTRY_REPO (defaults to openwatch/openwatch),
+#       CI_RUNNER / KANIKO_RUNNER (default ubuntu-latest).
+# workflow_dispatch: launcher + server-image with tag/sha only (no :latest/:main).
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: SemVer tag for artifact names (e.g. v0.0.1-alpha.2)
+        required: true
+        type: string
+
+jobs:
+  notes:
+    if: github.event_name == 'release'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fill empty release body
+        env:
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/release_notes.py \
+            --publish \
+            --release-id "$RELEASE_ID" \
+            "$RELEASE_TAG"
+
+  launcher:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check SemVer tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$INPUT_TAG"
+          fi
+          ver="${TAG#v}"
+          semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$ver" =~ $semver_re ]]; then
+            echo "release tag must be SemVer with optional leading v (got $TAG)" >&2
+            exit 1
+          fi
+          echo "TAG=v${ver}" >>"$GITHUB_ENV"
+
+      # The launcher gets the public key and a read-only address, never the share's token: that one can write (#176).
+      - name: Launcher update address and key
+        if: github.event_name == 'release'
+        env:
+          UPDATE_URL: ${{ secrets.UPDATE_URL }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${UPDATE_URL:-}" || -z "${UPDATE_SIGNING_KEY:-}" ]]; then
+            echo "UPDATE_URL and UPDATE_SIGNING_KEY are not set: this launcher will not update itself" >&2
+            exit 0
+          fi
+          if [[ "$UPDATE_URL" != https://* ]]; then
+            echo "UPDATE_URL must start with https://" >&2
+            exit 1
+          fi
+          key=$(python3 tools/go.py run ./cmd/updatesign public)
+          {
+            echo "OW_RELEASE=$TAG"
+            echo "OW_UPDATE_URL=$UPDATE_URL"
+            echo "OW_UPDATE_KEY=$key"
+          } >>"$GITHUB_ENV"
+
+      - name: Build
+        run: python3 tools/build.py
+
+      - name: Pack launcher and source archive
+        run: |
+          set -euo pipefail
+          TAG="$TAG" bash tools/pack-launcher.sh
+          git archive --format=tar.gz --prefix="openwatch-${TAG}/" -o "dist/openwatch-source-${TAG}.tar.gz" HEAD
+          (cd dist && sha256sum "openwatch-launcher-${TAG}.zip" "openwatch-source-${TAG}.tar.gz" > SHA256SUMS.txt)
+
+      - name: Attach to Release
+        if: github.event_name == 'release'
+        env:
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          python3 tools/attach_release.py \
+            --release-id "$RELEASE_ID" \
+            --file "dist/openwatch-launcher-${TAG}.zip" \
+            --file "dist/openwatch-source-${TAG}.tar.gz" \
+            --file dist/SHA256SUMS.txt
+
+  # Build and push Linux server image with Kaniko (no host Docker socket).
+  # Release: also :latest/:main. workflow_dispatch: $TAG + sha only.
+  server-image:
+    runs-on: ${{ vars.KANIKO_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      tag: ${{ steps.push.outputs.tag }}
+      sha: ${{ steps.push.outputs.sha }}
+      mutable: ${{ steps.push.outputs.mutable }}
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - name: Build and push server image
+        id: push
+        env:
+          REGISTRY_HOST: ${{ vars.REGISTRY_HOST }}
+          REGISTRY_REPO: ${{ vars.REGISTRY_REPO }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          export PATH="/busybox:/kaniko:$PATH"
+          if [ -z "${REGISTRY_USER:-}" ] || [ -z "${REGISTRY_TOKEN:-}" ]; then
+            echo "REGISTRY_USER and REGISTRY_TOKEN secrets are required" >&2
+            exit 1
+          fi
+          SERVER_HOST="$(printf '%s' "${GITHUB_SERVER_URL}" | sed -E 's#^https?://([^/]+).*#\1#')"
+          HOST="${REGISTRY_HOST:-$SERVER_HOST}"
+          if [ -z "$HOST" ]; then
+            echo "vars.REGISTRY_HOST or github.server_url is required" >&2
+            exit 1
+          fi
+          REPO="${REGISTRY_REPO:-openwatch/openwatch}"
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+            MUTABLE=1
+          else
+            TAG="$INPUT_TAG"
+            MUTABLE=0
+          fi
+          ver="${TAG#v}"
+          echo "$ver" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' \
+            || { echo "release tag must be SemVer with optional leading v (got $TAG)" >&2; exit 1; }
+          TAG="v${ver}"
+          SHA="$GITHUB_SHA"
+          SHORT="$(echo "$SHA" | cut -c1-12)"
+          REG="${HOST}/${REPO}"
+          mkdir -p /kaniko/.docker
+          auth_b64="$(printf '%s:%s' "$REGISTRY_USER" "$REGISTRY_TOKEN" | base64 | tr -d '\n')"
+          printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$HOST" "$auth_b64" >/kaniko/.docker/config.json
+          export DOCKER_CONFIG=/kaniko/.docker
+          export GIT_USERNAME=oauth2
+          export GIT_PASSWORD="$GITEA_TOKEN"
+          set -- \
+            --context="git://${SERVER_HOST}/${GITHUB_REPOSITORY}.git#${SHA}" \
+            --dockerfile=docker/Dockerfile \
+            --build-arg "OW_COMMIT=${SHORT}" \
+            --build-arg "OW_SOURCE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${SHA}" \
+            --label "org.opencontainers.image.version=${TAG}" \
+            --label "org.opencontainers.image.licenses=LicenseRef-OpenWatch-Snapshot-1.0" \
+            --destination="${REG}:${TAG}" \
+            --destination="${REG}:sha-${SHA}"
+          if [ "$MUTABLE" = "1" ]; then
+            set -- "$@" --destination="${REG}:latest" --destination="${REG}:main"
+          fi
+          /kaniko/executor "$@"
+          echo "tag=${TAG}" >>"$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >>"$GITHUB_OUTPUT"
+          echo "mutable=${MUTABLE}" >>"$GITHUB_OUTPUT"
+
+  image-tags:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    needs: server-image
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check image tag digests
+        env:
+          REGISTRY_HOST: ${{ vars.REGISTRY_HOST }}
+          REGISTRY_REPO: ${{ vars.REGISTRY_REPO }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          IMAGE_TAG: ${{ needs.server-image.outputs.tag }}
+          IMAGE_SHA: ${{ needs.server-image.outputs.sha }}
+          IMAGE_MUTABLE: ${{ needs.server-image.outputs.mutable }}
+        run: |
+          set -euo pipefail
+          SERVER_HOST="$(printf '%s' "${GITHUB_SERVER_URL}" | sed -E 's#^https?://([^/]+).*#\1#')"
+          HOST="${REGISTRY_HOST:-$SERVER_HOST}"
+          REPO="${REGISTRY_REPO:-openwatch/openwatch}"
+          args=(
+            python3 tools/image_tags_match.py
+            --host "$HOST"
+            --repository "$REPO"
+            --tag "$IMAGE_TAG"
+            --sha "$IMAGE_SHA"
+          )
+          if [[ "$IMAGE_MUTABLE" == "1" ]]; then
+            args+=(--mutable)
+          fi
+          "${args[@]}"

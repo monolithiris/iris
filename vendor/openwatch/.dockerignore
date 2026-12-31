@@ -1,0 +1,37 @@
+# Used when the build context is the repository root
+# (docker build -f docker/Dockerfile .).
+.git
+.git/**
+build/
+bin/
+out/
+local/
+logs/
+profiles/
+private/
+runs/
+run/
+scratch/
+.venv/
+.toolchain/
+.vscode/
+**/__pycache__/
+*.pyc
+*.exe
+*.dll
+*.pdb
+*.obj
+*.lib
+*.exp
+*.ilk
+agent-transcripts/
+.gitignore
+.dockerignore
+docker/compose.yml
+docker/README.md
+README.md
+CONNECT.md
+CREDITS.md
+AGENTS.md
+docs/
+.gitea/

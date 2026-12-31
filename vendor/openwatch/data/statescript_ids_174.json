@@ -1,0 +1,1216 @@
+{
+ "note": "Identifier table mapping symbolic names to graph indexes, node positions, states, variables, game messages, parameters, and asset GUIDs (package script/ids).",
+ "ids": {
+  "body.charging_on": {
+   "kind": "var",
+   "value": "2426",
+   "scope": "entity",
+   "evidence": "The ultimate charge graph 0B8B's gate, set by 01C7 when the mode sends 0694 or 0700"
+  },
+  "body.aim_hardpoint": {
+   "kind": "asset",
+   "value": "0x0DC0000000000012",
+   "evidence": "The hard point a hero model's skeleton has over the feet on its middle line near the eye's height (props.ReadSkeleton; Pharah's 0.0238 m behind her axis, Widowmaker's 0.0157, Soldier: 76's 0.0133 ahead); that a player's projectile leaves from its place along the ground (combat projectileStart)"
+  },
+  "body.cooldown_modifier": {
+   "kind": "var",
+   "value": "3652",
+   "scope": "entity",
+   "evidence": "The entity variable an ability's cooldown rate is 1 plus (the abilities' graphs read it)"
+  },
+  "body.default_slot": {
+   "kind": "var",
+   "value": "16515",
+   "scope": "entity",
+   "evidence": "The first weapon slot, set at spawn; no graph writes it"
+  },
+  "body.depleted": {
+   "kind": "var",
+   "value": "33688",
+   "scope": "entity",
+   "evidence": "The owner variable the engine sets on a body under StateUnkillable whose health ran out; the ejection reads it"
+  },
+  "body.hud_health": {
+   "kind": "var",
+   "value": "1732",
+   "scope": "entity",
+   "evidence": "The HUD panel's current health; no graph writes it"
+  },
+  "body.hud_max_health": {
+   "kind": "var",
+   "value": "1737",
+   "scope": "entity",
+   "evidence": "The HUD panel's maximum health; no graph writes it"
+  },
+  "body.in_air": {
+   "kind": "var",
+   "value": "417",
+   "scope": "entity",
+   "evidence": "From the climbing heroes' graphs"
+  },
+  "body.ledge": {
+   "kind": "var",
+   "value": "474",
+   "scope": "entity",
+   "evidence": "From the climbing heroes' graphs"
+  },
+  "body.on_ground": {
+   "kind": "var",
+   "value": "545",
+   "scope": "entity",
+   "evidence": "From the climbing heroes' graphs"
+  },
+  "body.owner_health": {
+   "kind": "var",
+   "value": "253",
+   "scope": "entity",
+   "evidence": "The owner's health (01CF st13: 0 or less is dead); no graph writes it"
+  },
+  "body.training_bot": {
+   "kind": "asset",
+   "value": "0x0400000000001403",
+   "evidence": "The body of a training bot of the Practice Range (an older recording's near line does not name it)"
+  },
+  "body.ultimate_charge": {
+   "kind": "var",
+   "value": "342",
+   "scope": "entity",
+   "evidence": "The ultimate's charge; the ultimate ability starts on it (m_startCondition)"
+  },
+  "body.ultimate_cost": {
+   "kind": "var",
+   "value": "338",
+   "scope": "entity",
+   "evidence": "The ultimate's cost the charge graph reads"
+  },
+  "body.ultimate_held": {
+   "kind": "var",
+   "value": "2511",
+   "scope": "entity",
+   "evidence": "The charge D.Va's pilot keeps for her next mech: she copies her mech's when it lets her go (026A n147), adds 5 a second (n132), message.ult_set sets it (0B49 n32), and the next mech starts from it (0276 n17)"
+  },
+  "body.ultimate_held_cost": {
+   "kind": "var",
+   "value": "7351",
+   "scope": "entity",
+   "evidence": "The cost of the mech body.ultimate_held is kept for (026A n148, 0B49 n31)"
+  },
+  "body.wall_contact": {
+   "kind": "var",
+   "value": "1204",
+   "scope": "entity",
+   "evidence": "From the climbing heroes' graphs"
+  },
+  "body.weapon_slots": {
+   "kind": "var",
+   "value": "29",
+   "scope": "entity",
+   "evidence": "The weapon slots the body script sets at spawn; no graph writes it"
+  },
+  "bot.wounded": {
+   "kind": "var",
+   "value": "20017",
+   "scope": "entity",
+   "evidence": "Host #4E31, one of the terms the bar graph shows the bar on (0D24 n78) and which no graph writes; set in a Friendly Bot's statescript while it is wounded"
+  },
+  "bots.armed": {
+   "kind": "var",
+   "value": "7143",
+   "graph": "bots.pose_graph",
+   "scope": "instance",
+   "evidence": "#1BE7, read by n4 and n6 and written by no graph: the public schema gives true, the unarmed Friendly Bot's body false; it picks the pose family of the bots' blend tree set"
+  },
+  "bots.feed_graph": {
+   "kind": "graph",
+   "value": "0x0BE2",
+   "evidence": "The bot graph that hands its feed_hidden to 0C18, whose died branch posts the kill feed line only while it is 0"
+  },
+  "bots.feed_hidden": {
+   "kind": "var",
+   "value": "10155",
+   "graph": "bots.feed_graph",
+   "scope": "instance",
+   "evidence": "#27AB, which other bot bodies set in their records to keep their deaths out of the feed"
+  },
+  "bots.knocked_down": {
+   "kind": "graph",
+   "value": "0x224E",
+   "evidence": "The knocked-down script Earthshatter, Sigma's rock and the Charge's end play on what they hit"
+  },
+  "bots.patrol_graph": {
+   "kind": "asset",
+   "value": "0x0580000000000B8E",
+   "evidence": "The 01B GUID of the training bots' patrol behaviour graph, as the spawner table names it; the graph store holds it as a graph a map placeable's component data names"
+  },
+  "bots.plate_forced": {
+   "kind": "message",
+   "value": "0x0240000000000C3C",
+   "evidence": "The bar graph 0D24's message state (node 67) takes it and holds #2267 true (node 68), the first term of the plate's word; no graph sends it"
+  },
+  "bots.pose_armed": {
+   "kind": "asset",
+   "value": "0x0A00000000003A08",
+   "evidence": "The server does not read the blend tree set (task: alias -> blend tree -> clip); its first frame gives the hit volumes the hand table held to 0.3 mm"
+  },
+  "bots.pose_graph": {
+   "kind": "graph",
+   "value": "0x0BA8",
+   "evidence": "Statescript graph for bots pose_graph."
+  },
+  "bots.pose_unarmed": {
+   "kind": "asset",
+   "value": "0x0A00000000003990",
+   "evidence": "Its first frame gives the hung arms the hand table held to 0.3 mm"
+  },
+  "bots.route_hints": {
+   "kind": "asset",
+   "value": "0x0D80000000001B23",
+   "evidence": "The identifier (#6947) of the spawner's variable that lists the route's hint points"
+  },
+  "bots.route_index": {
+   "kind": "asset",
+   "value": "0x0D80000000000027",
+   "evidence": "The identifier (#39) of the spawner's variable that holds the route index"
+  },
+  "bots.shooter_graph": {
+   "kind": "asset",
+   "value": "0x0580000000000B92",
+   "evidence": "The 01B GUID of the shooters' behaviour graph, as the spawner table names it (its aim along the facing, its trigger in bursts of its Waits, its way home); the graph store holds it as a graph a map placeable's component data names"
+  },
+  "message.ai_target": {
+   "kind": "message",
+   "value": "0x0240000000000079",
+   "evidence": "No graph sends it (game_messages raw rows: 31 receivers, all STUStatescriptEntryGameMessage, 0 senders) -> the engine's; receivers are AI controllers"
+  },
+  "param.ai_target_flag": {
+   "kind": "param",
+   "value": "0x0057",
+   "evidence": "MEASURED: the first parameter of message.ai_target (0x0191 n45 / 0x0070 n23 / 0x0DEE n11 into 775 = 0x0307). DATA: the fire-control slot whose target changed: 0x0C5B n18, n20, n33 and n34 compare it with 0 to 3, 0x185D n10 and n12 with 0 and 1, 0x0CD2 n10 with 0."
+  },
+  "param.ai_target_entity": {
+   "kind": "param",
+   "value": "0x0059",
+   "evidence": "The second parameter of message.ai_target."
+  },
+  "bots.fire_input": {
+   "kind": "asset",
+   "value": "0x0D8000000000023A",
+   "evidence": "Statescript asset for bots fire_input."
+  },
+  "bots.spawn_clip": {
+   "kind": "asset",
+   "value": "0x0C80000000000451",
+   "evidence": "Statescript asset for bots spawn_clip."
+  },
+  "bots.shot_contact_set": {
+   "kind": "asset",
+   "value": "0x00F7",
+   "evidence": "The contact set (049) of the shooter's projectile: 0BA3 n28's 1476, m_contactSet"
+  },
+  "climb.entry": {
+   "kind": "asset",
+   "value": "0x04EA",
+   "evidence": "Statescript asset for climb entry."
+  },
+  "combat.critical_region": {
+   "kind": "asset",
+   "value": "0x0DA000000000000D",
+   "evidence": "The hit region a body's STUHealthComponent pairs with the critical multiplier; a hit volume names it on its holder (m_partLabel)"
+  },
+  "combat.mod.damage_dealt": {
+   "kind": "asset",
+   "value": "0x0D80000000000317",
+   "evidence": "m_combatMod of a damage dealt modifier; damage taken, healing dealt and healing taken follow it"
+  },
+  "comms.category.callout": {
+   "kind": "asset",
+   "value": "0x0D80000000007428",
+   "evidence": "The callout options' category"
+  },
+  "comms.category.emote": {
+   "kind": "asset",
+   "value": "0x0D8000000000741E",
+   "evidence": "The emote options' category (STUConfigVarIsLogicalButtonInCategory tests it)"
+  },
+  "comms.category.menu": {
+   "kind": "asset",
+   "value": "0x0D8000000000741D",
+   "evidence": "An option category the option assets list (STUConfigVarIsLogicalButtonInCategory tests it)"
+  },
+  "comms.category.spray": {
+   "kind": "asset",
+   "value": "0x0D80000000007420",
+   "evidence": "The spray options' category"
+  },
+  "comms.category.submenu": {
+   "kind": "asset",
+   "value": "0x0D80000000007503",
+   "evidence": "The submenu options' category"
+  },
+  "comms.category.voice": {
+   "kind": "asset",
+   "value": "0x0D8000000000741F",
+   "evidence": "The voice-line options' category"
+  },
+  "comms.choice": {
+   "kind": "message",
+   "value": "0x02400000000002A3",
+   "evidence": "The game message the hero's graphs wait for: the server hands the wheel's choice (21608) to the hero as it"
+  },
+  "comms.counted_press": {
+   "kind": "node",
+   "value": "12",
+   "graph": "comms.wheel_graph",
+   "class": "STUStatescriptActionSetVar",
+   "evidence": "The wheel's node (rid 9) that counts a press its own lock lets through, on the way to the callouts' graph whose pulser plays a worn voice line"
+  },
+  "comms.refused_press": {
+   "kind": "node",
+   "value": "85",
+   "graph": "comms.wheel_graph",
+   "class": "STUStatescriptState",
+   "evidence": "The lock's state (rid 76) a press the lock refuses begins in place of the counting node"
+  },
+  "comms.ring.emote.0": {
+   "kind": "asset",
+   "value": "0x0A90000000000172",
+   "evidence": "Statescript asset for comms ring emote 0."
+  },
+  "comms.ring.emote.1": {
+   "kind": "asset",
+   "value": "0x0A900000000001A1",
+   "evidence": "Statescript asset for comms ring emote 1."
+  },
+  "comms.ring.emote.2": {
+   "kind": "asset",
+   "value": "0x0A900000000001A0",
+   "evidence": "Statescript asset for comms ring emote 2."
+  },
+  "comms.ring.emote.3": {
+   "kind": "asset",
+   "value": "0x0A9000000000019F",
+   "evidence": "Statescript asset for comms ring emote 3."
+  },
+  "comms.ring.spray.0": {
+   "kind": "asset",
+   "value": "0x0A90000000000173",
+   "evidence": "Statescript asset for comms ring spray 0."
+  },
+  "comms.ring.spray.1": {
+   "kind": "asset",
+   "value": "0x0A900000000001A5",
+   "evidence": "Statescript asset for comms ring spray 1."
+  },
+  "comms.ring.spray.2": {
+   "kind": "asset",
+   "value": "0x0A900000000001A4",
+   "evidence": "Statescript asset for comms ring spray 2."
+  },
+  "comms.ring.spray.3": {
+   "kind": "asset",
+   "value": "0x0A900000000001A3",
+   "evidence": "Statescript asset for comms ring spray 3."
+  },
+  "comms.ring.voice.0": {
+   "kind": "asset",
+   "value": "0x0A9000000000016F",
+   "evidence": "Statescript asset for comms ring voice 0."
+  },
+  "comms.ring.voice.1": {
+   "kind": "asset",
+   "value": "0x0A9000000000019D",
+   "evidence": "Statescript asset for comms ring voice 1."
+  },
+  "comms.ring.voice.2": {
+   "kind": "asset",
+   "value": "0x0A9000000000019C",
+   "evidence": "Statescript asset for comms ring voice 2."
+  },
+  "comms.ring.voice.3": {
+   "kind": "asset",
+   "value": "0x0A9000000000019B",
+   "evidence": "Statescript asset for comms ring voice 3."
+  },
+  "comms.usage": {
+   "kind": "message",
+   "value": "0x0240000000001313",
+   "evidence": "The usage notice the owner's client sends (21616) after a spray hit or a worn voice line played; the sprays' and callouts' server-only entries take it"
+  },
+  "comms.wheel_graph": {
+   "kind": "graph",
+   "value": "0x05AD",
+   "evidence": "Statescript graph for comms wheel_graph."
+  },
+  "control.lock": {
+   "kind": "var",
+   "value": "10156",
+   "graph": "map.control_point",
+   "scope": "instance",
+   "evidence": "Statescript var for control lock."
+  },
+  "control.round": {
+   "kind": "var",
+   "value": "10146",
+   "scope": "instance",
+   "evidence": "Active round index used by control mode state messages."
+  },
+  "control.round_points": {
+   "kind": "var",
+   "value": "10164",
+   "scope": "instance",
+   "evidence": "Statescript var for control round_points."
+  },
+  "control.zone.0": {
+   "kind": "message",
+   "value": "0x02400000000008AE",
+   "evidence": "The message held up for a control point with the team-0 bodies in its zone"
+  },
+  "control.zone.1": {
+   "kind": "message",
+   "value": "0x02400000000008AF",
+   "evidence": "The message held up for a control point with the other team's bodies in its zone"
+  },
+  "controller.spawn_point": {
+   "kind": "var",
+   "value": "8370",
+   "scope": "instance",
+   "evidence": "Statescript var for controller spawn_point."
+  },
+  "deathmatch.score": {
+   "kind": "var",
+   "value": "2499",
+   "scope": "entity",
+   "evidence": "The Deathmatch player's score; n193 reads list[0].var[] after the sort as the leader's"
+  },
+  "definition.game_mode": {
+   "kind": "asset",
+   "value": "0x04000000000016B2",
+   "evidence": "The game mode entity's definition"
+  },
+  "definition.player": {
+   "kind": "asset",
+   "value": "0x040000000000000E",
+   "evidence": "000E.003, the player (controller) entity's definition"
+  },
+  "emote.graph": {
+   "kind": "graph",
+   "value": "0x023A",
+   "class": "STUStatescriptStateAnim",
+   "evidence": "Its Anim states play the emote unlock's alias (#2254) for their clip's length in the set the master applies (n65)"
+  },
+  "entity.dead": {
+   "kind": "var",
+   "value": "478",
+   "scope": "entity",
+   "evidence": "The entity variable the engine sets on an entity that has died: the death script and the mode's body script read it; a barrier's graph breaks the barrier on it"
+  },
+  "entity.max_health": {
+   "kind": "var",
+   "value": "1762",
+   "scope": "entity",
+   "evidence": "Statescript var for entity max_health."
+  },
+  "entity.phased": {
+   "kind": "var",
+   "value": "530",
+   "scope": "entity",
+   "evidence": "IsPhased, a remote-synced entity variable a Stack holds true for Wraith Form, Recall, Shadow Step, Fade, Sombra, Snowball Offensive, Freezethaw; n1, n16, n3, n17, n32, n2, n36 end an enemy's effect on a body that is dead (#478), #531 or phased. HYPOTHESIS: the engine leaves a phased body out of enemy damage"
+  },
+  "feed.graph": {
+   "kind": "graph",
+   "value": "0x01CF",
+   "evidence": "Statescript graph for feed graph."
+  },
+  "feed.pulser": {
+   "kind": "state",
+   "value": "108",
+   "graph": "feed.graph",
+   "class": "STUStatescriptStateClientOnlyPulser",
+   "evidence": "The kill feed's pulser state (n176), traced per frame by TraceFeedFrame"
+  },
+  "field.entity": {
+   "kind": "asset",
+   "value": "0x04000000000003DC",
+   "evidence": "03DC.003, the Biotic Field's definition (0257 st1's m_projectileSpawn)"
+  },
+  "filter.002B": {
+   "kind": "asset",
+   "value": "0x069000000000002B",
+   "evidence": "A line-of-sight cast filter: its entries ignore every character"
+  },
+  "filter.002C": {
+   "kind": "asset",
+   "value": "0x069000000000002C",
+   "evidence": "Statescript asset for filter 002C."
+  },
+  "filter.002D": {
+   "kind": "asset",
+   "value": "0x069000000000002D",
+   "evidence": "A line-of-sight or placement probe cast filter that ignores every character"
+  },
+  "filter.00A1": {
+   "kind": "asset",
+   "value": "0x06900000000000A1",
+   "evidence": "A cast filter that meets the map only (a scripted flight stops at it)"
+  },
+  "filter.011D": {
+   "kind": "asset",
+   "value": "0x069000000000011D",
+   "evidence": "A line-of-sight or placement probe cast filter that ignores every character"
+  },
+  "filter.candidate": {
+   "kind": "var",
+   "value": "142",
+   "scope": "instance",
+   "evidence": "The variable (and parameter) number an entity filter's condition reads the entity under test"
+  },
+  "health.graph": {
+   "kind": "graph",
+   "value": "0x0033",
+   "class": "STUStatescriptStateHealthPool",
+   "evidence": "The common body graph of the health pools, root of every hero body"
+  },
+  "health.var.armour": {
+   "kind": "var",
+   "value": "1736",
+   "graph": "health.graph",
+   "scope": "instance",
+   "evidence": "0033's armour pool amount (st3, type 1), begun when it is set"
+  },
+  "health.var.health": {
+   "kind": "var",
+   "value": "199",
+   "graph": "health.graph",
+   "scope": "instance",
+   "evidence": "0033's health pool amount (st0, type 0): its schema default 1000 or the body's override"
+  },
+  "health.var.shields": {
+   "kind": "var",
+   "value": "221",
+   "graph": "health.graph",
+   "scope": "instance",
+   "evidence": "0033's shields pool amount (st1, type 2), begun when it is set"
+  },
+  "hit.candidate": {
+   "kind": "param",
+   "value": "0x0008",
+   "evidence": "The parameter (opcode 13) an impact's filter condition (m_collisionFilter's m_condition) reads the body met from: every condition of the install (0B94 n7, n88, 0B97 n1, 1932 n58) reads its health from it and asks whether it is an enemy of hit.source"
+  },
+  "hit.source": {
+   "kind": "param",
+   "value": "0x000A",
+   "evidence": "The parameter an impact's filter condition reads the shooter from; that it is the shooter's body and not its projectile"
+  },
+  "heroselect.ask_close": {
+   "kind": "message",
+   "value": "0x024000000000142E",
+   "evidence": "The client asks the screen to close (the assembling ended)"
+  },
+  "heroselect.hover": {
+   "kind": "message",
+   "value": "0x0240000000001370",
+   "evidence": "The hero the player points at on the screen (none: the pointer left)"
+  },
+  "heroselect.hover_flag": {
+   "kind": "message",
+   "value": "0x0240000000001373",
+   "evidence": "A flag of the screen's pointer the mode's graph reads"
+  },
+  "heroselect.open": {
+   "kind": "var",
+   "value": "2438",
+   "scope": "entity",
+   "evidence": "The controller graph's variable that says the hero select screen is open"
+  },
+  "heroselect.open_or_close": {
+   "kind": "message",
+   "value": "0x0240000000001360",
+   "evidence": "Statescript message for heroselect open_or_close."
+  },
+  "heroselect.pick": {
+   "kind": "message",
+   "value": "0x0240000000001361",
+   "evidence": "Statescript message for heroselect pick."
+  },
+  "heroselect.switched": {
+   "kind": "message",
+   "value": "0x024000000000037F",
+   "evidence": "The engine's message that a player who had a hero now plays another; the PvP controller graph posts the switch line from it"
+  },
+  "map.control_point": {
+   "kind": "graph",
+   "value": "0x0E8E",
+   "evidence": "A control point's graph: it reads who stands in its zone from the two zone messages"
+  },
+  "map.door": {
+   "kind": "graph",
+   "value": "0x0D32",
+   "evidence": "The door graph: it keeps whether the door is open in its owner variable 8869"
+  },
+  "map.door_open": {
+   "kind": "var",
+   "value": "8869",
+   "graph": "map.door",
+   "scope": "entity",
+   "evidence": "True is open (the attackers' doors turn true when the match begins); the door's owner variable the animation follows"
+  },
+  "map.effect.0B28": {
+   "kind": "graph",
+   "value": "0x0B28",
+   "evidence": "A proximity effect object's graph, played for the clients"
+  },
+  "map.effect.0CD5": {
+   "kind": "graph",
+   "value": "0x0CD5",
+   "evidence": "An arcade mode's effect object's graph"
+  },
+  "map.effect.120E": {
+   "kind": "graph",
+   "value": "0x120E",
+   "evidence": "An animated piece's graph"
+  },
+  "map.effect.1627": {
+   "kind": "graph",
+   "value": "0x1627",
+   "evidence": "An animated piece's graph"
+  },
+  "map.effect.1BE5": {
+   "kind": "graph",
+   "value": "0x1BE5",
+   "evidence": "An animated piece's graph"
+  },
+  "map.effect.29BC": {
+   "kind": "graph",
+   "value": "0x29BC",
+   "evidence": "An arcade mode's effect object's graph"
+  },
+  "map.flag": {
+   "kind": "graph",
+   "value": "0x0CDE",
+   "evidence": "Capture the Flag's flag's graph"
+  },
+  "map.hologram": {
+   "kind": "graph",
+   "value": "0x23B0",
+   "evidence": "Control's hologram props' graph"
+  },
+  "map.lift": {
+   "kind": "graph",
+   "value": "0x2ABA",
+   "evidence": "A lift's graph: it raises the object along its route while a body stands on it, holds it a second at the top and lowers it"
+  },
+  "map.logic.01CE": {
+   "kind": "graph",
+   "value": "0x01CE",
+   "evidence": "A logic object's graph the mode script reads (a volume or an objective marker: who is where)"
+  },
+  "map.logic.0E8B": {
+   "kind": "graph",
+   "value": "0x0E8B",
+   "evidence": "A logic object's graph the mode script reads (a volume or an objective marker: who is where)"
+  },
+  "map.logic.phase_end": {
+   "kind": "graph",
+   "value": "0x0F4C",
+   "evidence": "A phase end of the map: it tells the mode its phase (mode.phase); a payload's phases end where it stands on the route"
+  },
+  "map.logic.route_event": {
+   "kind": "graph",
+   "value": "0x121E",
+   "evidence": "An event waypoint of a payload's route"
+  },
+  "map.payload": {
+   "kind": "graph",
+   "value": "0x1225",
+   "evidence": "A cart's graph: it moves the object along its route"
+  },
+  "objective.point_bodies.0": {
+   "kind": "var",
+   "value": "9836",
+   "graph": "map.control_point",
+   "scope": "entity",
+   "evidence": "The living team-0 bodies in a control point's zone; kept only while the point holds the mode's unlocked (n1 receiving > n56 false branch, control.lock) and cleared at its end (n109). The point's contest reads it (n83/n84 count 10400/10401, its two lists by team, n19 > n34 the contest 9872). Measured 2026-11-17 on Eichenwalde A: empty at the capture, with the capturer still standing in the zone"
+  },
+  "objective.point_bodies.1": {
+   "kind": "var",
+   "value": "9837",
+   "graph": "map.control_point",
+   "scope": "entity",
+   "evidence": "The living team-1 bodies in a control point's zone, as objective.point_bodies.0"
+  },
+  "objective.payload_attackers": {
+   "kind": "var",
+   "value": "6815",
+   "graph": "map.payload",
+   "scope": "instance",
+   "evidence": "The attackers' bodies the cart finds around itself; its pushers: 22 over them (n211 9876 = count > 0, n212 > n207) and the contest with objective.payload_defenders (n210 9872). Measured 2026-11-17 on Eichenwalde: empty once the cart rolled out of reach of a body that stayed where it was"
+  },
+  "objective.payload_defenders": {
+   "kind": "var",
+   "value": "6816",
+   "graph": "map.payload",
+   "scope": "instance",
+   "evidence": "The defenders' bodies the cart finds around itself, the other side of its contest (n210 9872, 42 over n215)"
+  },
+  "map.solid.00F6": {
+   "kind": "graph",
+   "value": "0x00F6",
+   "evidence": "A solid object's graph that takes its orders from the mode script"
+  },
+  "map.solid.0D73": {
+   "kind": "graph",
+   "value": "0x0D73",
+   "evidence": "A solid object's graph that takes its orders from the mode script"
+  },
+  "map.solid.0FA8": {
+   "kind": "graph",
+   "value": "0x0FA8",
+   "evidence": "A solid object's graph (a spawn wall, a Control barrier) that takes its orders from the mode script"
+  },
+  "map.spawn_room": {
+   "kind": "graph",
+   "value": "0x0D62",
+   "evidence": "The spawn room's graph: its team variable and its heal"
+  },
+  "map.spawn_room_team": {
+   "kind": "var",
+   "value": "1777",
+   "graph": "map.spawn_room",
+   "scope": "instance",
+   "evidence": "The spawn room's team: -1 is no team, a room placed with one starts with it"
+  },
+  "message.round_reset": {
+   "kind": "message",
+   "value": "0x0240000000000669",
+   "evidence": "Sent by n171 at an Elimination round's reset"
+  },
+  "message.spawn_room": {
+   "kind": "message",
+   "value": "0x0240000000000724",
+   "evidence": "Held by n36/n305 (with the team), n254, n105, n71, n50/n55/n61, n14 (without one: the room keeps its placed 1777)"
+  },
+  "query.candidate": {
+   "kind": "param",
+   "value": "0x005C",
+   "evidence": "Statescript param for query candidate."
+  },
+  "combat.blast_filter": {
+   "kind": "asset",
+   "value": "0x0690000000000019",
+   "evidence": "The filter asset an explosion's record takes when its m_lineOfSightRayCastType names none; the one explosion of the install that names a filter names it too"
+  },
+  "combat.shot_filter": {
+   "kind": "asset",
+   "value": "0x0690000000000002",
+   "evidence": "The cast filter asset a volley's record takes when its m_rayCastType names none; (d36 graph cache): 80 of the install's 106 volleys carry no m_rayCastType and 4 a literal of none"
+  },
+  "projectile.default_definition": {
+   "kind": "asset",
+   "value": "0x0400000000000033",
+   "evidence": "(graph cache d31): 2 of the 106 volleys store no GUID, both predicted"
+  },
+  "query.sight_filter": {
+   "kind": "asset",
+   "value": "0x069000000000002D",
+   "evidence": "The filter asset of a TrackTargets state's sight rays when its m_lineOfSightFilter names none"
+  },
+  "query.sight_centre_hard_point": {
+   "kind": "asset",
+   "value": "0x0DC0000000000001",
+   "evidence": "The hard point a TrackTargets sight ray goes to when the state's hard point list (m_lineOfSightExtraRayCastHardPoints) does not name it"
+  },
+  "query.sight_high_hard_point": {
+   "kind": "asset",
+   "value": "0x0DC00000000001CD",
+   "evidence": "The hard point of a TrackTargets sight ray's third end, after the default point"
+  },
+  "param.spawn_room_team": {
+   "kind": "param",
+   "value": "0x0473",
+   "evidence": "Statescript param for param spawn_room_team."
+  },
+  "message.aura_begun": {
+   "kind": "message",
+   "value": "0x024000000000000F",
+   "evidence": "The game message an aura's instance gets with each application"
+  },
+  "aura.target": {
+   "kind": "param",
+   "value": "0x005C",
+   "evidence": "Statescript param for aura target."
+  },
+  "message.damage_dealt": {
+   "kind": "message",
+   "value": "0x0240000000000012",
+   "evidence": "To the one who did the damage, with the parameters of damage_taken; n1 hears it"
+  },
+  "message.damage_taken": {
+   "kind": "message",
+   "value": "0x0240000000000011",
+   "evidence": "To the one damaged: the instigator (0012), the amount (0013), the other (0015); no graph sends it"
+  },
+  "message.flight_ended": {
+   "kind": "message",
+   "value": "0x024000000000059D",
+   "evidence": "For what raises it: the game message a projectile's entity is told when its flight is over, any way it ends. DATA: the only way into Dragonstrike 0BA6 n5 (volley 0101 n52: no stick, explosion or bounce, range 10), Blizzard 065E n11, Accretion 1EB9 n0, Immortality Field 1C26 n0; no graph sends it but Translocator 0C1A n44 forwarding its own; Sentry 157F n60 (0.1 s later) and Sticky Bomb 22B8 n34 destroy themselves on it unless their 5D4 stick flag is set, so it also follows a stick"
+  },
+  "message.called_out": {
+   "kind": "message",
+   "value": "0x0240000000000C08",
+   "evidence": "For what raises it: the game message the engine sends the entity a player's callout names. No graph sends it and no other asset names it (install scan); its receivers are objectives only"
+  },
+  "message.detonated": {
+   "kind": "message",
+   "value": "0x02400000000005D4",
+   "evidence": "For what raises it: the game message the engine sends a projectile's entity when its explosion goes off"
+  },
+  "message.died": {
+   "kind": "message",
+   "value": "0x024000000000003E",
+   "evidence": "The body's graphs' died (003E.025), with the killer, the critical, the loadout, the assists (01CF rid4 reads them)"
+  },
+  "message.eliminated": {
+   "kind": "message",
+   "value": "0x0240000000000093",
+   "evidence": "To the killer: the killer (0012), the other (0015), the tags (003D), critical (0095); n130 hears it"
+  },
+  "message.healed": {
+   "kind": "message",
+   "value": "0x0240000000000043",
+   "evidence": "To the one healed: the healer (003E), the healed (003F), the amount (0040), the tags (0041); no graph sends it"
+  },
+  "message.healed_someone": {
+   "kind": "message",
+   "value": "0x0240000000000044",
+   "evidence": "To the healer, with the parameters of message.healed"
+  },
+  "message.playing": {
+   "kind": "message",
+   "value": "0x0240000000000694",
+   "evidence": "The message a game mode holds on the players' bodies while the match plays (0F4A st18; the Practice Range from its start, 13C0 st3)"
+  },
+  "message.respawn_time": {
+   "kind": "message",
+   "value": "0x02400000000006FD",
+   "evidence": "The mode graphs tell the bodies their respawn wait by it"
+  },
+  "param.respawn_seconds": {
+   "kind": "param",
+   "value": "0x00B7",
+   "evidence": "The seconds of message.respawn_time"
+  },
+  "message.scoreboard_permission": {
+   "kind": "message",
+   "value": "0x02400000000006DF",
+   "evidence": "The persistent game message the HUD's graph (0CC9) listens for: while it is there the scoreboard (01BE) can open"
+  },
+  "message.made_entity": {
+   "kind": "message",
+   "value": "0x024000000000007A",
+   "evidence": "Its one parameter is param.made_entity; the graph senders are D.Va's 026A n43/n197 (to the mech they made), the receivers Orisa's 0BD7 n18 (her barrier for the HUD, #9726), D.Va's 0276, Echo's 1544, 1058, 2248"
+  },
+  "message.spawned": {
+   "kind": "message",
+   "value": "0x0240000000000013",
+   "evidence": "The engine's spawned: a bot's script is told it at its make (0BA8 n8 begins the bot's pose with it)"
+  },
+  "message.ult_charge": {
+   "kind": "message",
+   "value": "0x02400000000000EB",
+   "evidence": "The ultimate charge graph 0B8B's EntryGameMessage n20 takes it with its amount (param.ult_charge_amount into v499) and, while no ultimate runs (n11) and the charging is on (n18), adds v499 times the rule 9532 to the charge, within its cost (n19); graphs send it themselves (0B9E, 006B, 1688, 157F among others)"
+  },
+  "param.ult_charge_amount": {
+   "kind": "param",
+   "value": "0x002A",
+   "evidence": "The amount of message.ult_charge (0B8B n20 into v499)"
+  },
+  "message.ult_set": {
+   "kind": "message",
+   "value": "0x02400000000014F2",
+   "evidence": "The message that sets a body's charge to a share of its cost: 0B8B n94 takes it with param.ult_set_share into v32280 and sets the charge to min(cost, share * cost) (n96) unless v32365 or the rule 13024; D.Va's pilot holds v32365 (0B49 n29) and takes it herself (0B49 n28): once her mech is there she sets the charge she keeps for it (v2511, v7351) and sends it on to the mech (n32, n31, n30); the player's controller sends it to a new pawn (0C90 n274)"
+  },
+  "param.ult_set_share": {
+   "kind": "param",
+   "value": "0x0951",
+   "evidence": "The share of message.ult_set (0B8B n94 and 0B49 n28 into v32280)"
+  },
+  "message.world_sent": {
+   "kind": "message",
+   "value": "0x0240000000000691",
+   "evidence": "The engine's message to the mode graph once the world is sent to the players; the graph starts its first stage on it"
+  },
+  "mode.phase": {
+   "kind": "var",
+   "value": "10548",
+   "graph": "map.logic.phase_end",
+   "scope": "instance",
+   "evidence": "The phase a phase end of the map carries"
+  },
+  "mode.practice_range": {
+   "kind": "asset",
+   "value": "0x0230000000000018",
+   "evidence": "The 0C5 game mode of the Practice Range"
+  },
+  "mode.pvp_graph": {
+   "kind": "graph",
+   "value": "0x0F4A",
+   "evidence": "The mode graph of Assault, Escort and Hybrid (m_masterScript of their 0C5 records), the one the match's stage logic is written against"
+  },
+  "mode.spawn_tags": {
+   "kind": "var",
+   "value": "8364",
+   "scope": "entity",
+   "evidence": "The mode graph's entity variable that lists the teams' spawn tags"
+  },
+  "mode.spawn_manager": {
+   "kind": "graph",
+   "value": "0x0C8F",
+   "class": "STUStatescriptStateArrayPicker",
+   "evidence": "Statescript graph for mode spawn_manager."
+  },
+  "spawn_manager.candidates.0": {
+   "kind": "var",
+   "value": "8365",
+   "graph": "mode.spawn_manager",
+   "scope": "entity",
+   "evidence": "Team 0's candidate points of the spawn manager; the ball modes' n15 adds to it"
+  },
+  "spawn_manager.candidates.1": {
+   "kind": "var",
+   "value": "8366",
+   "graph": "mode.spawn_manager",
+   "scope": "entity",
+   "evidence": "Team 1's candidate points of the spawn manager; the ball modes' n20 adds to it"
+  },
+  "spawn_manager.all_tags": {
+   "kind": "var",
+   "value": "11016",
+   "graph": "mode.spawn_manager",
+   "scope": "instance",
+   "evidence": "The spawn manager's all-of tags (m_requireTargetTags of n1 and n2), given by the state that plays it"
+  },
+  "mode.phase_end": {
+   "kind": "var",
+   "value": "10551",
+   "graph": "mode.pvp_graph",
+   "scope": "instance",
+   "evidence": "Statescript var for mode phase_end."
+  },
+  "mode.stage": {
+   "kind": "var",
+   "value": "59",
+   "scope": "instance",
+   "evidence": "The stage: an instance variable of the attack modes', Control's and Elimination's graphs, the mode entity's own in Team Deathmatch, Deathmatch and the Yeti Hunt"
+  },
+  "mode.timer": {
+   "kind": "var",
+   "value": "1303",
+   "scope": "entity",
+   "evidence": "The seconds the stage has left, the mode entity's variable"
+  },
+  "mode.tutorial": {
+   "kind": "asset",
+   "value": "0x0230000000000019",
+   "evidence": "The game mode STUConfigVarIsInTutorialMode tests"
+  },
+  "packs.available": {
+   "kind": "var",
+   "value": "467",
+   "graph": "packs.graph",
+   "scope": "instance",
+   "evidence": "Statescript var for packs available."
+  },
+  "packs.graph": {
+   "kind": "graph",
+   "value": "0x0046",
+   "evidence": "The health pack's graph the pads play: a CreateEntity keeps the visible pack while it is there, a pickup volume waits"
+  },
+  "packs.large_root": {
+   "kind": "graph",
+   "value": "0x0216",
+   "evidence": "A large health pack pad's root graph; it plays the pack's graph with the heal, the respawn time and the visible pack's definition"
+  },
+  "packs.pickup": {
+   "kind": "message",
+   "value": "0x0240000000000643",
+   "evidence": "The game message a hurt body's own graph sends the pad whose volume it found"
+  },
+  "packs.small_root": {
+   "kind": "graph",
+   "value": "0x0217",
+   "evidence": "A small health pack pad's root graph"
+  },
+  "param.amount": {
+   "kind": "param",
+   "value": "0x0013",
+   "evidence": "The amount of the damage events"
+  },
+  "param.assists": {
+   "kind": "param",
+   "value": "0x03E7",
+   "evidence": "Message.died's assists"
+  },
+  "param.assists_more": {
+   "kind": "param",
+   "value": "0x03E8",
+   "evidence": "From 01CF's data: a second array next to the assists"
+  },
+  "param.attacker": {
+   "kind": "param",
+   "value": "0x00BD",
+   "evidence": "From 01CF's data: message.died's credited attacker (the feed's highlight of the local player's own kill, 3EE)"
+  },
+  "param.credit": {
+   "kind": "param",
+   "value": "0x006B",
+   "evidence": "Set on a training bot's elimination, a credit flag; message.died's same parameter is read as the killing blow's damage"
+  },
+  "param.critical": {
+   "kind": "param",
+   "value": "0x0095",
+   "evidence": "The critical flag of the damage events and message.died; n1 copies it"
+  },
+  "param.death_flag": {
+   "kind": "param",
+   "value": "0x0142",
+   "evidence": "From 01CF's data: a flag of message.died 01CF does not use"
+  },
+  "param.heal_tags": {
+   "kind": "param",
+   "value": "0x0041",
+   "evidence": "The tags of the heal events"
+  },
+  "param.healed": {
+   "kind": "param",
+   "value": "0x003F",
+   "evidence": "The healed of the heal events"
+  },
+  "param.made_entity": {
+   "kind": "param",
+   "value": "0x005B",
+   "evidence": "The one parameter of message.made_entity (0BD7 n18 into #40, 1544 n42 into #512, 026A n43 from #38)"
+  },
+  "param.healer": {
+   "kind": "param",
+   "value": "0x003E",
+   "evidence": "The healer of the heal events"
+  },
+  "param.healing": {
+   "kind": "param",
+   "value": "0x0040",
+   "evidence": "The amount of the heal events"
+  },
+  "param.hit_scale": {
+   "kind": "param",
+   "value": "0x0724",
+   "evidence": "Statescript param for param hit_scale."
+  },
+  "param.instigator": {
+   "kind": "param",
+   "value": "0x0012",
+   "evidence": "The instigator of the health events and the killer of message.died (01CF rid4), as the listening nodes name it"
+  },
+  "param.killing_blow": {
+   "kind": "param",
+   "value": "0x0091",
+   "evidence": "The elimination's final blow flag; n130 copies it"
+  },
+  "param.line": {
+   "kind": "param",
+   "value": "0x0065",
+   "evidence": "The hit's line of message.damage_taken"
+  },
+  "param.loadout": {
+   "kind": "param",
+   "value": "0x03E6",
+   "evidence": "The loadout of the damage events and message.died"
+  },
+  "param.other": {
+   "kind": "param",
+   "value": "0x0015",
+   "evidence": "The other entity of the damage events"
+  },
+  "param.picked_hero": {
+   "kind": "param",
+   "value": "0x005D",
+   "evidence": "The pick's hero, as 288B's entries bind it"
+  },
+  "param.pools": {
+   "kind": "param",
+   "value": "0x0624",
+   "evidence": "The parts of a hit each health pool took; folds it to leave out what an Adaptive Shield took (n83)"
+  },
+  "pools.part_pool": {
+   "kind": "var",
+   "value": "16056",
+   "scope": "instance",
+   "evidence": "Statescript var for pools part_pool."
+  },
+  "pools.part_amount": {
+   "kind": "var",
+   "value": "499",
+   "scope": "instance",
+   "evidence": "The amount field of an entry of param.pools (#1F3): what 0B8B n83 adds for a matching pool"
+  },
+  "param.select_flag": {
+   "kind": "param",
+   "value": "0x0339",
+   "evidence": "The flag of heroselect.hover_flag"
+  },
+  "param.select_open": {
+   "kind": "param",
+   "value": "0x05A2",
+   "evidence": "The open flag of heroselect.open_or_close, as 288B's entries bind it"
+  },
+  "param.switch_new": {
+   "kind": "param",
+   "value": "0x0220",
+   "evidence": "Heroselect.switched's new hero"
+  },
+  "param.switch_old": {
+   "kind": "param",
+   "value": "0x021E",
+   "evidence": "Heroselect.switched's old hero"
+  },
+  "param.switch_player": {
+   "kind": "param",
+   "value": "0x0221",
+   "evidence": "Heroselect.switched's player entity"
+  },
+  "param.tags": {
+   "kind": "param",
+   "value": "0x003D",
+   "evidence": "The hit's tags of the damage events and of message.died"
+  },
+  "param.used_item": {
+   "kind": "param",
+   "value": "0x053B",
+   "evidence": "The usage notice's parameter: the item used"
+  },
+  "param.wheel_entity": {
+   "kind": "param",
+   "value": "0x0644",
+   "evidence": "The choice message's parameter that holds the faced entity (from how the graphs use it)"
+  },
+  "param.wheel_option": {
+   "kind": "param",
+   "value": "0x08FC",
+   "evidence": "The choice message's parameter that holds the option (from how the graphs use it)"
+  },
+  "param.wheel_targeted": {
+   "kind": "param",
+   "value": "0x03E1",
+   "evidence": "The choice message's parameter that holds the bool (from how the graphs use it; unverified which of the two takes the bool)"
+  },
+  "param.zone_bodies": {
+   "kind": "param",
+   "value": "0x04B8",
+   "evidence": "The zone messages' list of bodies (the point's graph joins the parameters of every sender)"
+  },
+  "settings.scale": {
+   "kind": "var",
+   "value": "9547",
+   "scope": "entity",
+   "evidence": "The host entity's setting STUConfigVarGetRulesetHealthScalar reads"
+  },
+  "spawn_room.heal": {
+   "kind": "node",
+   "value": "35",
+   "graph": "spawn_room.heal_graph",
+   "class": "STUStatescriptStateModifyHealth",
+   "evidence": "The server-only heal of a body in its team's spawn room: m_modifyHealth.m_amount (a ConfigVarInt, 400) a second"
+  },
+  "spawn_room.heal_graph": {
+   "kind": "graph",
+   "value": "0x0C8E",
+   "class": "STUStatescriptStateModifyHealth",
+   "evidence": "Statescript graph for spawn_room heal_graph."
+  },
+  "stat.deaths": {
+   "kind": "asset",
+   "value": "0x0860000000000029",
+   "evidence": "A player stat of 0051.054: deaths (the data flags it: no medal)"
+  },
+  "stat.eliminations": {
+   "kind": "asset",
+   "value": "0x0860000000000025",
+   "evidence": "A player stat of 0051.054 the board lists: eliminations"
+  },
+  "stat.final_blows": {
+   "kind": "asset",
+   "value": "0x086000000000002B",
+   "evidence": "A hero stat of every hero's list: final blows"
+  },
+  "stat.healing": {
+   "kind": "asset",
+   "value": "0x08600000000001D1",
+   "evidence": "A player stat of 0051.054: healing done"
+  },
+  "stat.hero_damage": {
+   "kind": "asset",
+   "value": "0x08600000000004B8",
+   "evidence": "A player stat of 0051.054: hero damage done"
+  },
+  "stat.killstreak_best": {
+   "kind": "asset",
+   "value": "0x0860000000000223",
+   "evidence": "A hero stat of every hero's list: best killstreak"
+  },
+  "stat.objective_kills": {
+   "kind": "asset",
+   "value": "0x0860000000000326",
+   "evidence": "A player stat of 0051.054: objective kills"
+  },
+  "stat.objective_time": {
+   "kind": "asset",
+   "value": "0x0860000000000327",
+   "evidence": "A player stat of 0051.054: objective time, in seconds"
+  },
+  "stat.weapon_accuracy": {
+   "kind": "asset",
+   "value": "0x086000000000002F",
+   "evidence": "The first hero stat of every hero's list: weapon accuracy, a fraction"
+  },
+  "tag.free_spawn": {
+   "kind": "asset",
+   "value": "0x0D60000000000413",
+   "evidence": "The tag of the free-for-all spawn points Team Deathmatch's and Deathmatch's spawn managers look up"
+  },
+  "tag.hero": {
+   "kind": "asset",
+   "value": "0x0D60000000000302",
+   "evidence": "The target tag every hero body carries (STUTargetTagComponent of the heroes' definitions); a control point's TrackTargets search for it"
+  },
+  "tag.spawn": {
+   "kind": "asset",
+   "value": "0x0D6000000000042C",
+   "evidence": "The spawn tag every spawn point carries (all-of in the spawn manager's lists, set by the mode graph's init data)"
+  },
+  "voice.bot_hurt.0": {
+   "kind": "asset",
+   "value": "0x0D80000000000608",
+   "evidence": "A criterion the voice graph 0C17 asks at a hit: the hurt line of a hit of a tenth of the bot's health or more"
+  },
+  "voice.bot_hurt.1": {
+   "kind": "asset",
+   "value": "0x0D80000000000609",
+   "evidence": "A criterion 0C17 asks at a hit: the hurt line of a hit of less than a tenth"
+  },
+  "voice.bot_hurt.2": {
+   "kind": "asset",
+   "value": "0x0D8000000000191D",
+   "evidence": "A criterion 0C17 asks at a hit: the hurt line of a hit past a twentieth"
+  },
+  "voice.hero_pick": {
+   "kind": "asset",
+   "value": "0x0EE000000000002B",
+   "evidence": "The voice stimulus played when a player picks or switches a hero"
+  },
+  "weapon.slot": {
+   "kind": "var",
+   "value": "28",
+   "scope": "instance",
+   "evidence": "The instance variable a weapon graph's instance starts with: its slot in the body's weapon component"
+  }
+ }
+}

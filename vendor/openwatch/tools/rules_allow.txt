@@ -1,0 +1,24 @@
+# What is on this list passes the rules. Form: kind (binary, large, gamedata, heroes), path pattern, --, reason.
+# A heroes entry is a file or tree that may name heroes; its reason must be there.
+# Each entry of the other three kinds is a decision in docs/MERGE-LEDGER.md.
+gamedata data/schemas_174.json -- the lobby's message layouts (functional data, D7)
+gamedata data/game_schemas_174.json -- the game link's message layouts (functional data, D7)
+gamedata data/game_stats_174.json -- the stats the Tab board lists for each hero and game mode (functional data, D7)
+gamedata data/arcade_cards_174.json -- the Arcade's queue cards (functional data, D7)
+gamedata data/game_heroes_174.json -- each playable hero's id, name, role and body (functional data, D7)
+binary internal/game/stu/schema/types_174.json.gz -- STU type declarations: classes, fields, and enums, gzip JSON (functional interoperability data)
+binary internal/game/stu/schema/pathdefaults_174.json.gz -- STU nested-field default table, gzip JSON (functional interoperability data)
+binary internal/game/stu/schema/pathclasses_174.json.gz -- STU nested-field default class table, gzip JSON (functional interoperability data)
+heroes internal/catalog/gameheroes.go -- loads the roster and finds a hero by name, with accents and spellings
+heroes internal/catalog/events.go -- content: the client's table of which heroes an event shows
+heroes internal/content/ranked.go -- content: an Arcade cup's card has a hero in its name
+heroes internal/gamehost/contract/contract.go -- its scenarios need two hero GUIDs, any two
+heroes internal/game/guidname/guidname_gen.go -- generated names of asset GUIDs from data/guid_names_174.csv; a file that uses such a constant is checked itself
+
+binary internal/game/reel/testdata/practice.prp -- generated server replay golden for the client codec; see the reel ledger
+binary internal/game/reel/testdata/killcam.prp -- generated kill-camera replay golden for the client codec; see the reel ledger
+binary internal/game/reel/testdata/killcam.pieces -- generated transfer pieces for that replay golden; see the reel ledger
+heroes internal/game/match/boosts.go -- which hero's files hold each test boost's effects, so that the clients load them (data, not behaviour)
+heroes internal/game/archives/retribution.go -- a mission's data: its queue cards' heroes, its units and their skins, in its own package
+heroes internal/game/archives/uprising.go -- a mission's data: its story ruleset's heroes and their forced skins, in its own package
+heroes internal/game/archives/storm_rising.go -- a mission's data: its story ruleset's heroes and their forced skins, in its own package

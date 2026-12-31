@@ -1,0 +1,269 @@
+{
+ "version": 2,
+ "heroes": {
+  "0x0000000000000000": {
+   "8336": {
+    "kind": "identifier",
+    "default": null,
+    "choices": [
+     "0x0D80000000002092",
+     "0x0D80000000006E2D"
+    ]
+   },
+   "27568": {
+    "kind": "identifier",
+    "default": "0x0D80000000006BAC",
+    "choices": [
+     "0x0D80000000006BAC",
+     "0x0D80000000006BBB",
+     "0x0D80000000006BAE",
+     "0x0D80000000006BAF"
+    ]
+   }
+  },
+  "0x02E0000000000004": {
+   "7650": {
+    "kind": "bool",
+    "default": 0
+   },
+   "7752": {
+    "kind": "bool",
+    "default": 1
+   },
+   "7780": {
+    "kind": "bool",
+    "default": 1
+   },
+   "9582": {
+    "kind": "float",
+    "default": 1
+   },
+   "9583": {
+    "kind": "float",
+    "default": 1
+   },
+   "39095": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000005": {
+   "7645": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000007": {
+   "7649": {
+    "kind": "bool",
+    "default": 0
+   },
+   "12006": {
+    "kind": "bool",
+    "default": 1
+   }
+  },
+  "0x02E000000000000A": {
+   "7647": {
+    "kind": "bool",
+    "default": 0
+   },
+   "7648": {
+    "kind": "float",
+    "default": 0.3
+   },
+   "9585": {
+    "kind": "float",
+    "default": 1
+   },
+   "10562": {
+    "kind": "bool",
+    "default": 1
+   },
+   "24086": {
+    "kind": "float",
+    "default": 0.3
+   },
+   "27203": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000020": {
+   "9596": {
+    "kind": "float",
+    "default": 1
+   },
+   "9597": {
+    "kind": "float",
+    "default": 1
+   }
+  },
+  "0x02E0000000000029": {
+   "7642": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000042": {
+   "10561": {
+    "kind": "bool",
+    "default": 1
+   }
+  },
+  "0x02E0000000000065": {
+   "7646": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000068": {
+   "9595": {
+    "kind": "float",
+    "default": 1
+   }
+  },
+  "0x02E000000000006E": {
+   "7644": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000079": {
+   "7766": {
+    "kind": "bool",
+    "default": 0
+   },
+   "9473": {
+    "kind": "bool",
+    "default": 0
+   },
+   "32856": {
+    "kind": "bool",
+    "default": 1
+   }
+  },
+  "0x02E000000000007A": {
+   "8175": {
+    "kind": "bool",
+    "default": 0
+   },
+   "12259": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E000000000012E": {
+   "9584": {
+    "kind": "float",
+    "default": 1
+   }
+  },
+  "0x02E000000000013B": {
+   "8173": {
+    "kind": "bool",
+    "default": 0
+   },
+   "8174": {
+    "kind": "float",
+    "default": 0.3
+   },
+   "9602": {
+    "kind": "float",
+    "default": 1
+   },
+   "10563": {
+    "kind": "bool",
+    "default": 1
+   },
+   "13274": {
+    "kind": "float",
+    "default": 0
+   },
+   "24100": {
+    "kind": "float",
+    "default": 0.3
+   },
+   "27204": {
+    "kind": "bool",
+    "default": 0
+   },
+   "29052": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000195": {
+   "14673": {
+    "kind": "bool",
+    "default": 0
+   },
+   "16597": {
+    "kind": "float",
+    "default": 1
+   }
+  },
+  "0x02E00000000001CA": {
+   "16340": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000200": {
+   "16954": {
+    "kind": "float",
+    "default": 0.6
+   },
+   "16955": {
+    "kind": "bool",
+    "default": 0
+   },
+   "17619": {
+    "kind": "bool",
+    "default": 1
+   },
+   "24101": {
+    "kind": "float",
+    "default": 0.6
+   },
+   "27205": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000206": {
+   "29051": {
+    "kind": "bool",
+    "default": 0
+   },
+   "29053": {
+    "kind": "float",
+    "default": 1
+   },
+   "29819": {
+    "kind": "bool",
+    "default": 0
+   }
+  },
+  "0x02E0000000000221": {
+   "19572": {
+    "kind": "bool",
+    "default": 1
+   },
+   "20546": {
+    "kind": "bool",
+    "default": 1
+   }
+  },
+  "0x02E000000000023B": {
+   "23583": {
+    "kind": "bool",
+    "default": 0
+   },
+   "23619": {
+    "kind": "bool",
+    "default": 0
+   }
+  }
+ }
+}

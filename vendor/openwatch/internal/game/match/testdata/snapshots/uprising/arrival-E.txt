@@ -1,0 +1,64 @@
+# uprising, arrival-E: the first create of definition 40000000000000E sent
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+
+server: stage -1, phase -1, over false
+  player A: hero 2E000000000006E, team 0, body false, dead false, health none
+  player B: hero 2E000000000006E, team 0, body false, dead false, health none
+  player C: hero 2E000000000006E, team 0, body false, dead false, health none
+  player D: hero 2E000000000006E, team 0, body false, dead false, health none
+
+client: entities it has, by kind
+  16B2: 1
+  E: 1
+  placeables: 117
+
+client: the moment's entity
+  player:A: at (0.00 0.00 0.00)
+    create: definition 40000000000000E, flags 0x3C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 26 (no class): 0:0x840001
+    component 29 (PlayerControllerComponent): 0:[1 72057594037927936] 1:A
+    component 64 (no class): 0:{603482350067646501 0} 1:{603482350067648033 0} 2:{603482350067648028 0} 5:0x860000000000025 6:0x860000000000621 7:0x86000000000061C 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0 16:0 17:0 18:0 19:0 20:225 21:0 22:0 23:0 24:0 25:0 26:0 27:0 28:0 29:0 30:0 31:0 32:0 33:0 34:0 36:0 37:0 38:0 39:0 40:0 41:0 42:0 43:0 44:0
+    component 74 (no class): 2:0 6:1 7:1
+
+client: the mode entity
+  mode: at (0.00 0.00 0.00)
+    create: definition 4000000000016B2, flags 0x0C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 114 (GameModeComponent): 1:0x23000000000000F 2:0xFD0000000000061
+    graph 0xD28#1: on []
+    var entity #10274 = true
+    var entity #13408 = true
+    var entity #6751 = asset D8000000000195F
+
+client: the map objects that have a state on or a health bar (doors, terminals, the payload)
+  placeable:1207: graph 0xD58 on [s2:ScriptedPathdataInvalidate]
+  placeable:1242: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:1263: graph 0xD57 on [s102:ClientOnlySharedVars s23:HealthPool s24:CombatModFilter s25:Stack s52:Anim s73:Invisible s85:Effect]
+  placeable:1283: graph 0xE66 on [s4:GameMessageEntry]
+  placeable:1295: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:309: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:345: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:377: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:403: graph 0xF6 on [s4:Invisible]
+  placeable:404: graph 0xF6 on [s4:Invisible]
+  placeable:427: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:498: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:613: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:826: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:962: graph 0xEF3 on [s1:GameMessageEntry]
+
+client: the viewer's own entity (its controller: the hero select, the line-up, the HUD)
+  player:A: at (0.00 0.00 0.00)
+    create: definition 40000000000000E, flags 0x3C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 26 (no class): 0:0x840001
+    component 29 (PlayerControllerComponent): 0:[1 72057594037927936] 1:A
+    component 64 (no class): 0:{603482350067646501 0} 1:{603482350067648033 0} 2:{603482350067648028 0} 5:0x860000000000025 6:0x860000000000621 7:0x86000000000061C 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0 16:0 17:0 18:0 19:0 20:225 21:0 22:0 23:0 24:0 25:0 26:0 27:0 28:0 29:0 30:0 31:0 32:0 33:0 34:0 36:0 37:0 38:0 39:0 40:0 41:0 42:0 43:0 44:0
+    component 74 (no class): 2:0 6:1 7:1
+
+messages sent to the viewer in the moment's tick and the 4 ticks after it
+  20308 player card {+0x78:false +0x80:{+0x0:{+0x0:1 +0x8:0x100000000000000} +0x10:{+0x0:1 +0x8:0x100000000000000} +0x40:A}}

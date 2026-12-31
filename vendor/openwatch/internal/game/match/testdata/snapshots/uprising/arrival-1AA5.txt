@@ -1,0 +1,358 @@
+# uprising, arrival-1AA5: the first create of definition 400000000001AA5 sent
+# Normalised: an entity is named by what it is, not by its id: "mode" (the game mode entity), "player:<name>" (a player's
+# own entity), "body:<name>" (a player's body), else "<definition>#<n>" (the n-th entity of that 003 definition, by the low 32
+# bits of its GUID in hex, the run made or sent, from 1) or "placeable:<index>" (a map placeable); an id the run never named is
+# "?". Ticks, times and the command frame a message carries are left out (the order of the moments is the index's); a graph
+# instance is named by its graph and the order of its instance id among the entity's instances of that graph; a state by its
+# m_states index and its node's class; a component by its index and the client's component classes of it; a message by its
+# id in decimal; an integer above 0xFFFF is in hex, floats have six significant digits, places two decimals.
+
+server: stage 2, phase 2, over false
+  player A: hero 2E0000000000003, team 0, body true, dead false, health 150
+  player B: hero 2E0000000000004, team 0, body true, dead true, health 0
+  player C: hero 2E0000000000006, team 0, body true, dead false, health 250
+  player D: hero 2E0000000000007, team 0, body true, dead false, health 500
+  living made 40000000000184A: 3
+
+client: entities it has, by kind
+  1: 1
+  16B2: 1
+  184A: 4
+  184B: 4
+  1A0F: 4
+  1AA5: 1
+  24: 1
+  28B6: 1
+  E: 4
+  E4: 1
+  placeables: 135
+
+client: the moment's entity
+  1AA5#1: at (-17.96 1.86 -36.42)
+    create: definition 400000000001AA5, flags 0x4F, skin theme 0x1B7B golden false, at (-17.96 1.86 -36.42)
+    component 26 (no class): 0:0x800000
+    component 72 (PetComponent): 0:entity player:B
+    team (server) 0
+    graph 0xE9F#1: on []
+    var 0xE9F#1 #40 = entity body:B
+    var 0xE9F#1 #471 = 1
+    var 0xE9F#1 #536 = entity body:B
+
+client: the mode entity
+  mode: at (0.00 0.00 0.00)
+    create: definition 4000000000016B2, flags 0x0C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 114 (GameModeComponent): 1:0x23000000000000F 2:0xFD0000000000061
+    graph 0x3F2#1: on [s53:GameMessageEntry s56:ClientOnlySharedVars]
+    graph 0xC8F#1: on [s7:Stack s8:Stack s9:Stack]
+    graph 0xCB6#1: on [s21:ClientOnlySharedVars]
+    graph 0xCBB#1: on [s0:GameMessageEntry s11:GameMessageEntry s15:GameMessageEntry s22:GameMessageEntry s2:ForCodeSynced s30:GameMessageEntry s38:GameMessageEntry s39:GameMessageEntry s40:Stack s41:Stack s4:GameMessageEntry s54:Stack s56:GameMessageEntry s58:ChaseVar s5:GameMessageEntry s6:SendGameMessage s73:GameMessageEntry s74:GameMessageEntry s75:ClientOnlySharedVars s7:ChaseVar s8:SendGameMessage s9:GameMessageEntry]
+    graph 0xD1C#1: on []
+    graph 0xD1C#2: on [s13:Stack s1:GameMessageEntry]
+    graph 0xD1C#3: on [s13:Stack s1:GameMessageEntry]
+    graph 0xD1C#4: on [s13:Stack s1:GameMessageEntry]
+    graph 0xD28#1: on [s14:GameMessageEntry s15:Stack s22:SendGameMessage s25:SendGameMessage s29:GameModeReady s2:SendGameMessage s32:SendGameMessage s3:SendGameMessage s41:Stack s44:Stack s50:ChaseVar s51:GameMessageEntry s54:ChaseVar s59:GameMessageEntry s67:SendGameMessage s71:OverrideVoiceDef s82:ClientOnlySharedVars]
+    graph 0xD47#1: on []
+    graph 0xD4A#1: on [s118:DataFlowMapping s138:ClientOnlySharedVars s15:SendGameMessage s51:ChaseVar]
+    graph 0xDC8#1: on [s0:GameMessageEntry]
+    graph 0xE95#1: on [s27:ClientOnlySharedVars]
+    graph 0xEB7#1: on [s0:Stack s10:ChaseVar s28:ClientOnlyController s29:ClientOnlySharedVars s7:ChaseVar s8:ChaseVar s9:ChaseVar]
+    graph 0x11A6#1: on [s0:GameMessageEntry s2:GameMessageEntry]
+    graph 0x13A6#1: on []
+    graph 0x180A#1: on [s2:GameMessageEntry]
+    graph 0x1B4A#1: on [s0:CGLogicValues]
+    var 0x11A6#1 #12302 = true
+    var 0x13A6#1 #13251 = 54
+    var 0x13A6#1 #13252 = asset AD0000000000119
+    var 0x13A6#1 #14217 = 20
+    var 0x13A6#1 #14229 = true
+    var 0x180A#1 #16638 = [{[{16748 [{396316767208604287} {396316767208609759} {396316767208609822} {396316767208607124} {396316767208609868}]} {215 2.9000000953674316} {13784 {[{7310 2.5} {10274 true}]}}]} {[{16748 [{396316767208611731} {396316767208604289} {396316767208609759} {396316767208609762} {396316767208609821} {396316767208609868}]} {215 5}]} {[{16748 [{396316767208608972} {396316767208609763} {396316767208609764} {396316767208606534} {396316767208609789}]} {215 15} {2579 true} {13784 {[{16804 {67553994410557442}} {16805 {864691128455223950}} {10274 true}]}}]} {[{16748 [{396316767208608973} {396316767208609738} {396316767208609763} {396316767208609764} {396316767208606534} {396316767208609789}]} {215 15} {13784 {[{11748 true} {16804 {67553994410557442}} {16805 {864691128455223950}} {10274 true}]}}]}]
+    var 0x180A#1 #31759 = {[{16748 [{396316767208604287} {396316767208609759} {396316767208609822} {396316767208607124} {396316767208609868}]} {215 2.9000000953674316} {13784 {[{7310 2.5}]}}]}
+    var 0x180A#1 #31760 = {[{16748 [{396316767208611731} {396316767208604289} {396316767208609759} {396316767208609762} {396316767208609821} {396316767208609868}]} {215 5}]}
+    var 0x180A#1 #31761 = {[{16748 [{396316767208609816} {396316767208604290} {396316767208609759} {396316767208609762} {396316767208609869}]} {215 17} {13784 {[{7310 7} {2409 5}]}}]}
+    var 0x180A#1 #31762 = {[{16748 [{396316767208604291} {396316767208609763} {396316767208609764} {396316767208606534} {396316767208609869}]} {215 15} {2579 true}]}
+    var 0x180A#1 #31763 = {[{16748 [{396316767208609738} {396316767208609763} {396316767208609764} {396316767208606534}]} {215 15}]}
+    var 0x180A#1 #31764 = {[{16748 [{396316767208609738} {396316767208609763} {396316767208609764} {396316767208606534}]} {215 15} {2579 true}]}
+    var 0x180A#1 #31766 = {[{16748 [{396316767208609739} {396316767208609763} {396316767208609764} {396316767208606534}]} {215 13}]}
+    var 0x180A#1 #31767 = {[{16748 [{396316767208610177}]} {215 9} {2579 true}]}
+    var 0x3F2#1 #8007 = [asset EE000000000061B asset EE00000000005FD asset EE00000000005FE asset EE00000000005FF asset EE0000000000600 asset EE0000000000601 asset EE0000000000602 asset EE0000000000603 asset EE0000000000604 asset EE0000000000605 asset EE0000000000606 asset EE0000000000607 asset EE0000000000608 asset EE0000000000609 asset EE000000000060A asset EE000000000060B asset EE000000000060C asset EE000000000060D asset EE000000000060E asset EE000000000060F asset EE0000000000610 asset EE0000000000611 asset EE0000000000612 asset EE0000000000613 asset EE0000000000614 asset EE0000000000615 asset EE0000000000616 asset EE0000000000617 asset EE0000000000618 asset EE0000000000619 asset EE000000000061A]
+    var 0x3F2#1 #8008 = [asset EE000000000061C asset EE000000000061D asset EE000000000061E asset EE000000000061F asset EE0000000000620 asset EE0000000000621 asset EE0000000000622 asset EE0000000000623 asset EE0000000000624 asset EE0000000000625 asset EE0000000000626 asset EE0000000000627 asset EE0000000000628 asset EE0000000000629 asset EE000000000062A asset EE000000000062B asset EE000000000062C asset EE000000000062D asset EE000000000062E asset EE000000000062F asset EE0000000000630 asset EE0000000000631 asset EE0000000000632 asset EE0000000000633 asset EE0000000000634 asset EE0000000000635 asset EE0000000000636 asset EE0000000000637 asset EE0000000000638 asset EE0000000000639 asset EE000000000063A]
+    var 0x3F2#1 #8015 = [asset EE000000000064C asset EE00000000005D6 asset EE00000000005D7 asset EE00000000005D8 asset EE00000000005D9 asset EE00000000005DA asset EE000000000063D asset EE000000000063E asset EE000000000063F asset EE0000000000640 asset EE0000000000641 asset EE0000000000642 asset EE0000000000643 asset EE0000000000644 asset EE0000000000645 asset EE0000000000646 asset EE0000000000647 asset EE0000000000648 asset EE0000000000649 asset EE000000000064A asset EE000000000064B]
+    var 0xC8F#1 #32769 = [entity placeable:1420 entity placeable:1421 entity placeable:1422 entity placeable:1423]
+    var 0xC8F#1 #32770 = []
+    var 0xC8F#1 #8365 = [entity placeable:1420 entity placeable:1421 entity placeable:1422 entity placeable:1423]
+    var 0xC8F#1 #8366 = []
+    var 0xCBB#1 #12114 = []
+    var 0xCBB#1 #12115 = []
+    var 0xCBB#1 #20882 = 1
+    var 0xCBB#1 #22388 = 24
+    var 0xCBB#1 #5632 = null
+    var 0xD1C#1 #1629 = entity placeable:1257
+    var 0xD1C#1 #3192 = (-0.757834 0 -0.652447)
+    var 0xD1C#1 #38 = entity 184A#49
+    var 0xD1C#1 #8370 = entity placeable:1257
+    var 0xD1C#1 #8397 = 1
+    var 0xD1C#1 #8398 = asset 2E0000000000179
+    var 0xD1C#1 #8399 = []
+    var 0xD1C#1 #8681 = []
+    var 0xD1C#1 #8744 = 1
+    var 0xD1C#1 #889 = 1
+    var 0xD1C#1 #9459 = null
+    var 0xD1C#1 #9465 = entity placeable:1257
+    var 0xD1C#1 #9466 = true
+    var 0xD1C#1 #9647 = true
+    var 0xD1C#2 #1629 = entity placeable:1258
+    var 0xD1C#2 #3192 = (-0.552609 0 -0.833441)
+    var 0xD1C#2 #38 = entity 184A#50
+    var 0xD1C#2 #8370 = entity placeable:1258
+    var 0xD1C#2 #8397 = 1
+    var 0xD1C#2 #8398 = asset 2E0000000000179
+    var 0xD1C#2 #8399 = [entity 184A#50]
+    var 0xD1C#2 #8681 = [entity 184A#49]
+    var 0xD1C#2 #8744 = 1
+    var 0xD1C#2 #889 = 1
+    var 0xD1C#2 #9459 = 1
+    var 0xD1C#2 #9465 = entity placeable:1258
+    var 0xD1C#2 #9466 = true
+    var 0xD1C#2 #9647 = true
+    var 0xD1C#3 #1629 = entity placeable:1259
+    var 0xD1C#3 #3192 = (0.438943 0 -0.898515)
+    var 0xD1C#3 #38 = entity 184A#51
+    var 0xD1C#3 #8370 = entity placeable:1259
+    var 0xD1C#3 #8397 = 1
+    var 0xD1C#3 #8398 = asset 2E0000000000179
+    var 0xD1C#3 #8399 = [entity 184A#51]
+    var 0xD1C#3 #8681 = [entity 184A#49 entity 184A#50]
+    var 0xD1C#3 #8744 = 1
+    var 0xD1C#3 #889 = 1
+    var 0xD1C#3 #9459 = 1
+    var 0xD1C#3 #9465 = entity placeable:1259
+    var 0xD1C#3 #9466 = true
+    var 0xD1C#3 #9647 = true
+    var 0xD1C#4 #1629 = entity placeable:1256
+    var 0xD1C#4 #3192 = (0.673616 0 -0.739082)
+    var 0xD1C#4 #38 = entity 184A#52
+    var 0xD1C#4 #8370 = entity placeable:1256
+    var 0xD1C#4 #8397 = 1
+    var 0xD1C#4 #8398 = asset 2E0000000000179
+    var 0xD1C#4 #8399 = [entity 184A#52]
+    var 0xD1C#4 #8681 = [entity 184A#49 entity 184A#50 entity 184A#51]
+    var 0xD1C#4 #8744 = 1
+    var 0xD1C#4 #889 = 1
+    var 0xD1C#4 #9459 = 1
+    var 0xD1C#4 #9465 = entity placeable:1256
+    var 0xD1C#4 #9466 = true
+    var 0xD1C#4 #9647 = true
+    var 0xD28#1 #10033 = 600
+    var 0xD28#1 #10079 = 600
+    var 0xD28#1 #10080 = 0
+    var 0xD28#1 #10111 = entity body:B
+    var 0xD28#1 #10300 = [entity body:A entity body:B entity body:C entity body:D]
+    var 0xD28#1 #10302 = entity body:D
+    var 0xD28#1 #10348 = 207.591
+    var 0xD28#1 #10353 = 4.136
+    var 0xD28#1 #10363 = [1 1]
+    var 0xD28#1 #10364 = [1 1 0 0 0]
+    var 0xD28#1 #13758 = 5
+    var 0xD28#1 #13759 = 30
+    var 0xD28#1 #393 = entity body:B
+    var 0xD28#1 #59 = 2
+    var 0xD28#1 #8449 = [asset 2E0000000000003 asset 2E0000000000004 asset 2E0000000000006 asset 2E0000000000007]
+    var 0xD28#1 #8554 = null
+    var 0xD28#1 #8613 = true
+    var 0xD28#1 #8617 = false
+    var 0xD28#1 #8641 = 130
+    var 0xD28#1 #8852 = 1
+    var 0xD47#1 #375 = [entity placeable:1263]
+    var 0xD47#1 #59 = 2
+    var 0xD4A#1 #10129 = 9
+    var 0xD4A#1 #1629 = (-19.2568 0.128615 -34.2255)
+    var 0xD4A#1 #20283 = entity placeable:1268
+    var 0xD4A#1 #2190 = entity placeable:1263
+    var 0xD4A#1 #3192 = (0.128911 -0.000736362 0.991656)
+    var 0xD4A#1 #625 = entity placeable:1256
+    var 0xD4A#1 #8931 = entity placeable:1262
+    var 0xDC8#1 #8429 = [asset 2E0000000000003 asset 2E0000000000004 asset 2E0000000000006 asset 2E0000000000007]
+    var 0xDC8#1 #9378 = 0.6
+    var 0xE95#1 #16638 = [{[{16748 [{396316767208604287} {396316767208609759} {396316767208609822} {396316767208607124} {396316767208609868}]} {215 2.9000000953674316} {13784 {[{7310 2.5} {10274 true}]}}]} {[{16748 [{396316767208611731} {396316767208604289} {396316767208609759} {396316767208609762} {396316767208609821} {396316767208609868}]} {215 5}]} {[{16748 [{396316767208608972} {396316767208609763} {396316767208609764} {396316767208606534} {396316767208609789}]} {215 15} {2579 true} {13784 {[{16804 {67553994410557442}} {16805 {864691128455223950}} {10274 true}]}}]} {[{16748 [{396316767208608973} {396316767208609738} {396316767208609763} {396316767208609764} {396316767208606534} {396316767208609789}]} {215 15} {13784 {[{11748 true} {16804 {67553994410557442}} {16805 {864691128455223950}} {10274 true}]}}]}]
+    var 0xEB7#1 #10002 = 600
+    var 0xEB7#1 #10003 = 600
+    var 0xEB7#1 #10011 = 2
+    var 0xEB7#1 #10025 = 600
+    var 0xEB7#1 #10026 = 600
+    var 0xEB7#1 #10042 = 0
+    var 0xEB7#1 #10043 = 0
+    var 0xEB7#1 #10044 = 0
+    var 0xEB7#1 #10045 = 0
+    var 0xEB7#1 #10054 = [200 200 200]
+    var 0xEB7#1 #10244 = [500 675 675 1850 1075 1500]
+    var 0xEB7#1 #10245 = [20 110 0 10 0 0]
+    var 0xEB7#1 #10345 = [200 200 200 0 400 600]
+    var 0xEB7#1 #10349 = [85 85 80 260 150 240]
+    var 0xEB7#1 #10350 = [200 200 200 600 400 600]
+    var 0xEB7#1 #10352 = [63.3303 60.4945 63.5103]
+    var 0xEB7#1 #176 = 1.25
+    var 0xEB7#1 #2499 = 1340
+    var 0xEB7#1 #499 = 10
+    var 0xEB7#1 #548 = 1
+    var 0xEB7#1 #7457 = [1662.5]
+    var 0xEB7#1 #7461 = [115 115 110 390 225 320]
+    var entity #10010 = 3
+    var entity #10012 = 48
+    var entity #10014 = 5
+    var entity #10033 = 600
+    var entity #10079 = 600
+    var entity #10080 = 0
+    var entity #10082 = (-0.126772 0 0.991932)
+    var entity #10083 = (-0.126772 0 0.991932)
+    var entity #10202 = true
+    var entity #10207 = true
+    var entity #10274 = true
+    var entity #10335 = true
+    var entity #10351 = 5
+    var entity #12116 = 9999
+    var entity #12117 = 9999
+    var entity #12788 = 4
+    var entity #1303 = 235.864
+    var entity #13408 = true
+    var entity #176 = 1.25
+    var entity #1921 = true
+    var entity #19527 = true
+    var entity #19528 = null
+    var entity #19530 = 289.135
+    var entity #20554 = []
+    var entity #2081 = 0
+    var entity #21521 = []
+    var entity #2190 = [entity placeable:1263]
+    var entity #22368 = 24
+    var entity #2499 = 1675
+    var entity #32774 = [[entity placeable:1420 entity placeable:1421 entity placeable:1422 entity placeable:1423] []]
+    var entity #6751 = asset D8000000000195E
+    var entity #7595 = entity placeable:1263
+    var entity #8190 = 0.15
+    var entity #8364 = [asset D60000000000310]
+    var entity #8504 = 0.6
+    var entity #8641 = 140
+    var entity #8650 = [2500 5000 10000 -1 -1]
+    var entity #8736 = 207.591
+    var entity #8892 = [entity body:A entity body:C entity body:D]
+    var entity #9397 = [entity placeable:1269 entity placeable:1386]
+    var entity #9405 = null
+    var entity #9456 = []
+    var entity #9471 = asset DE00000000057BB
+    var entity #9819 = 42
+    var entity #9820 = 31
+    var entity #9821 = 18
+    var entity #9822 = 2
+    var entity #9948 = 0
+
+client: the map objects that have a state on or a health bar (doors, terminals, the payload)
+  placeable:1124: graph 0xD56 on [s25:DataFlowMapping s35:ClientOnlySharedVars]
+  placeable:1207: graph 0xD58 on [s2:ScriptedPathdataInvalidate]
+  placeable:1242: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:1263: graph 0xD57 on [s102:ClientOnlySharedVars s23:HealthPool s24:CombatModFilter s25:Stack s46:Anim s48:DataFlowMapping s85:Effect s86:Effect s97:Stack]
+  placeable:1283: graph 0xE66 on [s4:GameMessageEntry]
+  placeable:1295: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:1380: graph 0xEB4 on [s0:DataFlowMapping]
+  placeable:309: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:345: graph 0xD32 on [s12:GameMessageEntry s13:Stack s14:Stack s1:Anim s8:ScriptedPathdataInvalidate]
+  placeable:377: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:403: graph 0xF6 on [s4:Invisible]
+  placeable:404: graph 0xF6 on [s4:Invisible]
+  placeable:427: graph 0xEF3 on [s1:GameMessageEntry]
+  placeable:452: graph 0xEB4 on [s0:DataFlowMapping]
+  placeable:498: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:613: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:659: graph 0xD56 on [s25:DataFlowMapping s35:ClientOnlySharedVars]
+  placeable:702: graph 0xEB4 on [s0:DataFlowMapping]
+  placeable:725: graph 0xD56 on [s25:DataFlowMapping s35:ClientOnlySharedVars]
+  placeable:826: graph 0xE61 on [s0:DataFlowMapping]
+  placeable:962: graph 0xEF3 on [s1:GameMessageEntry]
+
+client: the viewer's own entity (its controller: the hero select, the line-up, the HUD)
+  player:A: at (0.00 0.00 0.00)
+    create: definition 40000000000000E, flags 0x3C, skin theme 0x0 golden false, at (0.00 0.00 0.00)
+    component 26 (no class): 0:0x840001
+    component 29 (PlayerControllerComponent): 0:[1 72057594037927936] 1:A
+    component 64 (no class): 0:{603482350067646501 0} 1:{603482350067648033 0} 2:{603482350067648028 0} 5:0x860000000000025 6:0x860000000000621 7:0x86000000000061C 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0 16:0 17:0 18:0 19:0 20:225 21:0 22:0 23:0 24:0 25:0 26:0 27:0 28:0 29:0 30:0 31:0 32:0 33:0 34:0 36:0 37:0 38:0 39:0 40:0 41:0 42:0 43:0 44:0
+    component 74 (no class): 2:0 6:1 7:1
+    graph 0x215#1: on [s27:Stack s31:ClientOnlySharedVars]
+    graph 0xC90#1: on [s105:BooleanSwitch s106:Reloader s117:SubScript s119:SubScript s11:Stack s120:Stack s121:BooleanSwitch s123:BooleanSwitch s12:GameMessageEntry s135:BooleanSwitch s137:ClientOnlySharedVars s14:Bridge s15:GameMessageEntry s16:GameMessageEntry s17:GameMessageEntry s18:GameMessageEntry s1:HeroSelect s21:SendGameMessage s23:BooleanSwitch s28:GameMessageEntry s2:GameMessageEntry s33:GameMessageEntry s34:GameMessageEntry s35:TrackStatTime s36:BooleanSwitch s37:BooleanSwitch s40:GameMessageEntry s42:GameMessageEntry s47:Switch s52:Switch s55:BooleanSwitch s5:SendGameMessage s61:FilterArray s63:GameMessageEntry s65:GameMessageEntry s69:BooleanSwitch s6:BooleanSwitch s70:SendGameMessage s71:BooleanSwitch s74:BooleanSwitch s77:GameMessageEntry s79:BooleanSwitch s7:BooleanSwitch s86:Watch s92:BooleanSwitch]
+    graph 0xD2A#1: on [s0:BooleanSwitch s13:GameMessageEntry s2:SubScript s3:BooleanSwitch s4:GameMessageEntry s6:SubScript]
+    graph 0x1194#1: on [s28:ClientOnlySharedVars s5:GameMessageEntry]
+    graph 0x288A#1: on [s0:SubScript s1:SubScript s7:GameMessageEntry s9:BooleanSwitch]
+    graph 0x288B#1: on [s100:GameMessageEntry s120:ForCodeSynced s121:BooleanSwitch s126:GameMessageEntry s138:Watch s145:ClientOnlySharedVars s18:BooleanSwitch s19:BooleanSwitch s32:GameMessageEntry s37:BooleanSwitch s40:BooleanSwitch s47:BooleanSwitch s71:GameMessageEntry s94:BooleanSwitch]
+    graph 0x288D#1: on []
+    var 0x1194#1 #12164 = false
+    var 0x1194#1 #13252 = asset AD0000000000119
+    var 0x1194#1 #154 = 0
+    var 0x1194#1 #7566 = [false false false false]
+    var 0x1194#1 #9830 = 1
+    var 0x1194#1 #9831 = false
+    var 0x215#1 #21925 = null
+    var 0x288B#1 #13161 = asset 2E0000000000003
+    var 0x288B#1 #25377 = null
+    var 0x288B#1 #32791 = asset 0
+    var 0xC90#1 #10476 = []
+    var 0xC90#1 #10489 = []
+    var 0xC90#1 #12318 = true
+    var 0xC90#1 #12511 = null
+    var 0xC90#1 #13162 = 0
+    var 0xC90#1 #1646 = [asset 2E0000000000003 asset 2E0000000000004 asset 2E0000000000006 asset 2E0000000000007]
+    var 0xC90#1 #17598 = asset 2E0000000000003
+    var 0xC90#1 #2114 = null
+    var 0xC90#1 #3312 = null
+    var 0xC90#1 #8419 = null
+    var 0xC90#1 #8738 = 0
+    var 0xC90#1 #9490 = null
+    var 0xD2A#1 #12164 = true
+    var 0xD2A#1 #9102 = 90
+    var entity #10537 = true
+    var entity #13161 = asset 2E0000000000003
+    var entity #2114 = true
+    var entity #2438 = false
+    var entity #34707 = asset A50000000001B66
+    var entity #940 = 0
+
+client: the viewer's body
+  body:A: at (-65.89 -4.38 -93.29)
+    create: definition 400000000000001, flags 0x4F, skin theme 0x1B66 golden false, at (-65.89 -4.38 -93.29)
+    component 26 (no class): 0:0x854041
+    component 51 (HealthComponent): 0:[1 0 0 0 0 0 22 67 0 0 22 67 0 0 0 0 0 1 0 1]
+    component 90 (no class): 0:[[69 0 0 0 0 0 0 4 0 0 0 0 0 0 64 0 0 0 16 0 1] [69 0 0 0 0 0 0 4 0 0 64 0 0 0 128 0 0 0 16 0 1]]
+    component 123 (CharacterBodyComponent): 0:0x2E0000000000003
+    team (server) 0
+    health bar 137.5 of 150
+    graph 0x15#1: on [s0:BooleanSwitch s11:BooleanSwitch s12:BooleanSwitch s13:Stack s1:BooleanSwitch s23:Stack s2:BooleanSwitch s36:BooleanSwitch s37:BooleanSwitch s39:ForCodeSynced s41:BooleanSwitch s42:ClientOnlyController s43:ClientOnlyController s44:ClientOnlySharedVars s5:LogicalButton s6:LogicalButton s7:LogicalButton s8:Watch s9:BooleanSwitch]
+    graph 0x16#1: on [s0:CosmeticEntity s10:DataFlowMapping s11:DataFlowMapping s12:DataFlowMapping s13:DataFlowMapping s14:Stack s15:DataFlowMapping s17:Effect s19:Stack s1:CosmeticEntity s20:Stack s21:GamePadVibration s22:BooleanSwitch s23:Stack s27:BooleanSwitch s28:Stack s29:BooleanSwitch s2:BooleanSwitch s31:UXPresenter s32:Stack s33:Stack s35:BooleanSwitch s38:Stack s39:Stack s3:BooleanSwitch s4:BooleanSwitch s5:LogicalButton s7:LogicalButton s8:WeaponVolley]
+    graph 0x1A#1: on [s16:Ability s19:PopulateTips s20:BooleanSwitch s22:BooleanSwitch s24:BooleanSwitch s29:Stack s30:Stack s32:UXPresenter s38:Stack s4:HistoryBuilder]
+    graph 0x24#1: on [s0:LogicalButton s12:Switch s17:LogicalButton s18:BooleanSwitch s19:PopulateTips s1: s22:BooleanSwitch s23:Stack s26:BooleanSwitch s29:Stack s30:Stack s32:UXPresenter s34:ClientOnlyPulser s38:Ability s39:ClientOnlySharedVars s6:BlinkEffect s8:BooleanSwitch s9:BooleanSwitch]
+    graph 0x33#1: on [s0:HealthPool s11:TrackRegisteredItems s13:ForCodeSynced s24:Stack s25:Stack s4:BooleanSwitch]
+    graph 0x34#1: on [s11:BooleanSwitch s12:Stack s13:UXPresenter s20:Stack s23:ClientOnlySharedVars s3:CosmeticEntity s9:Ability]
+    graph 0x3D#1: on [s0:PopulateTips s4:ClientOnlySharedVars]
+    graph 0x43#1: on [s16:Watch s20:Stack s22:BooleanSwitch s6:Ability s7:BooleanSwitch]
+    graph 0x4B#1: on [s0:SubScript s10:SubScript s11:SubScript s15:GameMessageEntry s18:SubScript s19:DataFlowMapping s20:DataFlowMapping s21:SubScript s22:ForCodeSynced s23:ForCodeSynced s25:GameMessageEntry s27:GameMessageEntry s28:SubScript s2:SubScript s31:BooleanSwitch s36:Stack s3:SubScript s41:ClientOnlySharedVars s4:SubScript s5:SubScript s6:SubScript s7:SubScript s8:SubScript s9:SubScript]
+    graph 0x1C7#1: on [s17:BooleanSwitch s19:Stack s20:Stack s21:BooleanSwitch s22:GameMessageEntry s23:GameMessageEntry s24:Stack s25:BooleanSwitch s28:BooleanSwitch s2:BooleanSwitch s30:BooleanSwitch s31:ApplyTargetTags s33:Stack s36:BooleanSwitch s37:Stack s38:Stack s3:DataFlowMapping s40:Stack s49:MovementMod s4:TrackMovement s51:BooleanSwitch s52:DataFlowMapping s53:Stack s56:ClientOnlySharedVars s8:BooleanSwitch]
+    graph 0x1CB#1: on [s105:GameMessageEntry s106:BooleanSwitch s110:BooleanSwitch s140:ClientOnlySharedVars]
+    graph 0x1CF#1: on [s106:UXPresenter s107:UXHealth s10:Switch s116:BooleanSwitch s11:BooleanSwitch s138:ClientOnlyController s139:ClientOnlyController s13:BooleanSwitch s140:ClientOnlySharedVars s18:BooleanSwitch s21:Watch s27:GameMessageEntry s29:SubScript s30:GameMessageEntry s31:Stack s32:SubScript s60:GameMessageEntry s66: s69:GameMessageEntry s70:Relay s78:BooleanSwitch]
+    graph 0x1D8#1: on []
+    graph 0x2C5#1: on [s18:BooleanSwitch s22:BooleanSwitch s23:BooleanSwitch s31:ClientOnlySharedVars]
+    graph 0x2CF#1: on [s0:BooleanSwitch s20:ClientOnlyController s21:ClientOnlySharedVars]
+    graph 0x5AC#1: on [s24:BooleanSwitch]
+    graph 0x5AD#1: on [s24:Stack s25:GameMessageEntry s26:GameMessageEntry s27:Stack s28:Stack s35:BooleanSwitch s40:ClientOnlyController s41:ClientOnlyController s42:ClientOnlyController s43:ClientOnlySharedVars]
+    graph 0xB3B#1: on [s16:ClientOnlySharedVars]
+    graph 0xB8B#1: on [s7:Stack s8:Stack]
+    graph 0xBA4#1: on []
+    graph 0xC7D#1: on []
+    graph 0xD24#1: on [s56:GameMessageEntry s76:ClientOnlySharedVars]
+    graph 0xD29#1: on [s0:BooleanSwitch s16:SubScript s17:BooleanSwitch s18:Stack s29:Criteria s30:Switch s31:BooleanSwitch s35:SuppressRewindToKillersPerspective s39:SendGameMessage s40:GameMessageEntry s54:ClientOnlySharedVars s7:SubScript s8:SetOverrideAnimBlendTreeSet]
+    graph 0xE8F#1: on [s5:BooleanSwitch]
+    graph 0xEC0#1: on []
+    graph 0xF82#1: on []
+    graph 0x125B#1: on [s0:TrackTargets s10:BooleanSwitch s13:ClientOnlyController s14:ClientOnlySharedVars s1:BooleanSwitch s2:GameMessageEntry s5:VoiceStimulus s6:BooleanSwitch s9:SendGameMessage]
+    graph 0x125E#1: on [s11:BooleanSwitch s12:BooleanSwitch s13:Stack s27:Stack s55:ClientOnlySharedVars]
+    graph 0x14B1#1: on [s16:GameMessageEntry]
+
+messages sent to the viewer in the moment's tick and the 4 ticks after it
+  25001 hit made (ClientInCombat) {+0x78:{+0x0:{+0x0:entity 184A#50} +0x4:12 +0x8:0} +0x84:frame}
+  27500 voice line {+0x78:{+0x0:entity body:D} +0x7C:{+0x0:0} +0x80:{+0x0:0} +0x88:0xEE0000000000023 +0x90:0x760000000000048 +0x98:0 +0xA0:0}
+  25001 hit made (ClientInCombat) {+0x78:{+0x0:{+0x0:entity 184A#50} +0x4:6 +0x8:0} +0x84:frame}

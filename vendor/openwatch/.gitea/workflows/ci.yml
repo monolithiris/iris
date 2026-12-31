@@ -1,0 +1,52 @@
+# CI workflow. Defaults to ubuntu-latest; set vars.CI_RUNNER for a custom runner (see docs/CI.md).
+# Server images are built by hand on release (see docker/README.md), not in CI:
+# jobs must not use the host Docker socket.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    env:
+      CGO_ENABLED: "0"
+      GOTOOLCHAIN: local
+      OPENWATCH_GATE_CHECKOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: python3 tools/get_staticcheck.py
+      - name: Build
+        run: python3 tools/build.py
+      - name: Rules
+        run: python3 tools/gate.py rules
+      - name: Records
+        run: python3 tools/gate.py records
+      - name: gofmt
+        run: |
+          files=$(git ls-files '*.go')
+          if [ -n "$files" ]; then
+            out=$(printf '%s\n' "$files" | xargs gofmt -l)
+            if [ -n "$out" ]; then echo "$out"; exit 1; fi
+          fi
+      - name: go vet
+        run: |
+          go vet ./...
+          GOOS=windows go vet -tags owclient ./cmd/openwatch
+      - name: go build
+        run: go build ./...
+      - name: go mod tidy
+        run: go mod tidy -diff
+      - name: staticcheck
+        run: .toolchain/bin/staticcheck.exe ./...
+      - name: DLL
+        run: python3 tools/gate.py dll
+      - name: go test
+        run: python3 tools/gate.py test
