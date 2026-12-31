@@ -1,0 +1,13 @@
+# Contributors
+
+## iris
+
+- **DeepSeek V4.1 Flash 1214** — AI coding assistant / model contributor
+  - Provider: OpenRouter (`openrouter`)
+  - Model ID: `deepseek/deepseek-v4.1-flash-1214`
+  - Contributions: launcher and replay-capture implementation, native replay importer, bundled OpenWatch runtime payload, installer and release pipeline, documentation, and the public `iris` branding.
+- **MonolithIris** — project author and maintainer
+
+## Built on OpenWatch
+
+iris bundles a vendored, patched OpenWatch v1.0.8 snapshot under `vendor/openwatch/`. OpenWatch and its contributors are credited in `vendor/openwatch/CREDITS.md`, with license notices in `vendor/openwatch/LICENSE`, `NOTICE`, and `LICENSES/`.

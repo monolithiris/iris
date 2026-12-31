@@ -146,6 +146,12 @@ Runtime `config.json`, `state\`, `data\`, and `logs\` live outside the repo in `
 
 ---
 
+## Contributors
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md). Built with contributions from **DeepSeek V4.1 Flash 1214** (OpenRouter model `deepseek/deepseek-v4.1-flash-1214`).
+
+---
+
 ## License and Notices
 
 - **iris** own code (`src\`, `docs\`, `release\`).
