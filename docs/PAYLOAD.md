@@ -1,5 +1,13 @@
 # Self-Contained Runtime Payload (installed / portable layout)
 
+
+> **v1.6.0 update:** the payload layout is unchanged (launcher + bundled OpenWatch runtime
+> + overlay DLL + runtime DLLs/licenses). The shipped `overlay\ow2_overlay.dll` is the
+> v1.6.0 build (canonical replay library panel, mode-3 loopback probe fallback,
+> `Overwatch.exe`/`mygame.exe` host support). Exact sizes/hashes are generated in
+> `payload-manifest.json`, `fingerprints.json`, `RELEASE_NOTES.md` and `SHA256SUMS.txt`;
+> older hardcoded numbers below are historical.
+
 The installer and portable zip ship a self-contained runtime payload. The payload folder is
 itself the runtime base (default `%USERPROFILE%\Documents\Overwatch\iris`, or a custom
 install folder / `IRIS_HOME`) and contains everything OpenWatch needs to start. No
@@ -9,7 +17,7 @@ Python runtime and no separate OpenWatch build are needed by end users.
 <base>\
   iris.exe
   payload-manifest.json        deterministic prepare_payload metadata; safe to delete at runtime
-  config.json                  optional; from --game-exe (or --write-config), or minimal from installer /GAMEEXE= when missing; launcher migrates to schema 2 + ui prefs (v1.5.0 includes search/filter/sort/splitter/Date line/last dirs) on load
+  config.json                  optional; from --game-exe (or --write-config), or minimal from installer /GAMEEXE= when missing
   openwatch\
     openwatch.exe
     openwatch.dll
@@ -65,35 +73,6 @@ toolchain, two clean builds can be compared directly. `src\release\verify_releas
 a local `release\dist` (or downloads and validates published GitHub release assets) against all
 of these files. Do not copy sizes or hashes from old releases into docs; read them from the
 release assets or build outputs instead.
-
-### Published v1.5.0 release assets (2027-01-01)
-
-The released v1.5.0 assets were built by GitHub Actions from public `main` `149c594`
-and verified against the workflow artifact and API digests (`verify_release.py --dist`
-OK). Authoritative published values:
-
-- Launcher `iris.exe`: **2,724,864 bytes**, SHA-256
-  `60e4cfde32635e0b7bce376a945b0bb149c2e3985bbfc1593d334cd60a020198`.
-- Overlay `overlay\ow2_overlay.dll`: **11,457,024 bytes**, SHA-256
-  `ebd063dc2548452e6ba9ddbb0f88c1b03b4fe993b64696cb1c87637ff8913001` (title/version-only
-  rebuild from v1.4.2; overlay group 5 files, 12,194,437 bytes).
-- Payload: **47 files, 65,265,023 bytes**; `payload-manifest.json` **8,222 bytes**,
-  SHA-256 `f9340ca9552495eb037285ad47dc8f308de9ae21c05eb83bb0d3bfc51ed40073`
-  (`file_count` 48, total 65,273,245 bytes including the nested manifest).
-- `iris-Portable-1.5.0.zip`: **28,062,845 bytes**, SHA-256
-  `d66eb4356345cdb9bbe2b7ab86d3d3349db7ede74804c32a10e540d9a6b1d950`.
-- `iris-Setup-1.5.0.exe`: **29,503,347 bytes**, SHA-256
-  `7ab86b36cf760520380355eb44b6cbfc3e0debbbf9d7d3208384fdb11760f71a`.
-- Metadata: `fingerprints.json` 1,595 bytes
-  `23ebe5b40f820baac88ad2aec3cbfe62c71c8de4e0f3b14f0f2c9675776171e5`;
-  `RELEASE_NOTES.md` 7,342 bytes
-  `9259a98f0b1f9560b0668b4a4336b7486098f5f90fe7360bd9c7345fdd9fe115`;
-  `SHA256SUMS.txt` 432 bytes
-  `0d92a6c611213eeeee273d9b15a62b37756f24879178401eee7160911aaffec7`. Selected
-  evidence and test notes are in `outputs\evidence\v1.5.0\` (`fingerprints.json`,
-  `SHA256SUMS.txt`, `RELEASE_NOTES.md`, `summary.txt`, `V150_launcher.md`, selected
-  screenshots). Historical v1.4.2/v1.4.1 values are superseded and kept only in
-  historical evidence folders.
 
 ## Root discovery and required runtime files
 
@@ -165,13 +144,8 @@ to `PATH`), and optional config generation:
 - Default: no `config.json` is written. The launcher auto-detects
   `<base>\openwatch\openwatch.exe` when `openwatch_exe`/`openwatch_dir` are absent/empty
   and auto-detects the game executable when `game_path` is unset/empty (persisting the
-  detected game path on first run); on first run it creates schema-2 `config.json` (with
-  empty `openwatch_exe`/`openwatch_dir`, the detected `game_path` or empty, and a default
-  `ui` block including v1.5.0 library search/filter/sort/splitter/Date line/last dirs) in
-  the resolved runtime home (`IRIS_HOME` → `IRIS_HOME` → `<exe_dir>\config.json`
-  when present → `Documents\Overwatch\iris`). Unversioned/v1
-  configs migrate with `config.json.v1.bak-<unix>` backup; corrupt files are backed up to
-  `config.json.corrupt-<unix>` and logged to `logs\config.log`; unknown keys are preserved.
+  detected game path on first run); on first run it creates `config.json` with empty
+  `openwatch_exe`/`openwatch_dir` and the detected `game_path` (or empty if none found).
 - `--game-exe PATH`: writes `config.json` with `"game_path": "<PATH>"` (plus the standard
   defaults) so the installed/portable app starts with that game executable. The installer
   has no game-executable wizard page: it copies a payload `config.json` on a fresh install
@@ -220,9 +194,7 @@ execution during payload assembly).
   validates a fresh payload in a temp sibling, then preserves any existing `<staging>\payload`
   as `<staging>\payload.keep` (or `payload.keep-2`, ...) before installing the new payload. A
   failed build leaves the existing `<staging>\payload` untouched (no `--force` is passed to a
-  kept tree); the kept backup remains for inspection after a successful build. v1.4.2 QC2
-  fixed both the prepare and `--skip-prepare` fallback paths so a failure/post-swap error
-  never erases an existing tree; repeated keeps preserve each `payload.keep*`.
+  kept tree); the kept backup remains for inspection after a successful build.
 - `src\release\verify_release.py --dist release\dist --version <version>` verifies the
   checksum file, manifest/portable-zip contents (including the nested manifest), release
   notes checksums and fingerprints; with `--tag v<version> --repo owner/name` it downloads
@@ -236,10 +208,3 @@ execution during payload assembly).
 - `src\release\smoke_check.py --launcher <exe>` runs `--help`, `--status` and
   `--print-play-command` with an isolated temporary home (`IRIS_HOME`/`IRIS_HOME`)
   so CI and local checks never touch real user runtime data.
-- v1.4.2 QC2 required-file parity: both `prepare_payload.py` and
-  `build_installer.py --payload-dir` reject missing/empty `schemas_174.json`, each of the
-  five overlay files, each OpenWatch license file, `CREDITS.md`, `LICENSE`/`NOTICE`,
-  OpenWatch exe/dll and launcher (matrix of all missing-file cases returned rc1). A
-  temp-AppId installer verified custom `/DIR=` + `/GAMEEXE=` places `config.json` beside
-  the launcher, default-like install creates none without `/GAMEEXE=`, upgrade preserves
-  config/state/replays/logs, and uninstall removes app files while keeping user data.

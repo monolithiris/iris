@@ -29,7 +29,6 @@
 #include <vector>
 
 #include "activity_log.h"
-#include "bulk_ops.h"
 #include "capture.h"
 #include "editdraft.h"
 #include "harvest.h"
@@ -39,15 +38,12 @@
 #include "library.h"
 #include "library_view.h"
 #include "live.h"
-#include "map_names.h"
 #include "memory.h"
 #include "overlay.h"
 #include "preferences.h"
 #include "replaymeta.h"
-#include "staged_import.h"
 #include "text_layout.h"
 #include "theme.h"
-#include "undo_stack.h"
 #include "util.h"
 #include "window_layout.h"
 
@@ -96,6 +92,8 @@ constexpr COLORREF C_TRACK = hexrgb(0x2c2d33);
 constexpr COLORREF C_PILL_OK_BG = hexrgb(0x1f2f25);
 constexpr COLORREF C_PILL_ERR_BG = hexrgb(0x352322);
 constexpr COLORREF C_PILL_NEUTRAL_BG = hexrgb(0x292a2f);
+constexpr COLORREF C_PILL_REC_BG = hexrgb(0x2f2b1d);
+constexpr COLORREF C_PILL_REC_FG = hexrgb(0xe3c07b);
 constexpr COLORREF C_CHECK_ON = C_ACCENT;
 constexpr COLORREF C_SCROLL_THUMB = hexrgb(0x4b4c55);
 constexpr COLORREF C_BORDER_EDGE = hexrgb(0x2a2b30);
@@ -129,6 +127,7 @@ enum {
     ACT_REPLAYS_SUBTAB_LIBRARY,
     ACT_REPLAYS_SUBTAB_SETTINGS,
     ACT_REPLAYS_SYNC_OFFLINE,
+    ACT_REPLAYS_EXTRACT_RECORDING,
     ACT_REPLAYS_ITEM_BASE = 2000,
     ACT_TOGGLE_AUTO_MONITOR = 3001,
     ACT_TOGGLE_AUTO_HARVEST,
@@ -151,76 +150,7 @@ enum {
     ACT_EXPORT_CANCEL,
     ACT_EXPORT_REPLACE_CANCEL,
     ACT_EXPORT_REPLACE_CONFIRM,
-    // ---- v1.5 creator workflow actions ----
-    // Explicit non-overlapping ids: filter chips use computed ids 4000..4005,
-    // sort popup options 4100..4106, context popup items 4200..4211.
-    ACT_REPLAYS_SEARCH = 4050,
-    ACT_REPLAYS_SEARCH_CLEAR = 4051,
-    ACT_REPLAYS_FILTER_BASE = 4000,  // +0..5 LibraryFilter
-    ACT_SORT_BUTTON = 4006,
-    ACT_TOGGLE_META_LINE = 4007,
-    ACT_UNDO = 4008,
-    ACT_REDO = 4009,
-    ACT_REPLAYS_REFRESH = 4010,
-    ACT_BULK_EXPORT = 4011,
-    ACT_BULK_RENAME = 4012,
-    ACT_BULK_DATE = 4013,
-    ACT_BULK_METADATA = 4014,
-    ACT_BULK_DELETE = 4015,
-    ACT_BULK_CHECK_LIVE = 4016,
-    ACT_BULK_CLEAR = 4017,
-    ACT_SORT_OPT_BASE = 4100,        // +0..8 library sort choices
-    ACT_CONTEXT_ITEM_BASE = 4200,    // +0..11 (popup hit ids)
-    ACT_REVEAL_SELECTED = 4220,
-    ACT_COPY_NAME = 4221,
-    ACT_COPY_PATH = 4222,
-    ACT_DETAILS_EDITOR = 4223,
-    ACT_IMPORT_REVIEW_NAME = 4230,
-    ACT_IMPORT_REVIEW_DATE = 4231,
-    ACT_IMPORT_REVIEW_ROW_BASE = 4400,     // +0..999
-    ACT_IMPORT_REVIEW_TOGGLE_BASE = 6000,  // +0..999
-    ACT_IMPORT_REVIEW_REMOVE = 4240,
-    ACT_IMPORT_REVIEW_ADD = 4241,
-    ACT_IMPORT_REVIEW_SELECT_ALL = 4242,
-    ACT_IMPORT_REVIEW_CANCEL = 4243,
-    ACT_IMPORT_RECURSIVE = 4244,
-    ACT_META_TAGS = 4250,
-    ACT_META_COLLECTION = 4251,
-    ACT_META_RATING = 4252,
-    ACT_META_NOTES = 4253,
-    ACT_META_SAVE = 4254,
-    ACT_META_CANCEL = 4255,
-    ACT_BATCH_RENAME_PREFIX = 4260,
-    ACT_BATCH_RENAME_SUFFIX = 4261,
-    ACT_BATCH_RENAME_FIND = 4262,
-    ACT_BATCH_RENAME_REPLACE = 4263,
-    ACT_BATCH_RENAME_APPLY = 4264,
-    ACT_BATCH_RENAME_CANCEL = 4265,
-    ACT_BATCH_DATE_SET = 4270,
-    ACT_BATCH_DATE_SHIFT = 4271,
-    ACT_BATCH_DATE_APPLY = 4272,
-    ACT_BATCH_DATE_CANCEL = 4273,
-    ACT_BATCH_DELETE_CONFIRM = 4280,
-    ACT_BATCH_DELETE_CANCEL = 4281,
-    ACT_BATCH_EXPORT_KEEP_BOTH = 4290,
-    ACT_BATCH_EXPORT_REPLACE = 4291,
-    ACT_BATCH_EXPORT_REPLACE_CONFIRM = 4292,
-    ACT_BATCH_EXPORT_REPLACE_CANCEL = 4293,
-    ACT_BATCH_EXPORT_CANCEL = 4294,
-    ACT_BATCH_EXPORT_START = 4295,
-    ACT_ACTIVITY_OPEN = 4300,
-    ACT_ACTIVITY_CLOSE = 4301,
-    ACT_ACTIVITY_COPY = 4302,
-    ACT_ACTIVITY_LOGS = 4303,
-    ACT_ACTIVITY_CLEAR = 4304,
-    ACT_BROWSE_GAME = 4310,
-    ACT_VERIFY_GAME = 4311,
-    ACT_BROWSE_EDITOR = 4312,
-    ACT_VERIFY_EDITOR = 4313,
-    ACT_BROWSE_EXPORT = 4314,
-    ACT_RETRY_JOBS = 4315,
-    ACT_SPLITTER = 4316,
-    ACT_CLEAR_FILTERS = 4317
+    ACT_TOGGLE_PLAY_21_9
 };
 
 struct Hit {
@@ -234,7 +164,6 @@ struct Hit {
 const UINT WM_APP_WORKER_DONE = WM_APP + 1;
 const UINT WM_APP_PROGRESS = WM_APP + 2;
 const UINT WM_APP_OVERLAY_DONE = WM_APP + 3;
-const UINT WM_APP_LJOB = WM_APP + 4;
 const UINT_PTR TIMER_POLL = 1;
 const UINT_PTR TIMER_ANIM = 2;
 const ULONGLONG AUTO_RETRY_MS = 30000;
@@ -246,11 +175,18 @@ const wchar_t* kAppTitle = L"iris";
 // ===========================================================================
 struct ReplayRow {
     bool live_only = false;
+    bool store_only = false;   // Play Offline store recording, not extracted to library
+    bool in_library = false;
+    bool store_index_present = false;
+    bool store_healthy = false;
+    bool career_visible = false;
+    std::string career_reason;
+    OfflineStoreEntry store_entry;
     ReplayEntry entry;   // library row
     LiveMatch live;      // live-only virtual row
     AvailabilityTags tags;
-    bool offline_present = false;
-    std::wstring key;    // unique selection key: library rel path or "live:<match>"
+    bool offline_present = false;  // healthy copy in Play Offline store
+    std::wstring key;    // unique selection key: library rel path, "live:<match>" or "store:<match>"
 };
 
 struct WorkerOutcome {
@@ -279,6 +215,8 @@ struct WorkerOutcome {
     FirstRunResult prep;
     bool has_harvest = false;
     HarvestSummary harvest;
+    bool harvest_single = false;
+    std::wstring harvest_select_key;
     bool has_live_scan = false;
     LiveScanResult live_scan;
     bool has_strict = false;
@@ -292,42 +230,6 @@ struct WorkerOutcome {
     bool has_add_demo = false;
     std::vector<AddDemoResult> add_demo_results;
     std::wstring message;
-};
-
-// Typed payloads carried by LauncherJobQueue results (consumed on UI thread).
-struct ImportJobPayload {
-    std::vector<AddDemoResult> results;
-};
-struct ExportJobPayload {
-    std::vector<ExportBundleResult> results;
-};
-struct DeleteJobPayload {
-    std::vector<DeleteDemoResult> results;
-};
-struct SyncJobPayload {
-    SyncOfflineResult result;
-    bool manual = false;  // manual sync reports its own status; automatic post-import sync stays quiet
-};
-struct RefreshJobPayload {
-    std::vector<ReplayEntry> entries;
-    std::wstring select_key;
-    bool reset_edit = true;
-};
-struct MetaJobPayload {
-    UndoRecord undo;
-    int updated = 0;
-    std::wstring select_key;
-    std::wstring label;
-};
-struct CheckLiveJobPayload {
-    int checked = 0;
-    int live = 0;
-    int expired = 0;
-    int failed = 0;
-};
-struct StageImportPayload {
-    StageImportResult result;
-    bool recursive = false;
 };
 
 struct Fonts {
@@ -428,67 +330,6 @@ struct App {
     LibraryViewState libView;
     ActivityLog activity;
 
-    // ---- v1.5 creator workflow state ----
-    // Library navigation / multi-selection
-    std::wstring searchText;
-    int searchCaret = 0, searchAnchor = -1;
-    bool searchFocused = false;
-    LibrarySelectionState libSelection;
-    std::wstring selAnchorKey;
-    bool sortMenuOpen = false;
-    bool ctxMenuOpen = false;
-    int ctxX = 0, ctxY = 0;
-    bool draggingSplitter = false;
-    RECT splitterRect{};
-    int splitterGrabOffset = 0;
-    RECT sortButtonRect{};
-    std::vector<std::wstring> modalTargetKeys;
-    int previewScroll = 0;
-    int modalScroll = 0;
-    RECT modalListRect{};
-    // Staged import / modals
-    bool importReviewModal = false;
-    std::vector<StagedImportRow> stagedRows;
-    int stagedSel = -1;
-    int stagedScroll = 0;
-    bool importRecursive = false;
-    bool metaModal = false;
-    bool batchRenameModal = false;
-    bool batchDateModal = false;
-    bool batchDeleteModal = false;
-    bool batchExportModal = false;
-    int batchExportStage = 0;  // 0 choose policy, 1 confirm replace
-    std::vector<DeleteConfirmTarget> batchDeleteTargets;
-    std::vector<ExportFile> batchExportFiles;
-    std::vector<std::wstring> batchExportKeys;
-    std::vector<std::wstring> batchExportNames;
-    int batchExportCollisions = 0;
-    std::wstring batchExportDest;
-    // Generic modal text-field buffers keyed by field action id
-    std::map<int, std::wstring> modalFields;
-    std::map<int, std::wstring> modalInitialFields;
-    int modalActiveField = 0;
-    int modalCaret = 0, modalAnchor = -1;
-    std::wstring modalError;
-    int modalErrorKind = 0;
-    // Activity drawer
-    bool activityOpen = false;
-    int activityScroll = 0;
-    RECT activityPanelRect{};
-    RECT activityListRect{};
-    // Undo/redo
-    UndoStack undo;
-    // Launcher job queue (launcher workflow only; capture/overlay keep JobRunner)
-    LauncherJobQueue ljobs;
-    JobProgressInfo ljobProgress;
-    LauncherJobResult lastLauncherResult;
-    bool haveLastLauncherResult = false;
-    std::wstring lastJobStatus;
-    bool pendingRefresh = false;
-    std::wstring pendingRefreshKey;
-    bool pendingRefreshReset = false;
-    bool pendingRefreshKeepRetry = false;
-
     // Local replay auto-harvest signature (index.json mtime/size; no memory scans)
     bool haveHarvestSig = false;
     uint64_t harvestSigMtime = 0;
@@ -530,12 +371,13 @@ struct App {
     std::wstring statusFooter;
     bool harvestBusyStatus = false;
     bool captureBusyStatus = false;
+    bool legacyImportsChecked = false;
 
-    // Replay Manager: library entries + combined rows (library + live-only)
+    // Replay Manager: library entries + combined rows (library + live-only + store-only)
     std::vector<ReplayEntry> replays;
     std::vector<ReplayRow> rows;
-    std::vector<LibraryViewItem> viewItems;  // unfiltered items for filter counts/search
     std::set<std::string> offlineStoreMatches;
+    OfflineStoreInventory offlineStore;
     int replaysSubTab = 0;   // 0 Library, 1 Settings
     int exportSel = -1;      // index into rows
     bool addDemoModal = false;
@@ -598,9 +440,7 @@ void log_activity(App* app, ActivitySeverity sev, const char* op, const std::wst
 }
 
 bool any_modal_open(const App* app) {
-    return app && (app->confirmDelete || app->addDemoModal || app->injectModal || app->exportCollisionModal ||
-                   app->importReviewModal || app->metaModal || app->batchRenameModal || app->batchDateModal ||
-                   app->batchDeleteModal || app->batchExportModal);
+    return app && (app->confirmDelete || app->addDemoModal || app->injectModal || app->exportCollisionModal);
 }
 void start_live_scan_worker(App* app);
 void start_live_harvest_worker(App* app);
@@ -610,19 +450,6 @@ void paint_app(App* app, HDC dc, int w, int h);
 void activate(App* app, int act, int param);
 void on_worker_done(App* app);
 int text_width(HDC dc, const std::wstring& s, HFONT f);
-void submit_delete_targets(App* app, std::vector<DeleteConfirmTarget> targets);
-void request_meta_repair_job(App* app);
-void open_batch_delete_modal(App* app);
-void load_staged_row_fields(App* app);
-void open_batch_rename_modal(App* app);
-void open_batch_date_modal(App* app);
-void open_metadata_modal(App* app);
-void open_batch_export_modal(App* app);
-void submit_batch_check_live(App* app);
-void request_undo(App* app, bool redo);
-void request_refresh_library(App* app);
-void submit_export_job(App* app, const std::vector<ExportFile>& files, const std::vector<std::wstring>& keys,
-                       const std::vector<std::wstring>& names, const std::wstring& dest, ExportCollisionPolicy policy);
 
 // ===========================================================================
 // Small helpers
@@ -679,17 +506,66 @@ bool offline_server_running_ui(App* app) {
     return offline_store_server_running(state_dir_path(app));
 }
 
-void refresh_file_list(App* app, const std::wstring& select_key, bool reset_edit, bool keep_retry_state);
+void refresh_file_list(App* app, const std::wstring& select_key, bool reset_edit);
 
 // Auto-sync library demos into the offline OpenWatch store. manual=true is the
 // Settings button (explicit status); manual=false is silent best-effort after
 // Add Demo/Harvest/Capture and appends a short note when demos were added.
-void request_sync_library_job(App* app, bool manual);
-
 SyncOfflineResult sync_offline_now(App* app, bool manual) {
-    // v1.5: route launcher sync through the background launcher job queue.
-    request_sync_library_job(app, manual);
-    return SyncOfflineResult{};
+    SyncOfflineResult sr = sync_library_to_offline_store(app->base, app->cfg, state_dir_path(app),
+                                                         export_dir_path(app), true, app->cfg.account);
+    if (manual) {
+        if (sr.skipped_running) {
+            app->statusImportKind = 2;
+            if (sr.skipped_stale_marker || stale_admin_marker_ui(app)) {
+                app->statusImport = L"Sync skipped: stale Play Offline marker (state\\local\\admin.json) exists but OpenWatch "
+                                    L"is not running — click Clear Stale Marker in Settings to recover.";
+            } else {
+                app->statusImport = L"Sync skipped: Play Offline/OpenWatch is running — close it first.";
+            }
+        } else if (sr.failed > 0) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Sync: " + std::to_wstring(sr.added) + L" added, " + std::to_wstring(sr.failed) +
+                                L" failed" + (sr.error.empty() ? L"" : L" — " + truncate_text(utf8_to_wide(sr.error), 150));
+        } else if (sr.added > 0) {
+            app->statusImportKind = 1;
+            app->statusImport = L"Synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline store" +
+                                (sr.already ? L" (" + std::to_wstring(sr.already) + L" already present)" : L"") + L".";
+        } else {
+            app->statusImportKind = 1;
+            app->statusImport = L"Play Offline store is up to date (" + std::to_wstring(sr.already) +
+                                L" already present" +
+                                (sr.skipped_partial ? L", " + std::to_wstring(sr.skipped_partial) + L" partial skipped" : L"") +
+                                L").";
+        }
+        refresh_file_list(app, L"", false);
+    } else if (sr.added > 0) {
+        std::wstring note = L"synced " + std::to_wstring(sr.added) + L" to Play Offline";
+        if (app->statusImport.empty()) {
+            app->statusImportKind = 1;
+            app->statusImport = L"Library " + note + L".";
+        } else {
+            app->statusImport += L" · " + note;
+        }
+    }
+    // Activity ring buffer entry (does not alter status strings above).
+    if (sr.skipped_running) {
+        log_activity(app, ActivitySeverity::Warning, "sync",
+                     sr.skipped_stale_marker ? L"Sync skipped: stale Play Offline marker"
+                                             : L"Sync skipped: Play Offline/OpenWatch is running",
+                     utf8_to_wide(sr.skipped_reason));
+    } else if (sr.failed > 0) {
+        log_activity(app, ActivitySeverity::Error, "sync",
+                     L"Sync: " + std::to_wstring(sr.added) + L" added, " + std::to_wstring(sr.failed) + L" failed",
+                     utf8_to_wide(sr.error));
+    } else if (sr.added > 0) {
+        log_activity(app, ActivitySeverity::Success, "sync",
+                     L"Synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline store",
+                     L"already=" + std::to_wstring(sr.already) + L" partial=" + std::to_wstring(sr.skipped_partial));
+    } else if (manual) {
+        log_activity(app, ActivitySeverity::Info, "sync", L"Play Offline store is up to date");
+    }
+    return sr;
 }
 
 bool export_saved(App* app, const std::string& match_id) {
@@ -903,18 +779,44 @@ void rebuild_rows(App* app) {
     if (app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size()) prev_key = app->rows[(size_t)app->exportSel].key;
     int prev_index = app->exportSel;
     app->offlineStoreMatches.clear();
-    offline_store_matches(state_dir_path(app), app->offlineStoreMatches, nullptr);
+    app->offlineStore = read_offline_store(state_dir_path(app));
+    const uint64_t account_id = account_id_from_name(app->cfg.account);
+    std::map<std::string, size_t> store_by_id;
+    for (size_t i = 0; i < app->offlineStore.entries.size(); ++i) {
+        const OfflineStoreEntry& se = app->offlineStore.entries[i];
+        std::string id = lower_s(se.match_id);
+        if (se.healthy) app->offlineStoreMatches.insert(id);
+        auto it = store_by_id.find(id);
+        if (it == store_by_id.end() || (!app->offlineStore.entries[it->second].healthy && se.healthy))
+            store_by_id[id] = i;
+    }
+    auto store_career = [&](const OfflineStoreEntry& se, bool& vis, std::string& reason) {
+        CareerVisibility cv = compute_career_visibility(se, app->offlineStore.entries, account_id);
+        vis = cv.visible;
+        reason = cv.reason;
+    };
     std::vector<ReplayRow> built;
     std::vector<LibraryViewItem> view_items;
     std::set<std::string> lib_ids;
     for (const auto& e : app->replays) {
         ReplayRow r;
         r.live_only = false;
+        r.store_only = false;
+        r.in_library = true;
         r.entry = e;
-        r.offline_present = app->offlineStoreMatches.count(lower_s(e.meta.match_id)) != 0;
+        std::string id = lower_s(e.meta.match_id);
+        lib_ids.insert(id);
+        auto sit = store_by_id.find(id);
+        if (sit != store_by_id.end()) {
+            const OfflineStoreEntry& se = app->offlineStore.entries[sit->second];
+            r.store_entry = se;
+            r.store_index_present = true;
+            r.store_healthy = se.healthy;
+            store_career(se, r.career_visible, r.career_reason);
+        }
+        r.offline_present = r.store_healthy;
         r.tags = compute_availability(true, e.file.partial, e.meta.live_origin, r.offline_present);
         r.key = e.file.name;
-        lib_ids.insert(lower_s(e.meta.match_id));
         LibraryViewItem it;
         it.key = r.key;
         it.match_id = e.meta.match_id;
@@ -929,32 +831,49 @@ void rebuild_rows(App* app) {
         it.live = r.tags.live;
         it.imported = true;
         it.expired = r.tags.expired;
+        it.recorded = false;
         it.offline_present = r.offline_present;
+        it.store_only = false;
+        it.in_library = true;
+        it.store_index_present = r.store_index_present;
+        it.store_healthy = r.store_healthy;
+        it.career_visible = r.career_visible;
+        it.career_reason = utf8_to_wide(r.career_reason);
+        if (r.store_index_present) {
+            it.store_file = r.store_entry.file;
+            it.store_bytes = r.store_entry.bytes;
+            it.store_start = r.store_entry.start;
+            it.store_end = r.store_entry.end;
+            it.store_seconds = r.store_entry.seconds;
+        }
         it.has_map = e.meta.has_map;
         it.map = e.meta.map;
         it.has_mode = e.meta.has_mode;
         it.mode = e.meta.mode;
         it.source = e.meta.source;
-        {
-            const MapModeCatalog& cat = map_mode_catalog();
-            if (it.has_map) it.map_name = cat.map_name((uint32_t)it.map);
-            if (it.has_mode) it.mode_name = cat.mode_name((uint32_t)it.mode);
-        }
-        it.user_tags = e.meta.user_tags;
-        it.notes = e.meta.notes;
-        it.collection = e.meta.collection;
-        it.rating = e.meta.rating;
         built.push_back(std::move(r));
         view_items.push_back(std::move(it));
     }
+    std::set<std::string> live_ids;
     for (const auto& m : app->liveMatches) {
         if (!m.verified || m.root.empty()) continue;
+        if (is_local_offline_root(m.root)) continue;  // Play Offline store content, not live
         std::string id = lower_s(m.match_id);
         if (lib_ids.count(id)) continue;
         ReplayRow r;
         r.live_only = true;
+        r.store_only = false;
+        r.in_library = false;
         r.live = m;
-        r.offline_present = app->offlineStoreMatches.count(id) != 0;
+        auto sit = store_by_id.find(id);
+        if (sit != store_by_id.end()) {
+            const OfflineStoreEntry& se = app->offlineStore.entries[sit->second];
+            r.store_entry = se;
+            r.store_index_present = true;
+            r.store_healthy = se.healthy;
+            store_career(se, r.career_visible, r.career_reason);
+        }
+        r.offline_present = r.store_healthy;
         LiveOrigin lo;
         lo.present = true;
         lo.root = m.root;
@@ -962,6 +881,7 @@ void rebuild_rows(App* app) {
         lo.status = "live";
         r.tags = compute_availability(false, false, lo, r.offline_present);
         r.key = L"live:" + utf8_to_wide(id);
+        live_ids.insert(id);
         LibraryViewItem it;
         it.key = r.key;
         it.match_id = m.match_id;
@@ -973,21 +893,78 @@ void rebuild_rows(App* app) {
         it.live = r.tags.live;
         it.imported = false;
         it.expired = r.tags.expired;
+        it.recorded = false;
         it.offline_present = r.offline_present;
+        it.store_only = false;
+        it.in_library = false;
+        it.store_index_present = r.store_index_present;
+        it.store_healthy = r.store_healthy;
+        it.career_visible = r.career_visible;
+        it.career_reason = utf8_to_wide(r.career_reason);
         it.has_map = m.map != 0;
         it.map = m.map;
         it.has_mode = m.mode != 0;
         it.mode = m.mode;
-        {
-            const MapModeCatalog& cat = map_mode_catalog();
-            if (it.has_map) it.map_name = cat.map_name((uint32_t)it.map);
-            if (it.has_mode) it.mode_name = cat.mode_name((uint32_t)it.mode);
-        }
+        built.push_back(std::move(r));
+        view_items.push_back(std::move(it));
+    }
+    std::set<std::string> store_added;
+    for (const auto& se : app->offlineStore.entries) {
+        if (!se.healthy) continue;
+        std::string id = lower_s(se.match_id);
+        if (lib_ids.count(id) || live_ids.count(id) || store_added.count(id)) continue;
+        store_added.insert(id);
+        ReplayRow r;
+        r.live_only = false;
+        r.store_only = true;
+        r.in_library = false;
+        r.store_index_present = true;
+        r.store_healthy = true;
+        r.offline_present = true;
+        r.store_entry = se;
+        store_career(se, r.career_visible, r.career_reason);
+        r.tags = compute_availability(false, false, LiveOrigin{}, true, true);
+        r.key = L"store:" + utf8_to_wide(id);
+        LibraryViewItem it;
+        it.key = r.key;
+        it.match_id = id;
+        it.display_name = L"Recording " + utf8_to_wide(id.substr(0, 8));
+        std::wstring happened = utf8_to_wide(!se.start.empty() ? se.start : se.end);
+        it.happened_at = happened;
+        it.happened_epoch = se.start_epoch > 0 ? se.start_epoch : se.end_epoch;
+        it.mtime = (double)(se.end_epoch > 0 ? se.end_epoch : se.start_epoch);
+        double dur = se.seconds;
+        if (dur <= 0.0 && se.start_epoch > 0 && se.end_epoch > se.start_epoch)
+            dur = (double)(se.end_epoch - se.start_epoch);
+        it.duration_s = dur;
+        it.size = se.bytes;
+        it.live_only = false;
+        it.partial = false;
+        it.live = false;
+        it.imported = false;
+        it.expired = false;
+        it.recorded = true;
+        it.offline_present = true;
+        it.store_only = true;
+        it.in_library = false;
+        it.store_index_present = true;
+        it.store_healthy = true;
+        it.career_visible = r.career_visible;
+        it.career_reason = utf8_to_wide(r.career_reason);
+        it.store_file = se.file;
+        it.store_bytes = se.bytes;
+        it.store_start = se.start;
+        it.store_end = se.end;
+        it.store_seconds = se.seconds;
+        it.has_map = se.map != 0;
+        it.map = decode_map_mode_id(se.map);
+        it.has_mode = se.mode != 0;
+        it.mode = decode_map_mode_id(se.mode);
+        it.source = "recorded";
         built.push_back(std::move(r));
         view_items.push_back(std::move(it));
     }
     std::vector<size_t> order = library_view_apply(view_items, app->libView);
-    app->viewItems = view_items;
     app->rows.clear();
     app->rows.reserve(order.size());
     std::vector<std::wstring> visible_keys;
@@ -999,6 +976,14 @@ void rebuild_rows(App* app) {
     app->exportSel = library_view_reconcile_selection(visible_keys, prev_key, prev_index);
 }
 
+std::wstring career_status_text(const Config& cfg, bool visible, const std::string& reason) {
+    if (visible) return L"Career: visible";
+    std::string r = reason.empty() ? std::string("not listed in Career") : reason;
+    std::wstring w = utf8_to_wide(r);
+    if (!cfg.account.empty() && r.find("account") != std::string::npos) w += L" (\"" + cfg.account + L"\")";
+    return L"Career: hidden — " + w;
+}
+
 EditTarget edit_target_from_row(const ReplayRow& row) {
     EditTarget t;
     t.key = row.key;
@@ -1006,14 +991,15 @@ EditTarget edit_target_from_row(const ReplayRow& row) {
     t.display_name = row.entry.meta.display_name;
     t.happened_at = row.entry.meta.happened_at;
     t.local_date = local_display_from_iso(row.entry.meta.happened_at);
-    t.editable = !row.live_only && !row.entry.file.partial && !row.entry.meta.meta_invalid && !row.entry.meta.meta_unreadable;
+    t.editable = !row.live_only && !row.store_only && !row.entry.file.partial && !row.entry.meta.meta_invalid &&
+                 !row.entry.meta.meta_unreadable;
     return t;
 }
 
 std::vector<EditTarget> edit_targets_from_rows(App* app) {
     std::vector<EditTarget> out;
     for (const auto& row : app->rows) {
-        if (row.live_only || row.entry.file.partial) continue;
+        if (row.live_only || row.store_only || row.entry.file.partial) continue;
         out.push_back(edit_target_from_row(row));
     }
     return out;
@@ -1081,7 +1067,7 @@ void load_edit_buffers(App* app, bool reset_status) {
         app->detailsStatusKind = 0;
     }
     const ReplayRow* row = selected_row(app);
-    if (row && !row->live_only && !row->entry.file.partial) {
+    if (row && !row->live_only && !row->store_only && !row->entry.file.partial) {
         const ReplayMeta& m = row->entry.meta;
         app->editName = m.display_name;
         app->editDate = local_display_from_iso(m.happened_at);
@@ -1100,7 +1086,7 @@ void load_edit_buffers(App* app, bool reset_status) {
 // selection/validation error); otherwise load fresh working buffers.
 bool bind_edit_to_selected(App* app, bool reset_status) {
     const ReplayRow* row = selected_row(app);
-    if (!row || row->live_only || row->entry.file.partial) {
+    if (!row || row->live_only || row->store_only || row->entry.file.partial) {
         load_edit_buffers(app, reset_status);
         return false;
     }
@@ -1113,299 +1099,40 @@ bool bind_edit_to_selected(App* app, bool reset_status) {
     return false;
 }
 
-// ---- v1.5 generic modal text field helpers --------------------------------
-std::wstring& modal_field(App* app, int act) { return app->modalFields[act]; }
-void modal_begin_fields(App* app) {
-    app->modalFields.clear();
-    app->modalInitialFields.clear();
-    app->modalActiveField = 0;
-    app->modalCaret = 0;
-    app->modalAnchor = -1;
-    app->modalError.clear();
-    app->modalErrorKind = 0;
-}
-void modal_set_field(App* app, int act, const std::wstring& value) {
-    app->modalFields[act] = value;
-    app->modalInitialFields[act] = value;
-}
-void modal_focus_field(App* app, int act, int caret = -1) {
-    app->modalActiveField = act;
-    auto it = app->modalFields.find(act);
-    int n = it == app->modalFields.end() ? 0 : (int)it->second.size();
-    app->modalCaret = caret < 0 ? n : std::max(0, std::min(n, caret));
-    app->modalAnchor = -1;
-}
-
-// Shared text-buffer key handler for search/modal fields (keeps text-field
-// shortcuts Ctrl+A/C/X/V local to the focused field).
-int text_field_limit_for(int act) {
-    switch (act) {
-        case ACT_REPLAYS_SEARCH: return 120;
-        case ACT_IMPORT_REVIEW_NAME: return 120;
-        case ACT_IMPORT_REVIEW_DATE: return 40;
-        case ACT_META_TAGS: return 300;
-        case ACT_META_COLLECTION: return 96;
-        case ACT_META_RATING: return 8;
-        case ACT_META_NOTES: return 2000;
-        case ACT_BATCH_RENAME_PREFIX:
-        case ACT_BATCH_RENAME_SUFFIX:
-        case ACT_BATCH_RENAME_FIND:
-        case ACT_BATCH_RENAME_REPLACE: return 80;
-        case ACT_BATCH_DATE_SET:
-        case ACT_BATCH_DATE_SHIFT: return 60;
-        default: return 120;
-    }
-}
-void text_field_sel_bounds(const std::wstring& t, int caret, int anchor, int& a, int& b) {
-    int n = (int)t.size();
-    int c = std::max(0, std::min(n, caret));
-    if (anchor < 0) {
-        a = b = c;
-        return;
-    }
-    int an = std::max(0, std::min(n, anchor));
-    a = std::min(an, c);
-    b = std::max(an, c);
-}
-void text_field_delete_sel(std::wstring& t, int& caret, int& anchor) {
-    int a, b;
-    text_field_sel_bounds(t, caret, anchor, a, b);
-    if (b > a) {
-        t.erase((size_t)a, (size_t)(b - a));
-        caret = a;
-    }
-    anchor = -1;
-}
-void text_field_insert(std::wstring& t, int& caret, int& anchor, wchar_t ch, int limit) {
-    int a, b;
-    text_field_sel_bounds(t, caret, anchor, a, b);
-    if (ch >= 32 || ch == L'\n') {
-        if (ch == L'\n' && (int)t.size() - (b - a) >= limit) return;
-        if (ch != L'\n' && (int)t.size() - (b - a) >= limit) return;
-        if (b > a) t.erase((size_t)a, (size_t)(b - a));
-        int c = std::min((int)t.size(), a);
-        t.insert(t.begin() + c, ch);
-        caret = c + 1;
-        anchor = -1;
-    }
-}
-bool text_field_keydown(App* app, std::wstring& t, int& caret, int& anchor, WPARAM wp, bool ctrl, bool shift,
-                        int limit) {
-    int n = (int)t.size();
-    auto sel = [&](int& a, int& b) { text_field_sel_bounds(t, caret, anchor, a, b); };
-    if (wp == VK_BACK) {
-        int a, b;
-        sel(a, b);
-        if (b > a) text_field_delete_sel(t, caret, anchor);
-        else if (caret > 0) {
-            t.erase((size_t)(caret - 1), 1);
-            caret--;
-            anchor = -1;
-        }
-        return true;
-    }
-    if (wp == VK_DELETE) {
-        int a, b;
-        sel(a, b);
-        if (b > a) text_field_delete_sel(t, caret, anchor);
-        else if (caret < n) {
-            t.erase((size_t)caret, 1);
-            anchor = -1;
-        }
-        return true;
-    }
-    if (wp == VK_LEFT) {
-        if (!shift) anchor = -1;
-        else if (anchor < 0) anchor = caret;
-        if (caret > 0) caret--;
-        return true;
-    }
-    if (wp == VK_RIGHT) {
-        if (!shift) anchor = -1;
-        else if (anchor < 0) anchor = caret;
-        if (caret < n) caret++;
-        return true;
-    }
-    if (wp == VK_HOME) {
-        if (!shift) anchor = -1;
-        else if (anchor < 0) anchor = caret;
-        caret = 0;
-        return true;
-    }
-    if (wp == VK_END) {
-        if (!shift) anchor = -1;
-        else if (anchor < 0) anchor = caret;
-        caret = n;
-        return true;
-    }
-    if (ctrl && wp == 'A') {
-        anchor = n > 0 ? 0 : -1;
-        caret = n;
-        return true;
-    }
-    if (ctrl && (wp == 'C' || wp == 'X')) {
-        int a, b;
-        sel(a, b);
-        if (b > a) {
-            bool ok = clipboard_set_text_unicode(app->hwnd, t.substr((size_t)a, (size_t)(b - a)));
-            if (wp == 'X') {
-                if (ok) text_field_delete_sel(t, caret, anchor);
-                else {
-                    app->modalError = L"Cut failed: clipboard is busy or unavailable — selection kept.";
-                    app->modalErrorKind = 2;
-                }
-            } else if (!ok) {
-                app->modalError = L"Copy failed: clipboard is busy or unavailable.";
-                app->modalErrorKind = 2;
-            }
-        }
-        return true;
-    }
-    if (ctrl && wp == 'V') {
-        if (OpenClipboard(app->hwnd)) {
-            HANDLE h = GetClipboardData(CF_UNICODETEXT);
-            std::wstring ins;
-            if (h) {
-                const wchar_t* p = (const wchar_t*)GlobalLock(h);
-                if (p) {
-                    for (const wchar_t* q = p; *q; ++q)
-                        if ((*q >= 32 && *q != 127) || *q == L'\n') ins.push_back(*q);
-                    GlobalUnlock(h);
-                }
-            }
-            CloseClipboard();
-            for (wchar_t ch : ins) text_field_insert(t, caret, anchor, ch, limit);
-        } else {
-            app->modalError = L"Paste failed: clipboard is busy or unavailable.";
-            app->modalErrorKind = 2;
-        }
-        return true;
-    }
-    (void)limit;
-    return false;
-}
-
-// ---- v1.5 selection sync / view rebuild ------------------------------------
-void sync_selection_after_view(App* app, const std::wstring& explicit_key, bool modal_open) {
-    std::vector<std::wstring> existing_keys;
-    existing_keys.reserve(app->replays.size() + app->liveMatches.size());
-    for (const auto& e : app->replays) existing_keys.push_back(e.file.name);
-    for (const auto& m : app->liveMatches) {
-        if (!m.verified || m.root.empty()) continue;
-        existing_keys.push_back(L"live:" + utf8_to_wide(lower_s(m.match_id)));
-    }
-    app->libSelection.prune(existing_keys);
-    if (!modal_open && !explicit_key.empty()) {
-        for (const auto& k : existing_keys) {
-            if (iequals_w(k, explicit_key)) {
-                app->libSelection.select_single(explicit_key);
-                app->selAnchorKey = explicit_key;
-                break;
-            }
-        }
-    }
-    if (!modal_open && app->libSelection.count() == 0 && !app->rows.empty()) {
-        int idx = std::max(0, std::min((int)app->rows.size() - 1, app->exportSel < 0 ? 0 : app->exportSel));
-        app->libSelection.select_single(app->rows[(size_t)idx].key);
-        app->selAnchorKey = app->rows[(size_t)idx].key;
-    }
-    if (app->libSelection.selected_key.empty() && app->libSelection.count() > 0) {
-        for (const auto& row : app->rows) {
-            if (app->libSelection.is_selected(row.key)) {
-                app->libSelection.selected_key = row.key;
-                break;
-            }
-        }
-        if (app->libSelection.selected_key.empty()) {
-            for (const auto& k : existing_keys) {
-                if (app->libSelection.is_selected(k)) {
-                    app->libSelection.selected_key = k;
-                    break;
-                }
-            }
-        }
-    }
-    int idx = -1;
-    if (!app->libSelection.selected_key.empty()) {
-        for (size_t i = 0; i < app->rows.size(); ++i) {
-            if (iequals_w(app->rows[i].key, app->libSelection.selected_key)) {
-                idx = (int)i;
-                break;
-            }
-        }
-    }
-    if (idx >= 0) {
-        app->exportSel = idx;
-    } else if (!modal_open) {
-        app->exportSel = -1;  // primary hidden by search/filter; bulk bar still acts on selected keys
-    } else if (app->exportSel >= (int)app->rows.size()) {
-        app->exportSel = app->rows.empty() ? -1 : (int)app->rows.size() - 1;
-    }
-}
-
-void rebuild_view_keep_selection(App* app) {
-    edit_stash_from_ui(app);
-    rebuild_rows(app);
-    sync_selection_after_view(app, L"", any_modal_open(app));
-    std::vector<EditTarget> targets = edit_targets_from_rows(app);
-    const ReplayRow* selrow = selected_row(app);
-    if (selrow && !selrow->live_only && !selrow->entry.file.partial) {
-        EditTarget t = edit_target_from_row(*selrow);
-        if (!app->editModel.select_target(t)) {
-            app->editModel.has_active = false;
-            app->editModel.active = EditDraft{};
-        }
-    } else if (!app->editModel.has_active) {
-        app->editModel.active = EditDraft{};
-    } else {
-        // Keep an active draft attached to its key even if its row is hidden by a filter.
-        app->editModel.reconcile(targets, app->editModel.has_active ? app->editModel.active.key : L"", L"");
-    }
-    // Keep the Details Name/Date buffers in sync with the (auto-)selected row
-    // after a sort/filter/search change; otherwise stale values from the
-    // previous primary row can be shown (and edited) against the new row.
-    if (app->editModel.has_active) {
-        edit_apply_active_to_ui(app);
-    } else {
-        load_edit_buffers(app, false);
-    }
-    if (app->replaysListRect.bottom > 0 && app->hwnd) InvalidateRect(app->hwnd, &app->replaysListRect, FALSE);
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-// ---- v1.5 launcher job submission / completion -----------------------------
-bool launcher_task_busy(const App* app) { return app && (app->ljobs.pending() > 0 || app->jobs.busy()); }
-
-bool submit_launcher_job(App* app, LauncherJobSpec spec, bool quiet = false) {
-    if (app->ljobs.pending() > 0 || app->jobs.busy()) {
-        if (!quiet) {
-            app->statusImportKind = 2;
-            app->statusImport = L"Another task is running — wait or cancel first.";
-            refresh_ui(app);
-        }
-        return false;
-    }
-    if (spec.label.empty()) spec.label = utf8_to_wide(spec.kind);
-    app->ljobProgress = JobProgressInfo{};
-    app->ljobProgress.text = spec.label;
-    app->ljobs.submit(std::move(spec));
-    if (!quiet) refresh_ui(app);
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-    return true;
-}
-
-void apply_file_list(App* app, std::vector<ReplayEntry>&& loaded, const std::wstring& select_key, bool reset_edit) {
+void refresh_file_list(App* app, const std::wstring& select_key = L"", bool reset_edit = true) {
     edit_stash_from_ui(app);  // persist active draft before rebuilding rows
-    const bool was_editing = app->editModel.has_active;
-    std::wstring cur_key = app->libSelection.selected_key;
-    if (cur_key.empty()) {
-        if (app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size())
-            cur_key = app->rows[(size_t)app->exportSel].key;
-    }
+    std::wstring cur_key;
+    if (app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size()) cur_key = app->rows[(size_t)app->exportSel].key;
+    // While any modal is open, background refreshes must not move the selection
+    // to another replay (delete dialog identity relies on captured target; the
+    // visible selection stays on the same key if it still exists).
     const bool modal_open = any_modal_open(app);
     std::wstring req_key = !modal_open && !select_key.empty() ? select_key : cur_key;
     int prev_sel = app->exportSel;
-    app->replays = std::move(loaded);
+    if (!app->legacyImportsChecked) {
+        app->legacyImportsChecked = true;
+        LegacyAdoptResult la = adopt_legacy_demo_imports(app->base, app->cfg, export_dir_path(app));
+        if (la.dir_present && (la.imported > 0 || la.skipped > 0)) {
+            if (la.imported > 0) {
+                app->statusImportKind = 1;
+                app->statusImport = L"Imported " + std::to_wstring(la.imported) +
+                                    L" legacy recording(s) from Documents\\demos into the library.";
+                log_activity(app, ActivitySeverity::Success, "import",
+                             L"Imported legacy overlay recordings",
+                             L"imported=" + std::to_wstring(la.imported) +
+                                 L" skipped=" + std::to_wstring(la.skipped));
+            }
+            if (la.skipped > 0) {
+                log_activity(app, ActivitySeverity::Warning, "import",
+                             L"Some legacy overlay recordings were skipped",
+                             L"skipped=" + std::to_wstring(la.skipped) + L" reason=" +
+                                 utf8_to_wide(la.error));
+            }
+        }
+    }
+    app->replays = list_replay_entries(export_dir_path(app), true);
+    // Metadata preservation warning: malformed/unreadable existing meta.json is
+    // preserved byte-for-byte; surface a visible warning until explicitly repaired.
     int mw_count = 0;
     std::wstring mw_text;
     for (const auto& e : app->replays) {
@@ -1422,6 +1149,8 @@ void apply_file_list(App* app, std::vector<ReplayEntry>&& loaded, const std::wst
     app->metaWarnText = mw_count > 1 ? (mw_text + L" (+" + std::to_wstring(mw_count - 1) + L" more)") : mw_text;
     rebuild_rows(app);
     std::vector<EditTarget> targets = edit_targets_from_rows(app);
+    // Reconcile preserves the edited key when it still exists; if the original
+    // disappeared the draft is retained in editModel.drafts and conflict queued.
     std::wstring chosen = app->editModel.reconcile(targets, req_key, cur_key);
     int newsel = -1;
     for (size_t i = 0; i < app->rows.size(); ++i) {
@@ -1436,19 +1165,10 @@ void apply_file_list(App* app, std::vector<ReplayEntry>&& loaded, const std::wst
         newsel = std::min(std::max(0, prev_sel), (int)app->rows.size() - 1);
     if (newsel < 0 && !app->rows.empty()) newsel = 0;
     app->exportSel = newsel;
-    // While an edit draft is active, keep that replay selected even if the
-    // background job asked to select a different (e.g. newly imported) row.
-    // Otherwise a refresh would move selection away and discard the draft.
-    std::wstring effective_key = (was_editing && !chosen.empty()) ? chosen : select_key;
-    if (!modal_open && !effective_key.empty()) {
-        sync_selection_after_view(app, effective_key, false);
-    } else {
-        sync_selection_after_view(app, L"", modal_open);
-    }
     std::wstring conflict = app->editModel.take_conflict();
     bool restored = false;
     const ReplayRow* selrow = selected_row(app);
-    if (selrow && !selrow->live_only && !selrow->entry.file.partial) {
+    if (selrow && !selrow->live_only && !selrow->store_only && !selrow->entry.file.partial) {
         EditTarget t = edit_target_from_row(*selrow);
         restored = app->editModel.select_target(t);
     } else {
@@ -1469,275 +1189,6 @@ void apply_file_list(App* app, std::vector<ReplayEntry>&& loaded, const std::wst
         }
     }
     if (app->replaysListRect.bottom > 0 && app->hwnd) InvalidateRect(app->hwnd, &app->replaysListRect, FALSE);
-}
-
-void refresh_file_list(App* app, const std::wstring& select_key = L"", bool reset_edit = true,
-                       bool keep_retry_state = false) {
-    if (app->ljobs.pending() > 0 || app->jobs.busy()) {
-        if (!app->pendingRefresh) app->pendingRefreshKeepRetry = keep_retry_state;
-        else app->pendingRefreshKeepRetry = app->pendingRefreshKeepRetry || keep_retry_state;
-        app->pendingRefresh = true;
-        if (!select_key.empty()) app->pendingRefreshKey = select_key;
-        app->pendingRefreshReset = reset_edit;
-        return;
-    }
-    LauncherJobSpec spec;
-    spec.kind = "refresh";
-    spec.label = L"Refreshing library";
-    spec.retryable = true;
-    spec.keep_retry_state = keep_retry_state;
-    std::wstring export_dir = export_dir_path(app);
-    spec.task = [export_dir, select_key, reset_edit](LauncherJobContext& ctx) {
-        ctx.set_progress(L"Refreshing library & migration…");
-        auto p = std::make_shared<RefreshJobPayload>();
-        p->select_key = select_key;
-        p->reset_edit = reset_edit;
-        p->entries = list_replay_entries(export_dir, true);
-        ctx.set_summary(L"Library refreshed (" + std::to_wstring(p->entries.size()) + L" replays)");
-        ctx.set_payload(p);
-    };
-    submit_launcher_job(app, std::move(spec), true);
-}
-
-void drain_launcher_jobs(App* app) {
-    app->ljobProgress = app->ljobs.progress();
-    auto completions = app->ljobs.drain_completions();
-    for (auto& res : completions) {
-        app->ljobProgress = JobProgressInfo{};
-        app->lastLauncherResult = res;
-        app->haveLastLauncherResult = true;
-        app->lastJobStatus = res.summary;
-        int okc = 0, skipc = 0, failc = 0, cancc = 0;
-        for (const auto& it : res.items) {
-            if (it.cancelled) ++cancc;
-            else if (it.skipped) ++skipc;
-            else if (it.ok) ++okc;
-            else ++failc;
-        }
-        for (const auto& it : res.items) {
-            if (it.ok && !it.skipped) continue;
-            std::wstring msg = it.label.empty() ? utf8_to_wide(it.id) : it.label;
-            msg += it.cancelled ? L" — cancelled" : (it.skipped ? L" — skipped" : L" — failed");
-            log_activity(app, it.cancelled ? ActivitySeverity::Warning : (it.skipped ? ActivitySeverity::Info : ActivitySeverity::Error),
-                         res.kind.empty() ? "job" : res.kind.c_str(), msg, it.message);
-        }
-        std::wstring summary = res.summary;
-        if (summary.empty() && !res.items.empty()) {
-            summary = res.label + L": " + std::to_wstring(okc) + L" ok, " + std::to_wstring(failc) + L" failed" +
-                      (skipc ? (L", " + std::to_wstring(skipc) + L" skipped") : L"") +
-                      (cancc ? (L", " + std::to_wstring(cancc) + L" cancelled") : L"");
-        }
-        if (summary.empty()) summary = res.label;
-        if (res.kind == "stage-import") {
-            auto p = std::static_pointer_cast<StageImportPayload>(res.payload);
-            if (p && !p->result.rows.empty()) {
-                app->stagedRows = std::move(p->result.rows);
-                app->stagedSel = 0;
-                app->stagedScroll = 0;
-                app->importReviewModal = true;
-                load_staged_row_fields(app);
-                app->modalError.clear();
-                app->modalErrorKind = 0;
-                app->statusImportKind = 0;
-                app->statusImport = p->result.message + L" — review before importing.";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 0;
-                log_activity(app, ActivitySeverity::Info, "stage-import", app->statusImport);
-                app->sortMenuOpen = false;
-                app->ctxMenuOpen = false;
-            } else {
-                app->statusImportKind = 2;
-                app->statusImport = L"Add Demo: no importable files/folders found.";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 2;
-                log_activity(app, ActivitySeverity::Warning, "stage-import", app->statusImport);
-            }
-        } else if (res.kind == "refresh") {
-            auto p = std::static_pointer_cast<RefreshJobPayload>(res.payload);
-            size_t nrep = p ? p->entries.size() : 0;
-            if (p) apply_file_list(app, std::move(p->entries), p->select_key, p->reset_edit);
-            if (app->statusImport == L"Refreshing library & migration…") {
-                app->statusImportKind = 1;
-                app->statusImport = L"Library refreshed (" + std::to_wstring(nrep) + L" replays).";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 1;
-            }
-        } else if (res.kind == "import") {
-            auto p = std::static_pointer_cast<ImportJobPayload>(res.payload);
-            std::wstring key;
-            if (p) {
-                for (auto& r : p->results)
-                    if (r.ok && !r.duplicate) {
-                        key = r.library_rel;
-                        break;
-                    }
-            }
-            app->statusImportKind = failc > 0 ? 2 : 1;
-            app->statusImport = L"Import complete: " + std::to_wstring(okc) + L" ok, " + std::to_wstring(skipc) +
-                                L" skipped, " + std::to_wstring(failc) + L" failed" +
-                                (cancc ? (L", " + std::to_wstring(cancc) + L" cancelled") : L"") + (key.empty() ? L"." : L".");
-            app->detailsStatus = app->statusImport;
-            app->detailsStatusKind = failc > 0 ? 2 : (cancc > 0 ? 0 : 1);
-            log_activity(app, failc > 0 ? ActivitySeverity::Warning : ActivitySeverity::Success, "import",
-                         L"Import complete", L"ok=" + std::to_wstring(okc) + L" skipped=" + std::to_wstring(skipc) +
-                                                    L" failed=" + std::to_wstring(failc));
-            // Keep retryable failures visible: do not start an automatic follow-up
-            // sync job that would replace the failed import as the queue's last
-            // result (and hide the Retry Failed action). Retry success or a clean
-            // import syncs as before.
-            if (failc == 0 && cancc == 0) request_sync_library_job(app, false);
-            refresh_file_list(app, key, false, true);
-        } else if (res.kind == "export") {
-            auto p = std::static_pointer_cast<ExportJobPayload>(res.payload);
-            int keep = 0, repl = 0, canc = 0, succ = 0;
-            std::wstring detail;
-            if (p) {
-                for (const auto& r : p->results) {
-                    if (r.ok && r.outcome == "keep-both") ++keep;
-                    else if (r.ok && r.outcome == "replaced") ++repl;
-                    else if (r.cancelled) ++canc;
-                    else if (r.ok) ++succ;
-                    if (!detail.empty()) detail += L" · ";
-                    detail += (r.display_name.empty() ? r.requested_bundle_dir : r.display_name) +
-                              L": " + utf8_to_wide(r.outcome.empty() ? (r.ok ? "ok" : "error") : r.outcome) +
-                              (r.error.empty() ? L"" : L" (" + utf8_to_wide(r.error) + L")");
-                }
-            }
-            app->statusImportKind = (failc > 0 || canc > 0) ? 2 : 1;
-            app->statusImport = L"Export complete: " + std::to_wstring(okc) + L" ok" +
-                                (keep ? (L" (" + std::to_wstring(keep) + L" kept both)") : L"") +
-                                (repl ? (L" (" + std::to_wstring(repl) + L" replaced)") : L"") +
-                                (skipc ? (L", " + std::to_wstring(skipc) + L" skipped") : L"") +
-                                (failc ? (L", " + std::to_wstring(failc) + L" failed") : L"") +
-                                (cancc ? (L", " + std::to_wstring(cancc) + L" cancelled") : L"");
-            app->detailsStatus = app->statusImport;
-            app->detailsStatusKind = (failc > 0 || canc > 0) ? 2 : 1;
-            log_activity(app, (failc > 0 || canc > 0) ? ActivitySeverity::Warning : ActivitySeverity::Success, "export",
-                         L"Batch export complete", detail);
-            if (p && !app->batchExportDest.empty()) {
-                // remember last export destination (persisted preference)
-                app->uiPrefs.last_export_dir = app->batchExportDest;
-                save_cfg(app);
-            }
-            refresh_file_list(app, L"", false, true);
-        } else if (res.kind == "delete") {
-            app->statusImportKind = failc > 0 ? 2 : 1;
-            app->statusImport = L"Delete complete: " + std::to_wstring(okc) + L" deleted, " + std::to_wstring(skipc) +
-                                L" skipped, " + std::to_wstring(failc) + L" failed";
-            app->detailsStatus = app->statusImport;
-            app->detailsStatusKind = failc > 0 || skipc > 0 ? 2 : 1;
-            for (const auto& it : res.items) {
-                if (it.ok || it.skipped) continue;
-                app->detailsStatus += L" — " + it.label + L": " + it.message;
-                break;
-            }
-            if (skipc > 0 && failc == 0) {
-                for (const auto& it : res.items) {
-                    if (!it.skipped) continue;
-                    app->detailsStatus = it.label + L": " + it.message;
-                    app->statusImport = L"Delete cancelled/skipped for \"" + it.label + L"\": " + it.message;
-                    break;
-                }
-            }
-            log_activity(app, failc > 0 ? ActivitySeverity::Warning : ActivitySeverity::Success, "delete",
-                         L"Batch delete complete", L"deleted=" + std::to_wstring(okc) + L" skipped=" +
-                                                        std::to_wstring(skipc) + L" failed=" + std::to_wstring(failc));
-            refresh_file_list(app, L"", false, true);
-        } else if (res.kind == "sync") {
-            auto p = std::static_pointer_cast<SyncJobPayload>(res.payload);
-            if (p) {
-                const SyncOfflineResult& sr = p->result;
-                // Automatic post-import sync stays quiet when it fully succeeds so
-                // the import summary remains readable (and retryable failures keep
-                // their Retry Failed action). Manual sync and any sync problem
-                // still report their own status.
-                bool auto_quiet = !p->manual && !sr.cancelled && !sr.skipped_running && sr.failed == 0;
-                int skind = 1;
-                std::wstring smsg;
-                if (sr.cancelled) {
-                    skind = 0;
-                    smsg = L"Sync cancelled safely — completed demos remain imported.";
-                } else if (sr.skipped_running) {
-                    skind = 2;
-                    smsg = sr.skipped_stale_marker
-                               ? L"Sync skipped: stale Play Offline marker — Clear Stale Marker in Settings."
-                               : L"Sync skipped: Play Offline/OpenWatch is running — close it first.";
-                } else if (sr.failed > 0) {
-                    skind = 2;
-                    smsg = L"Sync: " + std::to_wstring(sr.added) + L" added, " +
-                           std::to_wstring(sr.repaired) + L" repaired, " + std::to_wstring(sr.failed) + L" failed";
-                } else if (sr.added > 0 || sr.repaired > 0) {
-                    skind = 1;
-                    smsg = L"Synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline store" +
-                           (sr.repaired ? (L" (" + std::to_wstring(sr.repaired) + L" repaired)") : L"") +
-                           (sr.already ? (L" (" + std::to_wstring(sr.already) + L" already present)") : L"") + L".";
-                } else {
-                    skind = 1;
-                    smsg = L"Play Offline store is up to date (" + std::to_wstring(sr.already) + L" already present).";
-                }
-                if (!auto_quiet) {
-                    app->statusImportKind = skind;
-                    app->statusImport = smsg;
-                    app->detailsStatus = smsg;
-                    app->detailsStatusKind = skind;
-                }
-                log_activity(app, sr.failed > 0 || sr.skipped_running ? ActivitySeverity::Warning : ActivitySeverity::Success,
-                             "sync", auto_quiet ? L"Play Offline sync complete (automatic)" : smsg,
-                             utf8_to_wide(sr.error.empty() ? sr.skipped_reason : sr.error));
-            }
-            refresh_file_list(app, L"", false, true);
-        } else if (res.kind == "metadata" || res.kind == "repair-meta") {
-            auto p = std::static_pointer_cast<MetaJobPayload>(res.payload);
-            if (p) {
-                if (p->updated > 0 && !p->undo.empty()) {
-                    p->undo.label = p->label + L" (" + std::to_wstring(p->updated) + L" replay" +
-                                    (p->updated == 1 ? L")" : L"s)");
-                    app->undo.push(p->undo);
-                }
-                app->statusImportKind = failc > 0 ? 2 : 1;
-                app->statusImport = (res.kind == "repair-meta" ? L"Metadata repair: " : (p->label.empty() ? L"Metadata update: " : p->label + L": ")) +
-                                    std::to_wstring(okc) + L" updated" +
-                                    (failc ? (L", " + std::to_wstring(failc) + L" failed") : L"") +
-                                    (cancc ? (L", " + std::to_wstring(cancc) + L" cancelled") : L"") + L".";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = failc > 0 ? 2 : 1;
-                log_activity(app, failc > 0 ? ActivitySeverity::Warning : ActivitySeverity::Success, res.kind.c_str(),
-                             app->statusImport, res.summary);
-                refresh_file_list(app, p->select_key, false, true);
-            }
-        } else if (res.kind == "check-live") {
-            auto p = std::static_pointer_cast<CheckLiveJobPayload>(res.payload);
-            app->statusImportKind = failc > 0 ? 2 : 1;
-            app->statusImport = L"Check Live: " + std::to_wstring(okc) + L" checked" +
-                                (p ? (L" (" + std::to_wstring(p->live) + L" live, " + std::to_wstring(p->expired) +
-                                      L" expired)") : L"") +
-                                (failc ? (L", " + std::to_wstring(failc) + L" failed") : L"");
-            app->detailsStatus = app->statusImport;
-            app->detailsStatusKind = failc > 0 ? 2 : 1;
-            log_activity(app, failc > 0 ? ActivitySeverity::Warning : ActivitySeverity::Success, "check-live",
-                         app->statusImport, res.summary);
-            refresh_file_list(app, L"", false, true);
-        } else {
-            app->statusImportKind = failc > 0 ? 2 : 1;
-            app->statusImport = summary;
-            app->detailsStatus = summary;
-            app->detailsStatusKind = failc > 0 ? 2 : 1;
-            log_activity(app, failc > 0 ? ActivitySeverity::Warning : ActivitySeverity::Success,
-                         res.kind.empty() ? "job" : res.kind.c_str(), summary, res.error.empty() ? std::wstring() : utf8_to_wide(res.error));
-        }
-        refresh_ui(app);
-    }
-    // Coalesced refresh requested while a job was running.
-    if (app->pendingRefresh && app->ljobs.pending() == 0 && !app->jobs.busy()) {
-        std::wstring k = app->pendingRefreshKey;
-        bool r = app->pendingRefreshReset;
-        bool keep = app->pendingRefreshKeepRetry;
-        app->pendingRefresh = false;
-        app->pendingRefreshKey.clear();
-        app->pendingRefreshKeepRetry = false;
-        refresh_file_list(app, k, r, keep);
-    }
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
 }
 
 std::wstring& active_edit_text(App* app) { return app->activeEdit == 2 ? app->editDate : app->editName; }
@@ -1850,7 +1301,7 @@ bool commit_edit(App* app) {
     }
     ReplayRow* target = nullptr;
     for (auto& row : app->rows) {
-        if (!row.live_only && !row.entry.file.partial && iequals_w(row.key, plan.raw_key)) {
+        if (!row.live_only && !row.store_only && !row.entry.file.partial && iequals_w(row.key, plan.raw_key)) {
             target = &row;
             break;
         }
@@ -1862,8 +1313,6 @@ bool commit_edit(App* app) {
         return false;
     }
     ReplayMeta& m = target->entry.meta;
-    std::string undo_before;
-    bool undo_had_before = read_meta_bytes(m.meta_path, undo_before, nullptr);
     m.display_name = plan.name;
     m.happened_at = plan.iso_utc;
     m.updated_utc = now_iso();
@@ -1876,19 +1325,6 @@ bool commit_edit(App* app) {
         app->detailsStatusKind = 2;
         app->editModel.set_error(app->detailsStatus);
         return false;
-    }
-    if (undo_had_before) {
-        std::string undo_after;
-        if (read_meta_bytes(m.meta_path, undo_after, nullptr) && undo_after != undo_before) {
-            UndoRecord rec;
-            rec.label = L"Edit Name/Date";
-            UndoFileChange ch;
-            ch.meta_path = m.meta_path;
-            ch.before = undo_before;
-            ch.after = undo_after;
-            rec.files.push_back(std::move(ch));
-            app->undo.push(std::move(rec));
-        }
     }
     m.has_meta_file = true;
     std::wstring saved_key = target->key;
@@ -1913,10 +1349,90 @@ void perform_delete_confirmed(App* app) {
     app->confirmPartial = false;
     app->focusAct = 0;
     app->focusParam = 0;
-    if (target.key.empty()) return;
-    submit_delete_targets(app, {target});
+
+    // Resolve ONLY the captured stable key + identity against the current
+    // library entries (never the current selection/row index).
+    std::vector<ReplayEntry> fresh = list_replay_entries(export_dir_path(app), false);
+    int idx = -1;
+    DeleteTargetState st = resolve_delete_target(fresh, target, &idx);
+    if (st != DeleteTargetState::Ok || idx < 0 || (size_t)idx >= fresh.size()) {
+        bool missing = (st == DeleteTargetState::Missing);
+        std::wstring nm = target.display_name.empty() ? target.key : target.display_name;
+        std::wstring msg = missing
+                               ? (L"Delete cancelled: \"" + nm + L"\" is no longer in the library. Nothing was deleted.")
+                               : (L"Delete cancelled: \"" + nm + L"\" changed identity since the dialog opened. Nothing was deleted.");
+        app->detailsStatus = msg;
+        app->detailsStatusKind = 2;
+        app->statusImportKind = 2;
+        app->statusImport = msg;
+        log_activity(app, ActivitySeverity::Warning, "delete",
+                     missing ? L"Delete cancelled: target missing" : L"Delete cancelled: target identity changed",
+                     nm);
+        edit_detach_ui(app);
+        refresh_file_list(app, L"", false);
+        refresh_ui(app);
+        return;
+    }
+    const ReplayEntry& ent = fresh[(size_t)idx];
+    ExportFile ef = ent.file;
+    std::wstring nm = ent.meta.display_name;
+    std::wstring del_key = ent.file.name;
+    bool was_partial = ef.partial;
+    if (!was_partial && offline_server_running_ui(app)) {
+        bool stale = stale_admin_marker_ui(app);
+        app->detailsStatus = stale ? L"Delete refused: stale Play Offline marker exists — clear it in Settings to recover."
+                                   : L"Delete refused: close Play Offline/game first.";
+        app->detailsStatusKind = 2;
+        app->statusImportKind = 2;
+        app->statusImport = stale
+                                ? L"Delete refused: stale Play Offline marker (state\\local\\admin.json) exists but OpenWatch "
+                                  L"is not running — click Clear Stale Marker in Settings, then retry."
+                                : L"Delete refused: close Play Offline/game first so its Play Offline copy can be removed too.";
+        refresh_ui(app);
+        return;
+    }
+    DeleteDemoResult dr = delete_library_demo(state_dir_path(app), export_dir_path(app), ef, ent.meta.match_id, false);
+    if (dr.ok) {
+        app->editModel.drafts.erase(EditDraftModel::normalize_key(del_key));
+        if (app->editModel.has_active && iequals_w(app->editModel.active.key, del_key)) app->editModel.revert_active();
+    }
+    edit_detach_ui(app);
+    refresh_file_list(app);
+    if (dr.ok) {
+        if (!dr.warning.empty()) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Deleted library copy \"" + nm + L"\", but Play Offline cleanup failed: " +
+                                utf8_to_wide(dr.warning);
+            app->detailsStatus = app->statusImport;
+            app->detailsStatusKind = 2;
+        } else {
+            app->statusImportKind = 1;
+            app->statusImport = was_partial ? (L"Deleted partial \"" + nm + L"\" — complete copy kept if present.")
+                                            : (L"Deleted library copy \"" + nm + L"\"" +
+                                               (dr.store_removed ? L" and its Play Offline copy." : L"."));
+            app->detailsStatus = was_partial ? L"Partial deleted." : L"Library copy deleted.";
+            app->detailsStatusKind = 1;
+        }
+    } else {
+        app->statusImportKind = 2;
+        app->statusImport = dr.refused_running ? L"Delete refused: close Play Offline/game first."
+                                               : (L"Delete failed: " + utf8_to_wide(dr.error));
+        app->detailsStatus = app->statusImport;
+        app->detailsStatusKind = 2;
+    }
+    if (dr.ok && dr.warning.empty()) {
+        log_activity(app, ActivitySeverity::Success, "delete",
+                     was_partial ? (L"Deleted partial \"" + nm + L"\"") : (L"Deleted library copy \"" + nm + L"\""),
+                     dr.store_removed ? L"Play Offline copy removed" : L"");
+    } else if (dr.ok) {
+        log_activity(app, ActivitySeverity::Warning, "delete", L"Deleted library copy \"" + nm + L"\"",
+                     utf8_to_wide(dr.warning));
+    } else {
+        log_activity(app, ActivitySeverity::Error, "delete", L"Delete failed", utf8_to_wide(dr.error));
+    }
     refresh_ui(app);
 }
+
 // ===========================================================================
 // OpenWatch child process + overlay
 // ===========================================================================
@@ -1938,6 +1454,20 @@ bool start_openwatch_child(App* app, std::wstring& err) {
     if (!dir_exists(state)) CreateDirectoryW(state.c_str(), nullptr);
     if (!dir_exists(state)) {
         err = L"Cannot create state directory: " + state;
+        return false;
+    }
+    // Launch safety: depth capture requires the game's Video Settings Render
+    // Scale at 100%. Block before touching settings/starting OpenWatch if not.
+    RenderScaleCheck rscale = check_render_scale_100();
+    if (!rscale.ok) {
+        err = rscale.error;
+        return false;
+    }
+    // Apply (or restore) the reversible 21:9 window settings before the game starts.
+    Play219SettingsResult s219 = configure_play_21_9_settings(app->base, app->cfg.play_21_9,
+                                                              GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    if (!s219.ok) {
+        err = s219.error;
         return false;
     }
     std::wstring logdir = resolve_path(app->base, app->cfg.log_dir.empty() ? kDefaultLogDir : app->cfg.log_dir);
@@ -2371,6 +1901,34 @@ void start_harvest_worker(App* app, bool force) {
     });
 }
 
+void start_extract_recording_worker(App* app, const std::string& match_id) {
+    if (app->jobs.busy()) return;
+    ensure_anim_timer(app);
+    std::wstring state = state_dir_path(app);
+    std::wstring out = export_dir_path(app);
+    app->detailsStatus = L"Extracting recording to library…";
+    app->detailsStatusKind = 0;
+    refresh_ui(app);
+    app->jobs.submit(JobKind::LocalHarvest, [app, state, out, match_id](JobContext& ctx) {
+        WorkerOutcome o;
+        o.op = 5;
+        o.has_harvest = true;
+        o.harvest_single = true;
+        o.harvest_select_key = utf8_to_wide(match_id) + L"\\replay.prp";
+        o.harvest = harvest_local_replays(state, out, false, app->jobs.cancel_flag(),
+                                          [app](const std::wstring& s) { app->post_progress(s); }, match_id);
+        for (const auto& it : o.harvest.items) {
+            bool ok = it.status != "failed";
+            bool skipped = it.status == "skipped";
+            ctx.add_item(it.match_id, utf8_to_wide(it.dest_file.empty() ? it.source_file : it.dest_file), ok,
+                         utf8_to_wide(it.error), skipped);
+        }
+        if (!o.harvest.ok && !o.harvest.error.empty())
+            ctx.set_summary(L"Extract failed: " + utf8_to_wide(o.harvest.error));
+        finish_worker(app, std::move(o));
+    });
+}
+
 void auto_harvest_if_needed(App* app) {
     if (!app->cfg.harvest_local_auto) return;
     if (app->jobs.busy()) return;
@@ -2639,6 +2197,10 @@ void on_play_offline(App* app) {
     }
     app->footer_note.clear();
     std::wstring started = L"OpenWatch started (PID " + std::to_wstring(app->childPid) + L") — waiting for the game…";
+    if (app->cfg.play_21_9) {
+        Play219Resolution r = pick_play_21_9_resolution(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        started += L" | 21:9 settings: Windowed " + std::to_wstring(r.width) + L"x" + std::to_wstring(r.height);
+    }
     if (sr.added > 0) started += L" · synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline";
     if (sr.skipped_running && !sr.skipped_reason.empty())
         started += L" · sync skipped: " + truncate_text(utf8_to_wide(sr.skipped_reason), 90);
@@ -2698,7 +2260,7 @@ void play_in_editor(App* app) {
         return;
     }
     const ReplayRow* row = selected_row(app);
-    if (!row || row->live_only || row->entry.file.partial || row->entry.file.full_path.empty()) {
+    if (!row || row->live_only || row->store_only || row->entry.file.partial || row->entry.file.full_path.empty()) {
         app->statusImportKind = 2;
         app->statusImport = L"Play in Editor: select a complete library replay first.";
         refresh_ui(app);
@@ -2732,15 +2294,6 @@ struct ComDialogScope {
     }
 };
 
-void set_dialog_initial_folder(IFileOpenDialog* dlg, const std::wstring& dir) {
-    if (!dlg || dir.empty() || !dir_exists(dir)) return;
-    IShellItem* item = nullptr;
-    if (SUCCEEDED(SHCreateItemFromParsingName(dir.c_str(), nullptr, IID_PPV_ARGS(&item))) && item) {
-        dlg->SetFolder(item);
-        item->Release();
-    }
-}
-
 std::vector<std::wstring> pick_demo_files(App* app) {
     std::vector<std::wstring> out;
     ComDialogScope com;
@@ -2751,7 +2304,6 @@ std::vector<std::wstring> pick_demo_files(App* app) {
         if (SUCCEEDED(dlg->GetOptions(&opts)))
             dlg->SetOptions(opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM |
                             FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-        set_dialog_initial_folder(dlg, app ? app->uiPrefs.last_import_dir : L"");
         dlg->SetTitle(L"Choose replay .prp files");
         COMDLG_FILTERSPEC types[] = {{L"Replay files (*.prp)", L"*.prp"}, {L"All files (*.*)", L"*.*"}};
         dlg->SetFileTypes(ARRAYSIZE(types), types);
@@ -2782,75 +2334,7 @@ std::vector<std::wstring> pick_demo_files(App* app) {
     return out;
 }
 
-std::vector<std::wstring> pick_folders_dialog(App* app, const wchar_t* title, const std::wstring& initial_dir) {
-    std::vector<std::wstring> out;
-    ComDialogScope com;
-    IFileOpenDialog* dlg = nullptr;
-    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg));
-    if (SUCCEEDED(hr) && dlg) {
-        DWORD opts = 0;
-        if (SUCCEEDED(dlg->GetOptions(&opts)))
-            dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST |
-                            FOS_NOCHANGEDIR);
-        set_dialog_initial_folder(dlg, initial_dir);
-        if (title && *title) dlg->SetTitle(title);
-        hr = dlg->Show(app ? app->hwnd : nullptr);
-        if (SUCCEEDED(hr)) {
-            IShellItemArray* items = nullptr;
-            if (SUCCEEDED(dlg->GetResults(&items)) && items) {
-                DWORD count = 0;
-                if (SUCCEEDED(items->GetCount(&count))) {
-                    for (DWORD i = 0; i < count; ++i) {
-                        IShellItem* item = nullptr;
-                        if (FAILED(items->GetItemAt(i, &item)) || !item) continue;
-                        PWSTR path = nullptr;
-                        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
-                            out.push_back(path);
-                            CoTaskMemFree(path);
-                        }
-                        item->Release();
-                    }
-                }
-                items->Release();
-            }
-        }
-        dlg->Release();
-    }
-    return out;
-}
-
-std::wstring pick_exe_dialog(App* app, const wchar_t* title, const std::wstring& initial_path) {
-    std::wstring out;
-    ComDialogScope com;
-    IFileOpenDialog* dlg = nullptr;
-    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg));
-    if (SUCCEEDED(hr) && dlg) {
-        DWORD opts = 0;
-        if (SUCCEEDED(dlg->GetOptions(&opts)))
-            dlg->SetOptions(opts | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-        if (!initial_path.empty()) set_dialog_initial_folder(dlg, dir_exists(initial_path) ? initial_path : parent_dir(initial_path));
-        if (title && *title) dlg->SetTitle(title);
-        COMDLG_FILTERSPEC types[] = {{L"Executable files (*.exe)", L"*.exe"}, {L"All files (*.*)", L"*.*"}};
-        dlg->SetFileTypes(ARRAYSIZE(types), types);
-        dlg->SetFileTypeIndex(1);
-        hr = dlg->Show(app ? app->hwnd : nullptr);
-        if (SUCCEEDED(hr)) {
-            IShellItem* item = nullptr;
-            if (SUCCEEDED(dlg->GetResult(&item)) && item) {
-                PWSTR path = nullptr;
-                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
-                    out = path;
-                    CoTaskMemFree(path);
-                }
-                item->Release();
-            }
-        }
-        dlg->Release();
-    }
-    return out;
-}
-
-std::wstring pick_folder_dialog(App* app, const wchar_t* title, const std::wstring& initial_dir = L"") {
+std::wstring pick_folder_dialog(App* app, const wchar_t* title) {
     std::wstring out;
     ComDialogScope com;
     IFileOpenDialog* dlg = nullptr;
@@ -2859,7 +2343,6 @@ std::wstring pick_folder_dialog(App* app, const wchar_t* title, const std::wstri
         DWORD opts = 0;
         if (SUCCEEDED(dlg->GetOptions(&opts)))
             dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-        set_dialog_initial_folder(dlg, initial_dir);
         if (title && *title) dlg->SetTitle(title);
         hr = dlg->Show(app->hwnd);
         if (SUCCEEDED(hr)) {
@@ -2878,8 +2361,6 @@ std::wstring pick_folder_dialog(App* app, const wchar_t* title, const std::wstri
     return out;
 }
 
-void request_stage_import(App* app, std::vector<std::wstring> paths, bool recursive);
-
 void on_add_demo_paths(App* app, std::vector<std::wstring> paths) {
     if (any_modal_open(app)) {
         app->statusImportKind = 2;
@@ -2887,12 +2368,7 @@ void on_add_demo_paths(App* app, std::vector<std::wstring> paths) {
         refresh_ui(app);
         return;
     }
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add Demo: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
+    if (app->jobs.busy()) return;
     std::vector<std::wstring> filtered;
     for (auto& p : paths) {
         if (p.empty()) continue;
@@ -2908,7 +2384,7 @@ void on_add_demo_paths(App* app, std::vector<std::wstring> paths) {
         return;
     }
     app->footer_note.clear();
-    request_stage_import(app, filtered, app->importRecursive);
+    start_add_demo_worker(app, filtered, false, false);
 }
 
 void finish_export_bundle(App* app, const ExportBundleResult& br, const std::wstring& key) {
@@ -2953,32 +2429,28 @@ void finish_export_bundle(App* app, const ExportBundleResult& br, const std::wst
 }
 
 void execute_export_bundle(App* app, ExportCollisionPolicy policy) {
-    ExportFile f = app->exportPendingFile;
-    std::wstring dest = app->exportPendingDest;
+    ExportBundleOptions opt;
+    opt.policy = policy;
+    ExportBundleResult br =
+        export_replay_bundle_ex(export_dir_path(app), app->exportPendingFile, app->exportPendingDest, opt);
     std::wstring key = app->exportPendingKey;
-    std::wstring name = app->exportPendingName;
     app->exportCollisionModal = false;
     app->exportCollisionStage = 0;
-    if (key.empty()) key = f.name;
-    if (name.empty()) name = f.name;
-    submit_export_job(app, {f}, {key}, {name}, dest, policy);
+    finish_export_bundle(app, br, key);
 }
 
 void on_export_bundle_clicked(App* app) {
     if (app->jobs.busy()) return;
     const ReplayRow* row = selected_row(app);
-    if (!row || row->live_only || row->entry.file.partial) {
+    if (!row || row->live_only || row->store_only || row->entry.file.partial) {
         app->statusImportKind = 2;
         app->statusImport = L"Export Bundle: select a complete library replay first.";
         refresh_ui(app);
         return;
     }
     ReplayRow copy = *row;
-    std::wstring dest =
-        pick_folder_dialog(app, L"Choose folder to export bundle into", app->uiPrefs.last_export_dir);
+    std::wstring dest = pick_folder_dialog(app, L"Choose folder to export bundle into");
     if (dest.empty()) return;
-    app->uiPrefs.last_export_dir = dest;
-    save_cfg(app);
     ExportBundleResult pf = preflight_export_bundle(export_dir_path(app), copy.entry.file, dest);
     if (!pf.ok) {
         app->statusImportKind = 2;
@@ -3016,7 +2488,9 @@ void on_export_bundle_clicked(App* app) {
 void on_open_selected_folder(App* app) {
     std::wstring dir = export_dir_path(app);
     const ReplayRow* row = selected_row(app);
-    if (row && !row->live_only) {
+    if (row && row->store_only) {
+        dir = join_path(join_path(state_dir_path(app), L"local"), L"replays");
+    } else if (row && !row->live_only) {
         if (!row->entry.file.folder.empty()) dir = row->entry.file.folder;
         else dir = parent_dir(row->entry.file.full_path);
     }
@@ -3028,6 +2502,12 @@ void on_check_live_clicked(App* app) {
     if (app->jobs.busy()) return;
     const ReplayRow* row = selected_row(app);
     if (!row) return;
+    if (row->store_only) {
+        app->detailsStatus = L"Check Live: this recording has no live origin.";
+        app->detailsStatusKind = 2;
+        refresh_ui(app);
+        return;
+    }
     if (row->live_only) {
         if (row->live.root.empty()) {
             app->detailsStatus = L"Check Live: no live root known for this replay.";
@@ -3043,6 +2523,12 @@ void on_check_live_clicked(App* app) {
             refresh_ui(app);
             return;
         }
+        if (is_local_offline_root(row->entry.meta.live_origin.root)) {
+            app->detailsStatus = L"Check Live: local Play Offline source is not a live server.";
+            app->detailsStatusKind = 0;
+            refresh_ui(app);
+            return;
+        }
         start_check_live_worker(app, false, row->entry.file, row->entry.meta.match_id,
                                 utf8_to_wide(row->entry.meta.live_origin.root), row->key);
     }
@@ -3052,6 +2538,12 @@ void on_harvest_selected_clicked(App* app) {
     if (app->jobs.busy()) return;
     const ReplayRow* row = selected_row(app);
     if (!row) return;
+    if (row->store_only) {
+        app->detailsStatus = L"Harvest Replay: use Extract to Library for a Play Offline recording.";
+        app->detailsStatusKind = 0;
+        refresh_ui(app);
+        return;
+    }
     if (row->live_only) {
         if (!row->live.verified || row->live.root.empty()) return;
         start_strict_harvest_worker(app, row->live.match_id, utf8_to_wide(row->live.root), true);
@@ -3059,6 +2551,12 @@ void on_harvest_selected_clicked(App* app) {
         if (!row->entry.meta.live_origin.present || row->entry.meta.live_origin.root.empty()) {
             app->detailsStatus = L"Harvest Replay: this replay has no live origin.";
             app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+        if (is_local_offline_root(row->entry.meta.live_origin.root)) {
+            app->detailsStatus = L"Harvest Replay: local Play Offline source is not a live server.";
+            app->detailsStatusKind = 0;
             refresh_ui(app);
             return;
         }
@@ -3072,6 +2570,24 @@ void on_harvest_selected_clicked(App* app) {
         }
         start_strict_harvest_worker(app, match, utf8_to_wide(row->entry.meta.live_origin.root), true);
     }
+}
+
+void on_extract_recording_clicked(App* app) {
+    if (app->jobs.busy()) return;
+    const ReplayRow* row = selected_row(app);
+    if (!row || !row->store_only) {
+        app->detailsStatus = L"Extract to Library: select a Play Offline recording first.";
+        app->detailsStatusKind = 2;
+        refresh_ui(app);
+        return;
+    }
+    if (!row->store_healthy) {
+        app->detailsStatus = L"Extract to Library: store copy is missing or damaged.";
+        app->detailsStatusKind = 2;
+        refresh_ui(app);
+        return;
+    }
+    start_extract_recording_worker(app, row->store_entry.match_id);
 }
 
 void on_tab_changed(App* app, int tab) {
@@ -3294,19 +2810,25 @@ void on_worker_done(App* app) {
             app->liveScanInfo = L"Game process changed during scan — scan again.";
             app->liveScanStatus.clear();
         } else {
-            app->liveMatches = r.matches;
+            // Local Play Offline store roots are never live matches/rows.
+            std::vector<LiveMatch> kept;
+            for (const auto& m : r.matches) {
+                if (m.verified && is_local_offline_root(m.root)) continue;
+                kept.push_back(m);
+            }
+            app->liveMatches = kept;
             app->liveRoots = r.roots;
             app->liveScanned = true;
             app->liveScannedPid = r.pid;
             app->liveScanStatus.clear();
             size_t verified = 0;
-            for (const auto& m : r.matches)
+            for (const auto& m : kept)
                 if (m.verified) ++verified;
             std::wstring info = L"Scanned " + fmt_w(L"%.1f MB", r.mb_scanned) + L" in " + fmt_w(L"%.2f s", r.scan_sec) +
-                                L" · " + std::to_wstring(r.matches.size()) + L" replay id" +
-                                (r.matches.size() == 1 ? L"" : L"s") + L" · " + std::to_wstring(verified) + L" verified";
+                                L" · " + std::to_wstring(kept.size()) + L" replay id" +
+                                (kept.size() == 1 ? L"" : L"s") + L" · " + std::to_wstring(verified) + L" verified";
             app->liveScanInfo = info;
-            app->liveScanKind = r.matches.empty() ? 0 : (verified > 0 ? 2 : 3);
+            app->liveScanKind = kept.empty() ? 0 : (verified > 0 ? 2 : 3);
             app->liveSel = -1;
             for (size_t i = 0; i < app->liveMatches.size(); ++i) {
                 if (app->liveMatches[i].verified) {
@@ -3318,12 +2840,13 @@ void on_worker_done(App* app) {
             app->liveHarvestKind = 0;
             app->liveScroll = 0;
             // Sync verified/expired live origins into library meta (preserves names/dates/unknown fields).
-            for (const auto& lm : r.matches) {
+            for (const auto& lm : kept) {
                 if (!lm.verified && lm.status != "expired") continue;
+                if (is_local_offline_root(lm.root)) continue;
                 const ReplayEntry* le = library_entry_for_match(app, lm.match_id, true);
                 if (!le) continue;
                 std::string root = lm.verified ? lm.root : (le->meta.live_origin.present ? le->meta.live_origin.root : lm.root);
-                if (root.empty()) continue;
+                if (root.empty() || is_local_offline_root(root)) continue;
                 set_live_origin_for_entry(export_dir_path(app), le->file, root, lm.match_id,
                                           lm.verified ? "live" : "expired", nullptr);
             }
@@ -3464,7 +2987,44 @@ void on_worker_done(App* app) {
     }
     if (o.has_harvest) {
         const HarvestSummary& hs = o.harvest;
-        if (!hs.ok) {
+        if (o.harvest_single) {
+            if (!hs.ok) {
+                std::wstring err = utf8_to_wide(hs.error.empty() ? std::string("unknown error") : hs.error);
+                app->statusHarvest = L"Extract failed: " + err;
+                app->statusImportKind = 2;
+                app->statusImport = L"Extract to Library failed: " + err;
+                refresh_file_list(app, L"", false);
+                app->detailsStatus = app->statusImport;
+                app->detailsStatusKind = 2;
+            } else if (hs.items.empty()) {
+                app->statusHarvest = L"Local replays: recording not found in Play Offline store";
+                app->statusImportKind = 2;
+                app->statusImport = L"Extract to Library failed: recording not found in Play Offline store.";
+                app->detailsStatus = app->statusImport;
+                app->detailsStatusKind = 2;
+            } else {
+                const HarvestItem& it = hs.items[0];
+                if (it.status == "exported" || it.status == "skipped") {
+                    std::wstring msg = it.status == "exported"
+                                           ? (L"Extracted to library: " + utf8_to_wide(it.dest_file))
+                                           : std::wstring(L"Recording already in library (identical copy kept)");
+                    app->statusHarvest = L"Local replays: " + msg;
+                    app->statusImportKind = 1;
+                    app->statusImport = msg;
+                    refresh_file_list(app, o.harvest_select_key, false);
+                    app->detailsStatus = msg;
+                    app->detailsStatusKind = 1;
+                } else {
+                    std::wstring err = utf8_to_wide(it.error.empty() ? std::string("extract failed") : it.error);
+                    app->statusHarvest = L"Local replays: extract failed - " + err;
+                    app->statusImportKind = 2;
+                    app->statusImport = L"Extract to Library failed: " + err;
+                    refresh_file_list(app, L"", false);
+                    app->detailsStatus = app->statusImport;
+                    app->detailsStatusKind = 2;
+                }
+            }
+        } else if (!hs.ok) {
             app->statusHarvest = L"Local harvest: FAILED - " +
                                  utf8_to_wide(hs.error.empty() ? std::string("unknown error") : hs.error);
         } else if (hs.total == 0) {
@@ -3607,1017 +3167,6 @@ void on_worker_done(App* app) {
 // ===========================================================================
 // Action dispatch (mouse / keyboard)
 // ===========================================================================
-// ===========================================================================
-// v1.5 creator workflow helpers: selection, staged import, modals, batch jobs, undo
-// ===========================================================================
-void collect_selected_entries(App* app, bool complete_only, bool healthy_only, std::vector<ReplayEntry>& out,
-                              std::vector<std::wstring>& keys) {
-    out.clear();
-    keys.clear();
-    for (const auto& e : app->replays) {
-        if (!app->libSelection.is_selected(e.file.name)) continue;
-        if (complete_only && e.file.partial) continue;
-        if (healthy_only && (e.meta.meta_invalid || e.meta.meta_unreadable)) continue;
-        out.push_back(e);
-        keys.push_back(e.file.name);
-    }
-}
-
-std::wstring selected_primary_key(App* app) { return app->libSelection.selected_key; }
-
-// ---- staged import review ---------------------------------------------------
-void load_staged_row_fields(App* app) {
-    modal_begin_fields(app);
-    if (app->stagedSel < 0 || (size_t)app->stagedSel >= app->stagedRows.size()) return;
-    const StagedImportRow& r = app->stagedRows[(size_t)app->stagedSel];
-    modal_set_field(app, ACT_IMPORT_REVIEW_NAME, r.proposed_name);
-    modal_set_field(app, ACT_IMPORT_REVIEW_DATE, r.proposed_date);
-    modal_focus_field(app, ACT_IMPORT_REVIEW_NAME);
-}
-
-bool commit_staged_row_fields(App* app) {
-    if (app->stagedSel < 0 || (size_t)app->stagedSel >= app->stagedRows.size()) return true;
-    if (app->modalActiveField != ACT_IMPORT_REVIEW_NAME && app->modalActiveField != ACT_IMPORT_REVIEW_DATE) {
-        // Fields may still hold valid values; validate them as well.
-    }
-    StagedImportRow& r = app->stagedRows[(size_t)app->stagedSel];
-    std::wstring nm = modal_field(app, ACT_IMPORT_REVIEW_NAME);
-    std::wstring dt = modal_field(app, ACT_IMPORT_REVIEW_DATE);
-    std::wstring err;
-    if (!staged_import_row_edit(r, nm, dt, err)) {
-        app->modalError = err;
-        app->modalErrorKind = 2;
-        return false;
-    }
-    app->modalFields[ACT_IMPORT_REVIEW_NAME] = r.proposed_name;
-    app->modalFields[ACT_IMPORT_REVIEW_DATE] = r.proposed_date;
-    app->modalInitialFields[ACT_IMPORT_REVIEW_NAME] = r.proposed_name;
-    app->modalInitialFields[ACT_IMPORT_REVIEW_DATE] = r.proposed_date;
-    app->modalError.clear();
-    app->modalErrorKind = 0;
-    return true;
-}
-
-void request_stage_import(App* app, std::vector<std::wstring> paths, bool recursive) {
-    if (any_modal_open(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add Demo blocked: finish or cancel the open dialog first.";
-        refresh_ui(app);
-        return;
-    }
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add Demo: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    if (!paths.empty()) {
-        std::wstring first = paths[0];
-        std::wstring dir = dir_exists(first) ? first : parent_dir(first);
-        if (!dir.empty()) {
-            app->uiPrefs.last_import_dir = dir;
-            save_cfg(app);
-        }
-    }
-    std::wstring lib = export_dir_path(app);
-    auto payload = std::make_shared<StageImportPayload>();
-    payload->recursive = recursive;
-    LauncherJobSpec spec;
-    spec.kind = "stage-import";
-    spec.label = L"Staging import";
-    spec.retryable = false;
-    spec.keep_retry_state = true;  // preflight does not replace a pending retryable failure
-    spec.payload = payload;
-    spec.task = [lib, paths, recursive, payload](LauncherJobContext& ctx) {
-        ctx.set_progress(L"Scanning import sources for duplicates/conflicts…");
-        payload->result = stage_import_paths(lib, paths, recursive);
-        ctx.set_summary(payload->result.message);
-    };
-    app->statusImportKind = 0;
-    app->statusImport = L"Staging import sources for review…";
-    submit_launcher_job(app, std::move(spec));
-}
-
-void submit_import_review(App* app) {
-    if (app->stagedRows.empty()) return;
-    if (!commit_staged_row_fields(app)) {
-        refresh_ui(app);
-        return;
-    }
-    std::vector<StagedImportRow> chosen;
-    for (const auto& r : app->stagedRows) {
-        if (!r.include || r.blocked) continue;
-        if (r.status == "invalid" || r.status == "partial" || r.status == "conflict") continue;
-        chosen.push_back(r);
-    }
-    if (chosen.empty()) {
-        app->modalError = L"Select at least one ready staged replay (conflicts/invalid rows are blocked).";
-        app->modalErrorKind = 2;
-        refresh_ui(app);
-        return;
-    }
-    if (launcher_task_busy(app)) {
-        app->modalError = L"Another task is running — wait or cancel first.";
-        app->modalErrorKind = 2;
-        refresh_ui(app);
-        return;
-    }
-    std::wstring lib = export_dir_path(app);
-    std::wstring base = app->base;
-    Config cfg = app->cfg;
-    std::wstring state = state_dir_path(app);
-    std::wstring account = cfg.account;
-    auto payload = std::make_shared<ImportJobPayload>();
-    LauncherJobSpec spec;
-    spec.kind = "import";
-    spec.label = L"Importing staged replays";
-    spec.retryable = true;
-    spec.payload = payload;
-    for (const auto& r : chosen) spec.items.push_back({wide_to_utf8(r.source_path), r.proposed_name});
-    std::vector<StagedImportRow> rowsCopy = chosen;
-    spec.run_item = [lib, base, cfg, state, account, rowsCopy, payload](LauncherJobContext& ctx,
-                                                                       const LauncherJobItem& item) {
-        JobItemOutcome out;
-        out.id = item.id;
-        out.label = item.label;
-        const StagedImportRow* row = nullptr;
-        for (const auto& r : rowsCopy)
-            if (wide_to_utf8(r.source_path) == item.id) {
-                row = &r;
-                break;
-            }
-        if (!row) {
-            out.message = L"Staged row missing";
-            return out;
-        }
-        AddDemoOptions opt;
-        opt.name = row->proposed_name;
-        if (row->date_override()) opt.date = row->proposed_date;
-        opt.import_to_offline = false;
-        opt.state_dir = state;
-        opt.account = account;
-        opt.allow_running = false;
-        AddDemoResult r = add_demo_to_library(lib, row->source_path, opt, base, cfg);
-        payload->results.push_back(r);
-        out.ok = r.ok;
-        out.skipped = r.ok && r.duplicate && r.duplicate_identical && !r.updated_meta;
-        out.message = r.ok ? (r.updated_meta ? L"Metadata updated (identical replay)" : (r.duplicate ? L"Already in library (identical)" : L"Imported"))
-                           : utf8_to_wide(r.error);
-        return out;
-    };
-    app->importReviewModal = false;
-    app->stagedRows.clear();
-    app->stagedSel = -1;
-    modal_begin_fields(app);
-    app->statusImportKind = 0;
-    app->statusImport = L"Importing " + std::to_wstring(chosen.size()) + L" replay(s)…";
-    submit_launcher_job(app, std::move(spec));
-    refresh_ui(app);
-}
-
-// ---- undo / redo -----------------------------------------------------------
-void request_undo(App* app, bool redo) {
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Undo/Redo unavailable while a task is running.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring label, err;
-    bool ok = redo ? app->undo.redo(&label, &err) : app->undo.undo(&label, &err);
-    if (ok) {
-        app->statusImportKind = 1;
-        app->statusImport = (redo ? L"Redid: " : L"Undid: ") + label + L". Metadata restored.";
-        app->detailsStatus = app->statusImport;
-        app->detailsStatusKind = 1;
-        log_activity(app, ActivitySeverity::Success, redo ? "redo" : "undo", app->statusImport, label);
-        refresh_file_list(app, selected_primary_key(app), false);
-    } else {
-        app->statusImportKind = 2;
-        app->statusImport = err.empty() ? (redo ? L"Nothing to redo." : L"Nothing to undo.")
-                                        : ((redo ? L"Redo failed: " : L"Undo failed: ") + err);
-        app->detailsStatus = app->statusImport;
-        app->detailsStatusKind = 2;
-        log_activity(app, ActivitySeverity::Warning, redo ? "redo" : "undo", app->statusImport);
-    }
-    refresh_ui(app);
-}
-
-// ---- generic metadata mutation job ----------------------------------------
-using MetaMutator = std::function<bool(ReplayMeta&, std::wstring&, std::wstring&)>;
-
-void submit_meta_job(App* app, const std::string& kind, const std::wstring& label, const std::vector<ReplayEntry>& entries,
-                     MetaMutator mutate, const std::wstring& select_key) {
-    if (entries.empty()) return;
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    struct Expect {
-        ExportFile file;
-        std::string match_id;
-    };
-    auto byKey = std::make_shared<std::map<std::string, Expect>>();
-    auto payload = std::make_shared<MetaJobPayload>();
-    payload->label = label;
-    payload->select_key = select_key;
-    LauncherJobSpec spec;
-    spec.kind = kind;
-    spec.label = label;
-    spec.retryable = true;
-    spec.payload = payload;
-    for (const auto& e : entries) {
-        Expect ex;
-        ex.file = e.file;
-        ex.match_id = e.meta.match_id;
-        std::string k = wide_to_utf8(e.file.name);
-        (*byKey)[k] = ex;
-        spec.items.push_back({k, e.meta.display_name});
-    }
-    std::wstring lib = export_dir_path(app);
-    spec.run_item = [lib, byKey, mutate, payload](LauncherJobContext& ctx, const LauncherJobItem& item) {
-        JobItemOutcome out;
-        out.id = item.id;
-        out.label = item.label;
-        auto it = byKey->find(item.id);
-        if (it == byKey->end()) {
-            out.message = L"Replay is no longer selected";
-            return out;
-        }
-        ExportFile ef = it->second.file;
-        ReplayMeta m;
-        std::string lerr;
-        if (!load_replay_meta(lib, ef, m, false, &lerr)) {
-            out.message = L"Cannot load metadata: " + utf8_to_wide(lerr);
-            return out;
-        }
-        if (m.meta_invalid || m.meta_unreadable) {
-            out.message = L"Malformed/unreadable meta.json preserved — repair metadata first";
-            return out;
-        }
-        if (!it->second.match_id.empty() && lower_s(m.match_id) != lower_s(it->second.match_id)) {
-            out.message = L"Replay identity changed on disk; nothing written";
-            return out;
-        }
-        std::string before;
-        bool existed = false;
-        if (!read_meta_bytes(m.meta_path, before, &existed)) {
-            out.message = L"Cannot read meta.json";
-            return out;
-        }
-        std::wstring err, detail;
-        if (!mutate(m, err, detail)) {
-            out.message = err.empty() ? L"Validation failed" : err;
-            return out;
-        }
-        m.updated_utc = now_iso();
-        std::string serr;
-        if (!save_replay_meta(m, &serr)) {
-            out.message = L"Save failed: " + utf8_to_wide(serr);
-            return out;
-        }
-        std::string after;
-        read_meta_bytes(m.meta_path, after, nullptr);
-        if (after != before) {
-            UndoFileChange ch;
-            ch.meta_path = m.meta_path;
-            ch.before = before;
-            ch.after = after;
-            payload->undo.files.push_back(std::move(ch));
-        }
-        payload->updated++;
-        out.ok = true;
-        out.message = detail;
-        return out;
-    };
-    submit_launcher_job(app, std::move(spec));
-}
-
-// ---- metadata modal --------------------------------------------------------
-void open_metadata_modal(App* app) {
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    if (entries.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Metadata: select at least one healthy complete library replay.";
-        refresh_ui(app);
-        return;
-    }
-    app->modalTargetKeys = keys;
-    modal_begin_fields(app);
-    const ReplayEntry* primary = &entries[0];
-    for (const auto& e : entries) {
-        if (iequals_w(e.file.name, app->libSelection.selected_key)) {
-            primary = &e;
-            break;
-        }
-    }
-    const ReplayMeta& m = primary->meta;
-    modal_set_field(app, ACT_META_TAGS, join_tags_csv(m.user_tags));
-    modal_set_field(app, ACT_META_COLLECTION, utf8_to_wide(m.collection));
-    modal_set_field(app, ACT_META_RATING, m.rating > 0 ? std::to_wstring(m.rating) : std::wstring());
-    modal_set_field(app, ACT_META_NOTES, utf8_to_wide(m.notes));
-    modal_focus_field(app, ACT_META_TAGS);
-    app->metaModal = true;
-    app->sortMenuOpen = false;
-    app->ctxMenuOpen = false;
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-void apply_metadata_modal(App* app) {
-    std::wstring rating_text = modal_field(app, ACT_META_RATING);
-    int rating = 0;
-    {
-        std::wstring t = rating_text;
-        size_t a = 0, b = t.size();
-        while (a < b && (t[a] == L' ' || t[a] == L'\t')) ++a;
-        while (b > a && (t[b - 1] == L' ' || t[b - 1] == L'\t')) --b;
-        t = t.substr(a, b - a);
-        if (!t.empty()) {
-            wchar_t* end = nullptr;
-            long n = wcstol(t.c_str(), &end, 10);
-            if (end == t.c_str() || *end != 0 || n < 0 || n > 5) {
-                app->modalError = L"Rating must be an integer 0..5 (blank = unset).";
-                app->modalErrorKind = 2;
-                refresh_ui(app);
-                return;
-            }
-            rating = (int)n;
-        }
-    }
-    MetaPatch patch;
-    if (modal_field(app, ACT_META_TAGS) != app->modalInitialFields[ACT_META_TAGS]) {
-        patch.tags_set = true;
-        patch.tags = split_tags_csv(modal_field(app, ACT_META_TAGS));
-    }
-    if (modal_field(app, ACT_META_COLLECTION) != app->modalInitialFields[ACT_META_COLLECTION]) {
-        patch.collection_set = true;
-        patch.collection = wide_to_utf8(modal_field(app, ACT_META_COLLECTION));
-    }
-    if (modal_field(app, ACT_META_RATING) != app->modalInitialFields[ACT_META_RATING]) {
-        patch.rating_set = true;
-        patch.rating = rating;
-    }
-    if (modal_field(app, ACT_META_NOTES) != app->modalInitialFields[ACT_META_NOTES]) {
-        patch.notes_set = true;
-        patch.notes = wide_to_utf8(modal_field(app, ACT_META_NOTES));
-    }
-    app->metaModal = false;
-    if (!patch.any()) {
-        app->statusImportKind = 0;
-        app->statusImport = L"Metadata: no changes.";
-        refresh_ui(app);
-        return;
-    }
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    // Restrict to the targets captured when the modal opened.
-    std::vector<ReplayEntry> targets;
-    std::set<std::wstring> want;
-    for (const auto& k : app->modalTargetKeys) want.insert(lower_w(k));
-    for (const auto& e : entries)
-        if (want.count(lower_w(e.file.name))) targets.push_back(e);
-    if (targets.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Metadata: selected replays changed — nothing written.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring label = L"Update metadata (" + std::to_wstring(targets.size()) + L" replay" +
-                         (targets.size() == 1 ? L")" : L"s)");
-    submit_meta_job(
-        app, "metadata", label, targets,
-        [patch](ReplayMeta& m, std::wstring&, std::wstring& detail) {
-            apply_meta_patch(m, patch);
-            detail = L"Metadata updated";
-            return true;
-        },
-        selected_primary_key(app));
-    refresh_ui(app);
-}
-
-// ---- batch rename modal ----------------------------------------------------
-BulkRenameSpec current_rename_spec(App* app) {
-    BulkRenameSpec s;
-    s.prefix = modal_field(app, ACT_BATCH_RENAME_PREFIX);
-    s.suffix = modal_field(app, ACT_BATCH_RENAME_SUFFIX);
-    s.find_text = modal_field(app, ACT_BATCH_RENAME_FIND);
-    s.replace_text = modal_field(app, ACT_BATCH_RENAME_REPLACE);
-    s.use_find_replace = !s.find_text.empty();
-    s.case_sensitive = false;
-    return s;
-}
-
-void open_batch_rename_modal(App* app) {
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    if (entries.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Batch rename: select at least one healthy complete library replay.";
-        refresh_ui(app);
-        return;
-    }
-    app->modalTargetKeys = keys;
-    modal_begin_fields(app);
-    modal_set_field(app, ACT_BATCH_RENAME_PREFIX, L"");
-    modal_set_field(app, ACT_BATCH_RENAME_SUFFIX, L"");
-    modal_set_field(app, ACT_BATCH_RENAME_FIND, L"");
-    modal_set_field(app, ACT_BATCH_RENAME_REPLACE, L"");
-    modal_focus_field(app, ACT_BATCH_RENAME_PREFIX);
-    app->previewScroll = 0;
-    app->batchRenameModal = true;
-    app->sortMenuOpen = false;
-    app->ctxMenuOpen = false;
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-void apply_batch_rename_modal(App* app) {
-    BulkRenameSpec spec = current_rename_spec(app);
-    if (spec.prefix.empty() && spec.suffix.empty() && spec.find_text.empty()) {
-        app->modalError = L"Enter a prefix, suffix or find/replace text.";
-        app->modalErrorKind = 2;
-        refresh_ui(app);
-        return;
-    }
-    std::vector<BulkRenamePreviewRow> preview = preview_bulk_rename(app->replays, app->modalTargetKeys, spec);
-    for (const auto& r : preview) {
-        if (!r.ok) {
-            app->modalError = r.message.empty() ? L"Invalid resulting name." : r.message;
-            app->modalErrorKind = 2;
-            refresh_ui(app);
-            return;
-        }
-    }
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    std::vector<ReplayEntry> targets;
-    std::set<std::wstring> want;
-    for (const auto& k : app->modalTargetKeys) want.insert(lower_w(k));
-    for (const auto& e : entries)
-        if (want.count(lower_w(e.file.name))) targets.push_back(e);
-    app->batchRenameModal = false;
-    if (targets.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Batch rename: selected replays changed — nothing written.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring label = L"Rename " + std::to_wstring(targets.size()) + (targets.size() == 1 ? L" replay" : L" replays");
-    submit_meta_job(
-        app, "metadata", label, targets,
-        [spec](ReplayMeta& m, std::wstring& err, std::wstring& detail) {
-            std::wstring oldn = m.display_name;
-            std::wstring newn = apply_bulk_rename_name(oldn, spec);
-            if (newn.empty()) {
-                err = L"Resulting name is empty";
-                return false;
-            }
-            if (newn.size() > 120) {
-                err = L"Resulting name is longer than 120 characters";
-                return false;
-            }
-            m.display_name = newn;
-            detail = oldn + L" → " + newn;
-            return true;
-        },
-        selected_primary_key(app));
-    refresh_ui(app);
-}
-
-// ---- batch date modal ------------------------------------------------------
-bool current_date_spec(App* app, BulkDateSpec& spec, std::wstring& err) {
-    std::wstring setText = modal_field(app, ACT_BATCH_DATE_SET);
-    std::wstring shiftText = modal_field(app, ACT_BATCH_DATE_SHIFT);
-    auto trim = [](const std::wstring& s) {
-        size_t a = 0, b = s.size();
-        while (a < b && (s[a] == L' ' || s[a] == L'\t')) ++a;
-        while (b > a && (s[b - 1] == L' ' || s[b - 1] == L'\t')) --b;
-        return s.substr(a, b - a);
-    };
-    setText = trim(setText);
-    shiftText = trim(shiftText);
-    err.clear();
-    if (setText.empty() && shiftText.empty()) {
-        err = L"Enter a date to set or a shift (e.g. +30m, -2h, +1d).";
-        return false;
-    }
-    if (!setText.empty() && !shiftText.empty()) {
-        err = L"Use either Set date or Shift, not both.";
-        return false;
-    }
-    if (!setText.empty()) {
-        spec.mode = BulkDateSpec::SetLocal;
-        spec.set_local = setText;
-        std::wstring iso;
-        std::string derr;
-        if (!normalize_local_datetime_input(setText, iso, derr)) {
-            err = L"Invalid date. Use YYYY-MM-DD or \"YYYY-MM-DD HH:MM\".";
-            return false;
-        }
-        return true;
-    }
-    int64_t secs = 0;
-    if (!parse_bulk_shift_spec(shiftText, secs, err)) return false;
-    spec.mode = BulkDateSpec::ShiftSeconds;
-    spec.shift_seconds = secs;
-    return true;
-}
-
-void open_batch_date_modal(App* app) {
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    if (entries.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Batch date: select at least one healthy complete library replay.";
-        refresh_ui(app);
-        return;
-    }
-    app->modalTargetKeys = keys;
-    modal_begin_fields(app);
-    modal_set_field(app, ACT_BATCH_DATE_SET, L"");
-    modal_set_field(app, ACT_BATCH_DATE_SHIFT, L"");
-    modal_focus_field(app, ACT_BATCH_DATE_SHIFT);
-    app->previewScroll = 0;
-    app->batchDateModal = true;
-    app->sortMenuOpen = false;
-    app->ctxMenuOpen = false;
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-void apply_batch_date_modal(App* app) {
-    BulkDateSpec spec;
-    std::wstring err;
-    if (!current_date_spec(app, spec, err)) {
-        app->modalError = err;
-        app->modalErrorKind = 2;
-        refresh_ui(app);
-        return;
-    }
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    std::vector<ReplayEntry> targets;
-    std::set<std::wstring> want;
-    for (const auto& k : app->modalTargetKeys) want.insert(lower_w(k));
-    for (const auto& e : entries)
-        if (want.count(lower_w(e.file.name))) targets.push_back(e);
-    app->batchDateModal = false;
-    if (targets.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Batch date: selected replays changed — nothing written.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring label = L"Change date " + std::to_wstring(targets.size()) + (targets.size() == 1 ? L" replay" : L" replays");
-    submit_meta_job(
-        app, "metadata", label, targets,
-        [spec](ReplayMeta& m, std::wstring& err2, std::wstring& detail) {
-            std::wstring iso;
-            std::string derr;
-            if (!bulk_date_apply(m.happened_at, spec, iso, derr)) {
-                err2 = utf8_to_wide(derr.empty() ? std::string("invalid original date") : derr);
-                return false;
-            }
-            std::wstring oldl = local_display_from_iso(m.happened_at);
-            m.happened_at = iso;
-            int64_t ep = 0;
-            std::string perr;
-            if (parse_datetime_to_epoch(iso, false, ep, perr)) m.happened_epoch = ep;
-            detail = oldl + L" → " + local_display_from_iso(iso);
-            return true;
-        },
-        selected_primary_key(app));
-    refresh_ui(app);
-}
-
-// ---- delete job (single confirm + batch) ----------------------------------
-void submit_delete_targets(App* app, std::vector<DeleteConfirmTarget> targets) {
-    if (targets.empty()) return;
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Delete: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring state = state_dir_path(app);
-    std::wstring lib = export_dir_path(app);
-    auto payload = std::make_shared<DeleteJobPayload>();
-    LauncherJobSpec spec;
-    spec.kind = "delete";
-    spec.label = L"Deleting replays";
-    spec.retryable = true;
-    spec.payload = payload;
-    spec.task = [state, lib, targets, payload](LauncherJobContext& ctx) {
-        ctx.set_progress(L"Preparing delete…");
-        std::vector<ReplayEntry> fresh = list_replay_entries(lib, false);
-        int total = (int)targets.size();
-        ctx.set_progress(L"Deleting replays", 0, total);
-        for (int i = 0; i < total; ++i) {
-            const DeleteConfirmTarget& t = targets[(size_t)i];
-            JobItemOutcome out;
-            out.id = wide_to_utf8(t.key);
-            out.label = t.display_name.empty() ? t.key : t.display_name;
-            if (ctx.cancelled()) {
-                out.ok = false;
-                out.cancelled = true;
-                out.message = L"Cancelled — not deleted";
-                payload->results.push_back(DeleteDemoResult{});
-                ctx.set_progress(L"Deleting replays (cancelled)", i, total);
-                continue;
-            }
-            int idx = -1;
-            DeleteTargetState st = resolve_delete_target(fresh, t, &idx);
-            if (st != DeleteTargetState::Ok || idx < 0 || (size_t)idx >= fresh.size()) {
-                out.ok = true;
-                out.skipped = true;
-                out.message = st == DeleteTargetState::Missing ? L"No longer in library — skipped (nothing deleted)"
-                                                               : L"Identity changed since dialog opened — skipped (nothing deleted)";
-                payload->results.push_back(DeleteDemoResult{});
-            } else {
-                const ReplayEntry& ent = fresh[(size_t)idx];
-                DeleteDemoResult dr = delete_library_demo(state, lib, ent.file, ent.meta.match_id, false);
-                payload->results.push_back(dr);
-                out.ok = dr.ok;
-                out.message = dr.ok ? (dr.store_removed ? L"Deleted + Play Offline copy removed" : L"Deleted")
-                                    : utf8_to_wide(dr.error);
-            }
-            ctx.set_progress(L"Deleting replays", i + 1, total);
-        }
-        ctx.set_summary(L"Delete finished");
-    };
-    submit_launcher_job(app, std::move(spec));
-}
-
-void open_batch_delete_modal(App* app) {
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, false, false, entries, keys);
-    if (entries.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Delete: select one or more library replays (live-only rows cannot be deleted).";
-        refresh_ui(app);
-        return;
-    }
-    app->batchDeleteTargets.clear();
-    for (const auto& e : entries) {
-        DeleteConfirmTarget t;
-        t.key = e.file.name;
-        t.match_id = e.meta.match_id;
-        t.partial = e.file.partial;
-        t.display_name = e.meta.display_name;
-        app->batchDeleteTargets.push_back(std::move(t));
-    }
-    app->batchDeleteModal = true;
-    app->sortMenuOpen = false;
-    app->ctxMenuOpen = false;
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-// ---- batch export ----------------------------------------------------------
-void submit_export_job(App* app, const std::vector<ExportFile>& files, const std::vector<std::wstring>& keys,
-                       const std::vector<std::wstring>& names, const std::wstring& dest, ExportCollisionPolicy policy) {
-    if (files.empty()) return;
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Export: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring lib = export_dir_path(app);
-    auto payload = std::make_shared<ExportJobPayload>();
-    auto byId = std::make_shared<std::map<std::string, size_t>>();
-    LauncherJobSpec spec;
-    spec.kind = "export";
-    spec.label = policy == ExportCollisionPolicy::Replace ? L"Exporting bundles (replace)" : L"Exporting bundles";
-    spec.retryable = true;
-    spec.payload = payload;
-    for (size_t i = 0; i < files.size(); ++i) {
-        std::string id = "item-" + std::to_string(i) + "-" + wide_to_utf8(keys[i]);
-        (*byId)[id] = i;
-        spec.items.push_back({id, names[i].empty() ? keys[i] : names[i]});
-    }
-    spec.run_item = [lib, files, dest, policy, byId, payload](LauncherJobContext& ctx, const LauncherJobItem& item) {
-        JobItemOutcome out;
-        out.id = item.id;
-        out.label = item.label;
-        auto it = byId->find(item.id);
-        if (it == byId->end()) {
-            out.message = L"Export item missing";
-            return out;
-        }
-        ExportBundleOptions opt;
-        opt.policy = policy;
-        ExportBundleResult br = export_replay_bundle_ex(lib, files[it->second], dest, opt);
-        payload->results.push_back(br);
-        out.ok = br.ok;
-        out.skipped = br.cancelled;
-        out.cancelled = br.cancelled;
-        std::wstring msg = L"outcome=" + utf8_to_wide(br.outcome.empty() ? (br.ok ? "success" : "error") : br.outcome);
-        if (!br.bundle_dir.empty()) msg += L" → " + br.bundle_dir;
-        if (!br.error.empty()) msg += L" (" + utf8_to_wide(br.error) + L")";
-        out.message = msg;
-        return out;
-    };
-    app->batchExportDest = dest;
-    app->uiPrefs.last_export_dir = dest;
-    save_cfg(app);
-    app->statusImportKind = 0;
-    app->statusImport = L"Exporting " + std::to_wstring(files.size()) + L" bundle(s)…";
-    submit_launcher_job(app, std::move(spec));
-}
-
-// ---- batch check live ------------------------------------------------------
-void submit_batch_check_live(App* app) {
-    struct Target {
-        std::wstring key;
-        std::wstring label;
-        std::string match_id;
-        std::wstring root;
-        bool live_only = false;
-        ExportFile ef;
-    };
-    std::vector<Target> targets;
-    for (const auto& e : app->replays) {
-        if (!app->libSelection.is_selected(e.file.name)) continue;
-        if (!e.meta.live_origin.present || e.meta.live_origin.root.empty()) continue;
-        Target t;
-        t.key = e.file.name;
-        t.label = e.meta.display_name;
-        t.match_id = e.meta.match_id.empty() ? e.meta.live_origin.match_id : e.meta.match_id;
-        t.root = utf8_to_wide(e.meta.live_origin.root);
-        t.live_only = false;
-        t.ef = e.file;
-        targets.push_back(std::move(t));
-    }
-    for (const auto& m : app->liveMatches) {
-        if (!m.verified || m.root.empty()) continue;
-        std::wstring key = L"live:" + utf8_to_wide(lower_s(m.match_id));
-        if (!app->libSelection.is_selected(key)) continue;
-        Target t;
-        t.key = key;
-        t.label = L"Replay " + utf8_to_wide(m.match_id.substr(0, 8));
-        t.match_id = m.match_id;
-        t.root = utf8_to_wide(m.root);
-        t.live_only = true;
-        targets.push_back(std::move(t));
-    }
-    if (targets.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Check Live: select replays with a live origin first.";
-        refresh_ui(app);
-        return;
-    }
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Check Live: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring lib = export_dir_path(app);
-    auto payload = std::make_shared<CheckLiveJobPayload>();
-    LauncherJobSpec spec;
-    spec.kind = "check-live";
-    spec.label = L"Checking live origins";
-    spec.retryable = true;
-    spec.payload = payload;
-    for (const auto& t : targets) spec.items.push_back({wide_to_utf8(t.key), t.label});
-    spec.run_item = [lib, targets, payload](LauncherJobContext& ctx, const LauncherJobItem& item) {
-        JobItemOutcome out;
-        out.id = item.id;
-        out.label = item.label;
-        const Target* t = nullptr;
-        for (const auto& x : targets)
-            if (wide_to_utf8(x.key) == item.id) {
-                t = &x;
-                break;
-            }
-        if (!t) {
-            out.message = L"Check Live target missing";
-            return out;
-        }
-        payload->checked++;
-        CheckLiveResult r;
-        if (t->live_only)
-            r = check_live_url(t->root, t->match_id, 3000);
-        else
-            r = check_live_entry(lib, t->ef, t->root, 3000);
-        out.ok = r.ok;
-        if (!r.ok) {
-            payload->failed++;
-            out.message = L"Check Live failed: " + utf8_to_wide(r.error);
-        } else if (r.expired) {
-            payload->expired++;
-            out.message = L"EXPIRED (HTTP 404) — live_origin updated";
-        } else {
-            payload->live++;
-            out.message = L"LIVE (HTTP 200) — live_origin updated";
-        }
-        return out;
-    };
-    app->statusImportKind = 0;
-    app->statusImport = L"Checking live origins for " + std::to_wstring(targets.size()) + L" replay(s)…";
-    submit_launcher_job(app, std::move(spec));
-    refresh_ui(app);
-}
-
-// ---- sync job wrapper ------------------------------------------------------
-void request_sync_library_job(App* app, bool manual) {
-    if (launcher_task_busy(app)) {
-        if (manual) {
-            app->statusImportKind = 2;
-            app->statusImport = L"Sync: another task is running — wait or cancel first.";
-            refresh_ui(app);
-        }
-        return;
-    }
-    if (offline_server_running_ui(app)) {
-        if (manual) {
-            app->statusImportKind = 2;
-            app->statusImport = stale_admin_marker_ui(app)
-                                    ? L"Sync skipped: stale Play Offline marker (state\\local\\admin.json) exists but "
-                                      L"OpenWatch is not running — click Clear Stale Marker in Settings to recover."
-                                    : L"Sync skipped: Play Offline/OpenWatch is running — close it first.";
-            refresh_ui(app);
-        }
-        return;
-    }
-    auto payload = std::make_shared<SyncJobPayload>();
-    payload->manual = manual;
-    std::wstring base = app->base;
-    Config cfg = app->cfg;
-    std::wstring state = state_dir_path(app);
-    std::wstring lib = export_dir_path(app);
-    std::wstring account = cfg.account;
-    LauncherJobSpec spec;
-    spec.kind = "sync";
-    spec.label = L"Syncing library to Play Offline";
-    spec.retryable = true;
-    spec.keep_retry_state = !manual;  // automatic post-import sync preserves a pending retry
-    spec.payload = payload;
-    spec.task = [payload, base, cfg, state, lib, account](LauncherJobContext& ctx) {
-        ctx.set_progress(L"Syncing library to Play Offline store…");
-        payload->result = sync_library_to_offline_store(
-            base, cfg, state, lib, true, account,
-            [&ctx](int cur, int total, const std::wstring& label) { ctx.set_progress(label, cur, total); },
-            [&ctx]() { return ctx.cancelled(); });
-        ctx.set_summary(payload->result.cancelled ? L"Sync cancelled safely" : L"Sync finished");
-    };
-    if (manual) {
-        app->statusImportKind = 0;
-        app->statusImport = L"Syncing library demos to Play Offline store…";
-        refresh_ui(app);
-    }
-    submit_launcher_job(app, std::move(spec), !manual);
-}
-
-void request_meta_repair_job(App* app) {
-    if (launcher_task_busy(app)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Metadata repair: another task is running — wait or cancel first.";
-        refresh_ui(app);
-        return;
-    }
-    const ReplayRow* rr = selected_row(app);
-    if (!rr || rr->live_only || rr->entry.file.partial) return;
-    if (!rr->entry.meta.meta_invalid && !rr->entry.meta.meta_unreadable) return;
-    ExportFile ef = rr->entry.file;
-    std::wstring key = rr->key;
-    std::wstring label = rr->entry.meta.display_name;
-    std::wstring lib = export_dir_path(app);
-    auto payload = std::make_shared<MetaJobPayload>();
-    payload->label = L"Repair metadata";
-    payload->select_key = key;
-    LauncherJobSpec spec;
-    spec.kind = "repair-meta";
-    spec.label = L"Repairing metadata";
-    spec.retryable = true;
-    spec.payload = payload;
-    spec.items.push_back({wide_to_utf8(key), label});
-    spec.run_item = [lib, ef, payload](LauncherJobContext& ctx, const LauncherJobItem& item) {
-        JobItemOutcome out;
-        out.id = item.id;
-        out.label = item.label;
-        std::wstring meta_path = replay_meta_path_for_entry(lib, ef);
-        std::string before;
-        read_meta_bytes(meta_path, before, nullptr);
-        ReplayMeta repaired;
-        std::wstring backup;
-        std::string rerr;
-        bool ok = repair_replay_meta(lib, ef, repaired, &backup, &rerr);
-        if (!ok) {
-            out.message = rerr.empty() ? L"Repair failed" : utf8_to_wide(rerr);
-            return out;
-        }
-        std::string after;
-        read_meta_bytes(meta_path, after, nullptr);
-        if (after != before) {
-            UndoFileChange ch;
-            ch.meta_path = meta_path;
-            ch.before = before;
-            ch.after = after;
-            payload->undo.files.push_back(std::move(ch));
-        }
-        payload->updated++;
-        out.ok = true;
-        out.message = backup.empty() ? L"Metadata healthy" : (L"Backed up original to " + backup);
-        ctx.set_summary(backup.empty() ? L"Metadata healthy" : L"Original preserved as " + file_name(backup));
-        return out;
-    };
-    app->statusImportKind = 0;
-    app->statusImport = L"Repairing metadata…";
-    submit_launcher_job(app, std::move(spec));
-    refresh_ui(app);
-}
-
-void open_batch_export_modal(App* app) {
-    std::vector<ReplayEntry> entries;
-    std::vector<std::wstring> keys;
-    collect_selected_entries(app, true, true, entries, keys);
-    if (entries.empty()) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Batch export: select at least one healthy complete library replay.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring dest =
-        pick_folder_dialog(app, L"Choose folder to export bundles into", app->uiPrefs.last_export_dir);
-    if (dest.empty()) return;
-    app->batchExportFiles.clear();
-    app->batchExportKeys.clear();
-    app->batchExportNames.clear();
-    for (const auto& e : entries) {
-        app->batchExportFiles.push_back(e.file);
-        app->batchExportKeys.push_back(e.file.name);
-        app->batchExportNames.push_back(e.meta.display_name);
-    }
-    app->batchExportDest = dest;
-    app->batchExportStage = 0;
-    app->batchExportModal = true;
-    app->sortMenuOpen = false;
-    app->ctxMenuOpen = false;
-    if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
-void request_refresh_library(App* app) {
-    app->statusImportKind = 0;
-    app->statusImport = L"Refreshing library & migration…";
-    refresh_ui(app);
-    refresh_file_list(app, L"", false);
-}
-
-void navigate_library_rows(App* app, WPARAM wp, bool shift) {
-    int n = (int)app->rows.size();
-    if (n == 0) return;
-    auto scp = [&](double v) { return (int)std::lround(v * (double)app->dpi / 96.0); };
-    int cur = -1;
-    if (!app->libSelection.selected_key.empty()) {
-        for (int i = 0; i < n; ++i)
-            if (iequals_w(app->rows[(size_t)i].key, app->libSelection.selected_key)) {
-                cur = i;
-                break;
-            }
-    }
-    if (cur < 0 && app->exportSel >= 0 && app->exportSel < n) cur = app->exportSel;
-    int next = cur;
-    if (wp == VK_DOWN) next = cur < 0 ? 0 : std::min(n - 1, cur + 1);
-    else if (wp == VK_UP) next = cur < 0 ? 0 : std::max(0, cur - 1);
-    else if (wp == VK_HOME) next = 0;
-    else if (wp == VK_END) next = n - 1;
-    else if (wp == VK_PRIOR) next = cur < 0 ? 0 : std::max(0, cur - 6);
-    else if (wp == VK_NEXT) next = cur < 0 ? 0 : std::min(n - 1, cur + 6);
-    if (next < 0 || next >= n) return;
-    std::vector<std::wstring> visible;
-    visible.reserve(app->rows.size());
-    for (const auto& r : app->rows) visible.push_back(r.key);
-    if (shift && cur >= 0) {
-        if (app->selAnchorKey.empty()) app->selAnchorKey = app->rows[(size_t)cur].key;
-        library_selection_click(app->libSelection, app->rows[(size_t)next].key, visible, false, true,
-                                app->selAnchorKey);
-    } else {
-        app->libSelection.select_single(app->rows[(size_t)next].key);
-        app->selAnchorKey = app->rows[(size_t)next].key;
-    }
-    app->exportSel = next;
-    bind_edit_to_selected(app, true);
-    // Ensure the new primary row is visible.
-    double rowH = app->uiPrefs.library_metadata_line ? 42.0 : 30.0;
-    int step = scp(rowH + 4.0);
-    int top = scp(2.0) + next * step - app->replaysScroll;
-    int listPxH = app->replaysListRect.bottom - app->replaysListRect.top;
-    if (listPxH > 0) {
-        if (top < 0) app->replaysScroll = std::max(0, app->replaysScroll + top);
-        else if (top + scp(rowH) > listPxH) app->replaysScroll += (top + scp(rowH) - listPxH);
-    }
-    InvalidateRect(app->hwnd, nullptr, FALSE);
-}
-
 void save_cfg(App* app) {
     std::string e2;
     if (!save_preferences(app->base, app->cfg, app->uiPrefs, e2)) {
@@ -4628,228 +3177,7 @@ void save_cfg(App* app) {
 
 void activate(App* app, int act, int param) {
     if (act == ACT_NONE) return;
-    // ---- v1.5 modal dialogs capture all actions
-    if (app->importReviewModal) {
-        if (act >= ACT_IMPORT_REVIEW_ROW_BASE && act < ACT_IMPORT_REVIEW_ROW_BASE + 1000) {
-            int idx = act - ACT_IMPORT_REVIEW_ROW_BASE;
-            if (idx >= 0 && (size_t)idx < app->stagedRows.size()) {
-                if (idx != app->stagedSel && !commit_staged_row_fields(app)) {
-                    refresh_ui(app);
-                    return;
-                }
-                app->stagedSel = idx;
-                load_staged_row_fields(app);
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-            }
-            return;
-        }
-        if (act >= ACT_IMPORT_REVIEW_TOGGLE_BASE && act < ACT_IMPORT_REVIEW_TOGGLE_BASE + 1000) {
-            int idx = act - ACT_IMPORT_REVIEW_TOGGLE_BASE;
-            if (idx >= 0 && (size_t)idx < app->stagedRows.size()) {
-                if (idx == app->stagedSel && !commit_staged_row_fields(app)) {
-                    refresh_ui(app);
-                    return;
-                }
-                StagedImportRow& r = app->stagedRows[(size_t)idx];
-                if (!r.blocked) {
-                    r.include = !r.include;
-                    InvalidateRect(app->hwnd, nullptr, FALSE);
-                }
-            }
-            return;
-        }
-        switch (act) {
-            case ACT_IMPORT_REVIEW_NAME:
-            case ACT_IMPORT_REVIEW_DATE:
-                modal_focus_field(app, act);
-                app->modalError.clear();
-                app->modalErrorKind = 0;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            case ACT_IMPORT_REVIEW_REMOVE:
-                if (app->stagedSel >= 0 && (size_t)app->stagedSel < app->stagedRows.size()) {
-                    if (!commit_staged_row_fields(app)) {
-                        refresh_ui(app);
-                        return;
-                    }
-                    app->stagedRows.erase(app->stagedRows.begin() + app->stagedSel);
-                    restage_import_rows(export_dir_path(app), app->stagedRows);
-                    if (app->stagedRows.empty()) app->stagedSel = -1;
-                    else if (app->stagedSel >= (int)app->stagedRows.size()) app->stagedSel = (int)app->stagedRows.size() - 1;
-                    load_staged_row_fields(app);
-                }
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            case ACT_IMPORT_REVIEW_SELECT_ALL:
-                for (auto& r : app->stagedRows)
-                    if (!r.blocked) r.include = true;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            case ACT_IMPORT_REVIEW_ADD:
-                submit_import_review(app);
-                return;
-            case ACT_IMPORT_REVIEW_CANCEL:
-            case ACT_TITLE_CLOSE:
-            case ACT_ADD_DEMO_CANCEL:
-                app->importReviewModal = false;
-                app->stagedRows.clear();
-                app->stagedSel = -1;
-                modal_begin_fields(app);
-                app->statusImportKind = 0;
-                app->statusImport = L"Import cancelled — library unchanged.";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 0;
-                log_activity(app, ActivitySeverity::Info, "import", app->statusImport);
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            default:
-                return;
-        }
-    }
-    if (app->metaModal) {
-        if (act == ACT_META_TAGS || act == ACT_META_COLLECTION || act == ACT_META_RATING || act == ACT_META_NOTES) {
-            modal_focus_field(app, act);
-            app->modalError.clear();
-            app->modalErrorKind = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        if (act == ACT_META_SAVE) {
-            apply_metadata_modal(app);
-            return;
-        }
-        if (act == ACT_META_CANCEL || act == ACT_TITLE_CLOSE) {
-            app->metaModal = false;
-            modal_begin_fields(app);
-            app->statusImportKind = 0;
-            app->statusImport = L"Metadata edit cancelled.";
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        return;
-    }
-    if (app->batchRenameModal) {
-        if (act == ACT_BATCH_RENAME_PREFIX || act == ACT_BATCH_RENAME_SUFFIX || act == ACT_BATCH_RENAME_FIND ||
-            act == ACT_BATCH_RENAME_REPLACE) {
-            modal_focus_field(app, act);
-            app->modalError.clear();
-            app->modalErrorKind = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        if (act == ACT_BATCH_RENAME_APPLY) {
-            apply_batch_rename_modal(app);
-            return;
-        }
-        if (act == ACT_BATCH_RENAME_CANCEL || act == ACT_TITLE_CLOSE) {
-            app->batchRenameModal = false;
-            modal_begin_fields(app);
-            app->statusImportKind = 0;
-            app->statusImport = L"Batch rename cancelled — nothing changed.";
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        return;
-    }
-    if (app->batchDateModal) {
-        if (act == ACT_BATCH_DATE_SET || act == ACT_BATCH_DATE_SHIFT) {
-            modal_focus_field(app, act);
-            app->modalError.clear();
-            app->modalErrorKind = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        if (act == ACT_BATCH_DATE_APPLY) {
-            apply_batch_date_modal(app);
-            return;
-        }
-        if (act == ACT_BATCH_DATE_CANCEL || act == ACT_TITLE_CLOSE) {
-            app->batchDateModal = false;
-            modal_begin_fields(app);
-            app->statusImportKind = 0;
-            app->statusImport = L"Batch date change cancelled — nothing changed.";
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        return;
-    }
-    if (app->batchDeleteModal) {
-        if (act == ACT_BATCH_DELETE_CONFIRM) {
-            app->batchDeleteModal = false;
-            std::vector<DeleteConfirmTarget> targets = app->batchDeleteTargets;
-            app->batchDeleteTargets.clear();
-            submit_delete_targets(app, std::move(targets));
-            refresh_ui(app);
-            return;
-        }
-        if (act == ACT_BATCH_DELETE_CANCEL || act == ACT_TITLE_CLOSE || act == ACT_DELETE_CANCEL) {
-            app->batchDeleteModal = false;
-            app->batchDeleteTargets.clear();
-            app->statusImportKind = 0;
-            app->statusImport = L"Batch delete cancelled — nothing deleted.";
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        return;
-    }
-    if (app->batchExportModal) {
-        if (app->batchExportStage == 0) {
-            if (act == ACT_BATCH_EXPORT_KEEP_BOTH || act == ACT_BATCH_EXPORT_START) {
-                auto files = app->batchExportFiles;
-                auto keys = app->batchExportKeys;
-                auto names = app->batchExportNames;
-                std::wstring dest = app->batchExportDest;
-                app->batchExportModal = false;
-                app->batchExportFiles.clear();
-                app->batchExportKeys.clear();
-                app->batchExportNames.clear();
-                submit_export_job(app, files, keys, names, dest, ExportCollisionPolicy::KeepBoth);
-                return;
-            }
-            if (act == ACT_BATCH_EXPORT_REPLACE) {
-                app->batchExportStage = 1;
-                app->focusAct = ACT_BATCH_EXPORT_REPLACE_CANCEL;
-                app->focusParam = 0;
-                app->focusVisible = true;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            }
-            if (act == ACT_BATCH_EXPORT_CANCEL || act == ACT_TITLE_CLOSE || act == ACT_EXPORT_CANCEL) {
-                app->batchExportModal = false;
-                app->batchExportStage = 0;
-                app->batchExportFiles.clear();
-                app->batchExportKeys.clear();
-                app->batchExportNames.clear();
-                app->statusImportKind = 0;
-                app->statusImport = L"Batch export cancelled — nothing written.";
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            }
-        } else {
-            if (act == ACT_BATCH_EXPORT_REPLACE_CONFIRM) {
-                auto files = app->batchExportFiles;
-                auto keys = app->batchExportKeys;
-                auto names = app->batchExportNames;
-                std::wstring dest = app->batchExportDest;
-                app->batchExportModal = false;
-                app->batchExportStage = 0;
-                app->batchExportFiles.clear();
-                app->batchExportKeys.clear();
-                app->batchExportNames.clear();
-                submit_export_job(app, files, keys, names, dest, ExportCollisionPolicy::Replace);
-                return;
-            }
-            if (act == ACT_BATCH_EXPORT_REPLACE_CANCEL || act == ACT_BATCH_EXPORT_CANCEL || act == ACT_TITLE_CLOSE) {
-                app->batchExportStage = 0;
-                app->focusAct = ACT_BATCH_EXPORT_REPLACE;
-                app->focusParam = 0;
-                app->focusVisible = true;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            }
-        }
-        return;
-    }
+    // ---- modal dialogs capture all actions
     if (app->exportCollisionModal) {
         if (app->exportCollisionStage == 0) {
             if (act == ACT_EXPORT_KEEP_BOTH) {
@@ -4932,16 +3260,12 @@ void activate(App* app, int act, int param) {
     }
     if (app->addDemoModal) {
         switch (act) {
-            case ACT_IMPORT_RECURSIVE:
-                app->importRecursive = !app->importRecursive;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                break;
             case ACT_ADD_DEMO_FILES: {
                 app->addDemoModal = false;
                 app->focusAct = 0;
                 app->focusParam = 0;
                 std::vector<std::wstring> files = pick_demo_files(app);
-                if (!files.empty()) request_stage_import(app, files, app->importRecursive);
+                if (!files.empty()) on_add_demo_paths(app, files);
                 else InvalidateRect(app->hwnd, nullptr, FALSE);
                 break;
             }
@@ -4949,14 +3273,17 @@ void activate(App* app, int act, int param) {
                 app->addDemoModal = false;
                 app->focusAct = 0;
                 app->focusParam = 0;
-                std::vector<std::wstring> folders =
-                    pick_folders_dialog(app, L"Choose demo folder(s)", app->uiPrefs.last_import_dir);
-                if (!folders.empty()) request_stage_import(app, folders, app->importRecursive);
-                else InvalidateRect(app->hwnd, nullptr, FALSE);
+                std::wstring folder = pick_folder_dialog(app, L"Choose demo folder");
+                if (!folder.empty()) {
+                    std::vector<std::wstring> paths;
+                    paths.push_back(folder);
+                    on_add_demo_paths(app, paths);
+                } else {
+                    InvalidateRect(app->hwnd, nullptr, FALSE);
+                }
                 break;
             }
             case ACT_ADD_DEMO_CANCEL:
-            case ACT_TITLE_CLOSE:
                 app->addDemoModal = false;
                 app->focusAct = 0;
                 app->focusParam = 0;
@@ -4965,36 +3292,6 @@ void activate(App* app, int act, int param) {
             default:
                 break;
         }
-        return;
-    }
-    if (app->sortMenuOpen) {
-        if (act >= ACT_SORT_OPT_BASE && act < ACT_SORT_OPT_BASE + 7) {
-            static const LibrarySort sorts[7] = {LibrarySort::DateDesc,    LibrarySort::DateAsc,
-                                                 LibrarySort::NameAsc,     LibrarySort::NameDesc,
-                                                 LibrarySort::DurationDesc, LibrarySort::SizeDesc,
-                                                 LibrarySort::RecentlyModified};
-            app->libView.sort = sorts[act - ACT_SORT_OPT_BASE];
-            app->uiPrefs.library_sort = library_sort_key(app->libView.sort);
-            save_cfg(app);
-            app->sortMenuOpen = false;
-            rebuild_view_keep_selection(app);
-            refresh_ui(app);
-            return;
-        }
-        if (act != ACT_SORT_BUTTON) {
-            app->sortMenuOpen = false;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-        }
-    }
-    if (app->ctxMenuOpen) {
-        app->ctxMenuOpen = false;
-        if (act >= ACT_CONTEXT_ITEM_BASE && act < ACT_CONTEXT_ITEM_BASE + 12) {
-            static const int mapped[8] = {ACT_REVEAL_SELECTED, ACT_COPY_NAME, ACT_COPY_PATH, ACT_DETAILS_EDITOR,
-                                          ACT_BULK_METADATA, ACT_REPLAYS_EXPORT_BUNDLE, ACT_DELETE_REPLAY, ACT_BULK_CLEAR};
-            int idx = act - ACT_CONTEXT_ITEM_BASE;
-            if (idx >= 0 && idx < 8) activate(app, mapped[idx], 0);
-        }
-        InvalidateRect(app->hwnd, nullptr, FALSE);
         return;
     }
     switch (act) {
@@ -5027,239 +3324,8 @@ void activate(App* app, int act, int param) {
             if (app->jobs.busy()) {
                 app->jobs.request_cancel();
                 InvalidateRect(app->hwnd, nullptr, FALSE);
-            } else if (app->ljobs.pending() > 0) {
-                app->ljobs.request_cancel();
-                app->statusImport = L"Cancelling current task safely…";
-                InvalidateRect(app->hwnd, nullptr, FALSE);
             }
             return;
-        case ACT_REPLAYS_SEARCH:
-            if (app->activeEdit != 0 && !commit_edit(app)) {
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                return;
-            }
-            app->searchFocused = true;
-            app->focusAct = ACT_REPLAYS_SEARCH;
-            app->focusParam = 0;
-            app->focusVisible = true;
-            app->searchCaret = (int)app->searchText.size();
-            app->searchAnchor = -1;
-            app->sortMenuOpen = false;
-            app->ctxMenuOpen = false;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_REPLAYS_SEARCH_CLEAR:
-            app->searchText.clear();
-            app->searchCaret = 0;
-            app->searchAnchor = -1;
-            app->libView.search.clear();
-            app->uiPrefs.library_search.clear();
-            save_cfg(app);
-            rebuild_view_keep_selection(app);
-            refresh_ui(app);
-            return;
-        case ACT_CLEAR_FILTERS:
-            app->searchText.clear();
-            app->searchCaret = 0;
-            app->searchAnchor = -1;
-            app->searchFocused = false;
-            app->libView.search.clear();
-            app->libView.filter = LibraryFilter::All;
-            app->uiPrefs.library_search.clear();
-            app->uiPrefs.library_filter = library_filter_key(LibraryFilter::All);
-            save_cfg(app);
-            rebuild_view_keep_selection(app);
-            refresh_ui(app);
-            return;
-        case ACT_SORT_BUTTON:
-            app->sortMenuOpen = !app->sortMenuOpen;
-            app->ctxMenuOpen = false;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_TOGGLE_META_LINE:
-            app->uiPrefs.library_metadata_line = !app->uiPrefs.library_metadata_line;
-            save_cfg(app);
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_UNDO:
-            request_undo(app, false);
-            return;
-        case ACT_REDO:
-            request_undo(app, true);
-            return;
-        case ACT_REPLAYS_REFRESH:
-            request_refresh_library(app);
-            return;
-        case ACT_BULK_CLEAR:
-            if (app->activeEdit != 0 && !commit_edit(app)) return;
-            app->libSelection.clear();
-            app->selAnchorKey.clear();
-            app->exportSel = -1;
-            edit_detach_ui(app);
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_BULK_EXPORT:
-            open_batch_export_modal(app);
-            return;
-        case ACT_BULK_RENAME:
-            open_batch_rename_modal(app);
-            return;
-        case ACT_BULK_DATE:
-            open_batch_date_modal(app);
-            return;
-        case ACT_BULK_METADATA:
-            open_metadata_modal(app);
-            return;
-        case ACT_BULK_DELETE:
-            open_batch_delete_modal(app);
-            return;
-        case ACT_BULK_CHECK_LIVE:
-            submit_batch_check_live(app);
-            return;
-        case ACT_REVEAL_SELECTED: {
-            const ReplayRow* rr = selected_row(app);
-            if (!rr) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Reveal: select a replay first.";
-                refresh_ui(app);
-                return;
-            }
-            if (rr->live_only) open_replays_folder(app);
-            else open_in_explorer_select(rr->entry.file.full_path);
-            return;
-        }
-        case ACT_COPY_NAME: {
-            const ReplayRow* rr = selected_row(app);
-            if (!rr) return;
-            std::wstring nm = rr->live_only ? (L"Replay " + utf8_to_wide(rr->live.match_id.substr(0, 8)))
-                                            : rr->entry.meta.display_name;
-            bool ok = clipboard_set_text_unicode(app->hwnd, nm);
-            app->statusImportKind = ok ? 1 : 2;
-            app->statusImport = ok ? (L"Copied name: " + nm) : std::wstring(L"Copy failed: clipboard is busy or unavailable.");
-            refresh_ui(app);
-            return;
-        }
-        case ACT_COPY_PATH: {
-            const ReplayRow* rr = selected_row(app);
-            if (!rr) return;
-            std::wstring p = rr->live_only ? export_dir_path(app) : rr->entry.file.full_path;
-            bool ok = clipboard_set_text_unicode(app->hwnd, p);
-            app->statusImportKind = ok ? 1 : 2;
-            app->statusImport = ok ? (L"Copied path: " + p) : std::wstring(L"Copy failed: clipboard is busy or unavailable.");
-            refresh_ui(app);
-            return;
-        }
-        case ACT_DETAILS_EDITOR:
-            play_in_editor(app);
-            return;
-        case ACT_RETRY_JOBS: {
-            if (app->ljobs.pending() > 0) return;
-            uint64_t nid = 0;
-            if (app->ljobs.retry_last_failed(&nid)) {
-                app->statusImportKind = 0;
-                app->statusImport = L"Retrying failed items…";
-                app->ljobProgress = JobProgressInfo{};
-                app->ljobProgress.text = L"Retrying failed items";
-                refresh_ui(app);
-                if (app->hwnd) InvalidateRect(app->hwnd, nullptr, FALSE);
-            } else {
-                app->statusImportKind = 0;
-                app->statusImport = L"No failed items to retry.";
-                refresh_ui(app);
-            }
-            return;
-        }
-        case ACT_BROWSE_GAME: {
-            std::wstring p = pick_exe_dialog(app, L"Choose game executable (mygame.exe / Overwatch.exe)", app->cfg.game_path);
-            if (!p.empty()) {
-                app->cfg.game_path = p;
-                save_cfg(app);
-                app->statusImportKind = 1;
-                app->statusImport = L"Game executable set: " + p;
-                log_activity(app, ActivitySeverity::Info, "config", L"Game executable updated", p);
-                refresh_ui(app);
-            }
-            return;
-        }
-        case ACT_VERIFY_GAME: {
-            if (app->cfg.game_path.empty()) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Verify Game: game executable is not set.";
-            } else if (!file_exists(app->cfg.game_path)) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Verify Game: file not found: " + app->cfg.game_path;
-            } else {
-                app->statusImportKind = 1;
-                app->statusImport = L"Verify Game: OK — " + app->cfg.game_path + L" (" + game_exe_name(app->cfg) + L")";
-            }
-            refresh_ui(app);
-            return;
-        }
-        case ACT_BROWSE_EDITOR: {
-            std::wstring p = pick_exe_dialog(app, L"Choose editor executable", app->cfg.editor_exe);
-            if (!p.empty()) {
-                app->cfg.editor_exe = p;
-                save_cfg(app);
-                app->statusImportKind = 1;
-                app->statusImport = L"Editor executable set: " + p;
-                log_activity(app, ActivitySeverity::Info, "config", L"Editor executable updated", p);
-                refresh_ui(app);
-            }
-            return;
-        }
-        case ACT_VERIFY_EDITOR: {
-            if (app->cfg.editor_exe.empty()) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Verify Editor: editor_exe is not configured (optional).";
-            } else if (!file_exists(editor_exe_path(app))) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Verify Editor: file not found: " + editor_exe_path(app);
-            } else {
-                app->statusImportKind = 1;
-                app->statusImport = L"Verify Editor: OK — " + editor_exe_path(app);
-            }
-            refresh_ui(app);
-            return;
-        }
-        case ACT_BROWSE_EXPORT:
-            return;
-        case ACT_ACTIVITY_OPEN:
-            app->activityOpen = true;
-            app->activityScroll = 0;
-            app->sortMenuOpen = false;
-            app->ctxMenuOpen = false;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_ACTIVITY_CLOSE:
-            app->activityOpen = false;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_ACTIVITY_CLEAR:
-            app->activity.clear();
-            app->activityScroll = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        case ACT_ACTIVITY_LOGS: {
-            std::wstring dir = logs_dir_path(app);
-            ensure_dir(dir);
-            ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-            return;
-        }
-        case ACT_ACTIVITY_COPY: {
-            std::wstring txt;
-            auto entries = app->activity.entries();
-            for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
-                txt += utf8_to_wide(it->time_utc) + L" [" + utf8_to_wide(activity_severity_name(it->severity)) + L"] " +
-                       utf8_to_wide(it->operation) + L" — " + it->message;
-                if (!it->detail.empty()) txt += L" | " + it->detail;
-                txt += L"\r\n";
-            }
-            bool ok = clipboard_set_text_unicode(app->hwnd, txt);
-            app->statusImportKind = ok ? 1 : 2;
-            app->statusImport = ok ? L"Activity history copied to clipboard." : L"Copy failed: clipboard is busy.";
-            refresh_ui(app);
-            return;
-        }
         case ACT_OPEN_REPLAYS_FOLDER:
             open_replays_folder(app);
             return;
@@ -5382,7 +3448,33 @@ void activate(App* app, int act, int param) {
             return;
         }
         case ACT_REPAIR_META: {
-            request_meta_repair_job(app);
+            if (app->jobs.busy()) return;
+            const ReplayRow* rr = selected_row(app);
+            if (!rr || rr->live_only || rr->store_only || rr->entry.file.partial) return;
+            if (!rr->entry.meta.meta_invalid && !rr->entry.meta.meta_unreadable) return;
+            std::wstring keep_key = rr->key;
+            ReplayMeta repaired;
+            std::wstring backup;
+            std::string rerr;
+            bool okr = repair_replay_meta(export_dir_path(app), rr->entry.file, repaired, &backup, &rerr);
+            if (okr) {
+                std::wstring bname = backup.empty() ? std::wstring() : file_name(backup);
+                app->detailsStatus = L"Metadata repaired — original backed up as " + bname;
+                app->detailsStatusKind = 1;
+                app->statusImportKind = 1;
+                app->statusImport = L"Repaired metadata for \"" + repaired.display_name + L"\" (original preserved as " +
+                                    bname + L").";
+                log_activity(app, ActivitySeverity::Success, "metadata-repair",
+                             L"Metadata repaired for \"" + repaired.display_name + L"\"", backup);
+            } else {
+                app->detailsStatus = L"Metadata repair failed: " + utf8_to_wide(rerr);
+                app->detailsStatusKind = 2;
+                app->statusImportKind = 2;
+                app->statusImport = app->detailsStatus;
+                log_activity(app, ActivitySeverity::Error, "metadata-repair", L"Metadata repair failed", utf8_to_wide(rerr));
+            }
+            refresh_file_list(app, keep_key, false);
+            refresh_ui(app);
             return;
         }
         case ACT_REPLAYS_EDITOR:
@@ -5392,7 +3484,7 @@ void activate(App* app, int act, int param) {
             on_capture_clicked(app);
             return;
         case ACT_REPLAYS_ADD_DEMO:
-            if (launcher_task_busy(app)) return;
+            if (app->jobs.busy()) return;
             if (app->activeEdit != 0 && !commit_edit(app)) {
                 InvalidateRect(app->hwnd, nullptr, FALSE);
                 return;
@@ -5431,10 +3523,17 @@ void activate(App* app, int act, int param) {
             }
             on_harvest_selected_clicked(app);
             return;
+        case ACT_REPLAYS_EXTRACT_RECORDING:
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            on_extract_recording_clicked(app);
+            return;
         case ACT_EDIT_NAME:
         case ACT_EDIT_DATE: {
             const ReplayRow* rr = selected_row(app);
-            if (!rr || rr->live_only || rr->entry.file.partial) return;
+            if (!rr || rr->live_only || rr->store_only || rr->entry.file.partial) return;
             int field = act == ACT_EDIT_DATE ? 2 : 1;
             if (app->activeEdit != 0 && app->activeEdit != field) {
                 if (!commit_edit(app)) {
@@ -5459,7 +3558,7 @@ void activate(App* app, int act, int param) {
         }
         case ACT_SAVE_DETAILS: {
             const ReplayRow* rr = selected_row(app);
-            if (!rr || rr->live_only || rr->entry.file.partial) return;
+            if (!rr || rr->live_only || rr->store_only || rr->entry.file.partial) return;
             if (app->activeEdit == 0) {
                 // Explicit save of current buffers: bind them to the selected row's stable key.
                 EditTarget t = edit_target_from_row(*rr);
@@ -5480,7 +3579,7 @@ void activate(App* app, int act, int param) {
             }
             // Re-read selected row after commit_edit (refresh_file_list may rebuild rows).
             const ReplayRow* rr = selected_row(app);
-            if (!rr || rr->live_only) return;
+            if (!rr || rr->live_only || rr->store_only) return;
             if (!rr->entry.file.partial && offline_server_running_ui(app)) {
                 bool stale = stale_admin_marker_ui(app);
                 app->detailsStatus = stale ? L"Delete refused: stale Play Offline marker exists — clear it in Settings to recover."
@@ -5545,18 +3644,12 @@ void activate(App* app, int act, int param) {
             }
             refresh_ui(app);
             return;
-        default: break;
-    }
-    if (act >= ACT_REPLAYS_FILTER_BASE && act < ACT_REPLAYS_FILTER_BASE + 6) {
-        LibraryFilter f = (LibraryFilter)(act - ACT_REPLAYS_FILTER_BASE);
-        if (app->libView.filter != f) {
-            app->libView.filter = f;
-            app->uiPrefs.library_filter = library_filter_key(f);
+        case ACT_TOGGLE_PLAY_21_9:
+            app->cfg.play_21_9 = !app->cfg.play_21_9;
             save_cfg(app);
-            rebuild_view_keep_selection(app);
             refresh_ui(app);
-        }
-        return;
+            return;
+        default: break;
     }
     if (act >= ACT_LIVE_ITEM_BASE && act < ACT_LIVE_ITEM_BASE + 500) {
         int idx = act - ACT_LIVE_ITEM_BASE;
@@ -5583,34 +3676,20 @@ void activate(App* app, int act, int param) {
                 InvalidateRect(app->hwnd, nullptr, FALSE);
                 return;
             }
-            bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            std::vector<std::wstring> visible;
-            visible.reserve(app->rows.size());
-            for (const auto& r : app->rows) visible.push_back(r.key);
-            std::wstring clicked_key = app->rows[(size_t)idx].key;
-            library_selection_click(app->libSelection, clicked_key, visible, ctrl, shift, app->selAnchorKey);
-            int pidx = -1;
-            if (!app->libSelection.selected_key.empty()) {
-                for (size_t i = 0; i < app->rows.size(); ++i) {
-                    if (iequals_w(app->rows[i].key, app->libSelection.selected_key)) {
-                        pidx = (int)i;
-                        break;
-                    }
-                }
+            if (app->exportSel != idx) {
+                app->exportSel = idx;
+                bind_edit_to_selected(app, true);
             }
-            if (pidx >= 0) {
-                bool changed = app->exportSel != pidx;
-                app->exportSel = pidx;
-                if (changed || app->activeEdit == 0) bind_edit_to_selected(app, true);
-            } else {
-                app->exportSel = -1;
-                edit_detach_ui(app);
-            }
-            if (dbl && !ctrl && !shift && pidx >= 0 && (size_t)pidx < app->rows.size()) {
-                const ReplayRow& row = app->rows[(size_t)pidx];
-                if (!row.live_only) open_in_explorer_select(row.entry.file.full_path);
-                else open_replays_folder(app);
+            if (dbl && app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size()) {
+                const ReplayRow& row = app->rows[(size_t)app->exportSel];
+                if (row.store_only) {
+                    std::wstring dir = join_path(join_path(state_dir_path(app), L"local"), L"replays");
+                    ensure_dir(dir);
+                    ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                } else if (!row.live_only)
+                    open_in_explorer_select(row.entry.file.full_path);
+                else
+                    open_replays_folder(app);
                 refresh_ui(app);
             } else {
                 refresh_ui(app);
@@ -6056,9 +4135,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
             // Subtle accent keyboard focus cue (2px purple border, not a white stroke).
             stroke_round(app, dc, r, radius, style == BTN_PRIMARY ? C_ACCENT_HOVER : C_ACCENT, std::max(2, sc(2)));
         }
-        HFONT f = (style == BTN_PRIMARY || style == BTN_WARN || style == BTN_DANGER)
-                      ? app->fonts.buttonStrong
-                      : (hh <= 23 ? app->fonts.smallStrong : app->fonts.button);
+        HFONT f = (style == BTN_PRIMARY || style == BTN_WARN || style == BTN_DANGER) ? app->fonts.buttonStrong
+                                                                                      : app->fonts.button;
         if (style == BTN_WARN) {
             int tw = text_width(dc, label, f);
             int iconW = sc(13), gap = sc(6);
@@ -6212,13 +4290,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
             add_hit(act, 0, nx, navY, nw, nh, true, true);
             navY += nh + gap;
         }
-        {
-            size_t acount = app->activity.size();
-            std::wstring alabel = L"Activity";
-            if (acount > 0) alabel += L" · " + std::to_wstring(acount);
-            draw_button(12, navY + 4, 152, 32, alabel, ACT_ACTIVITY_OPEN, 0, true,
-                        app->activityOpen ? BTN_PRIMARY : BTN_SECONDARY);
-        }
     }
     {
         // Sidebar footer
@@ -6266,6 +4337,10 @@ void paint_app(App* app, HDC dc, int w, int h) {
         }
         draw_button(x0, y, 230, 44, play_label, ACT_PLAY_TOGGLE, 0, play_enabled, BTN_PRIMARY);
         if (prepBusy) draw_button(x0 + 230 + 10, y, 96, 44, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+        {
+            double cbx = x0 + 230 + 10 + (prepBusy ? 96 + 10 : 0);
+            draw_checkbox(cbx, y + 14, L"21:9 mode", app->cfg.play_21_9, ACT_TOGGLE_PLAY_21_9);
+        }
         draw_button(x0 + cw - 150, y, 150, 44, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
 
         std::wstring hint;
@@ -6297,7 +4372,17 @@ void paint_app(App* app, HDC dc, int w, int h) {
             hint = L"Bundled OpenWatch binary not found: " + owexe;
             hc = C_ERROR;
         } else {
-            hint = L"Ready — isolated offline ports (replays 23728, sign-on 23726); Play launches OpenWatch and injects the overlay.";
+            RenderScaleCheck rscale = check_render_scale_100();
+            if (!rscale.ok) {
+                hint = rscale.error;
+                hc = C_ERROR;
+            } else {
+                hint = L"Ready - isolated offline ports (replays 23728, sign-on 23726); Play launches OpenWatch and injects the overlay.";
+                if (app->cfg.play_21_9) {
+                    Play219Resolution r = pick_play_21_9_resolution(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+                    hint += L" 21:9 settings: Windowed " + std::to_wstring(r.width) + L"x" + std::to_wstring(r.height) + L".";
+                }
+            }
         }
         draw_text(dc, hint, LR(x0, y + 48, cw, 16), app->fonts.small, hc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 
@@ -6748,170 +4833,21 @@ void paint_app(App* app, HDC dc, int w, int h) {
         const bool stale_marker = stale_admin_marker_ui(app);
 
         if (app->replaysSubTab == 0) {
-            // ---------------- Library sub-tab (v1.5 search/filter/sort/multi-select) ----------------
+            // ---------------- Library sub-tab (concise) ----------------
             const double topRowH = 28;
-            const double toolGap = 6;
-            const double addW = 112, sortW = 148, undoW = 54, redoW = 54;
-            const double searchW = std::max(140.0, cw - (addW + sortW + undoW + redoW + toolGap * 4));
-            // Row A: Search field | Undo | Redo | Sort dropdown | Add Demo
             {
-                double tx = x0;
-                RECT srect = LR(tx, y, searchW, topRowH);
-                bool sfocus = app->searchFocused;
-                fill_round(app, dc, srect, sc(7), sfocus ? hexrgb(0x1b1830) : hexrgb(0x15161a),
-                           sfocus ? C_ACCENT : C_BTN_BORDER, std::max(1, sc(sfocus ? 2 : 1)));
-                RECT ir{sc(tx + 10), srect.top, srect.right - sc(28), srect.bottom};
-                int savedS = SaveDC(dc);
-                IntersectClipRect(dc, ir.left, ir.top + sc(2), ir.right, ir.bottom - sc(2));
-                if (sfocus) {
-                    int n = (int)app->searchText.size();
-                    int ca = std::max(0, std::min(n, app->searchCaret));
-                    int sa = 0, sb = 0;
-                    text_field_sel_bounds(app->searchText, app->searchCaret, app->searchAnchor, sa, sb);
-                    int prefixToCaret = text_width(dc, app->searchText.substr(0, (size_t)ca), app->fonts.small);
-                    EditFieldGeometry fg =
-                        compute_edit_field_geometry(ir.left, ir.right + sc(20), (int)app->dpi, prefixToCaret);
-                    if (sb > sa) {
-                        int x1 = fg.text_left + text_width(dc, app->searchText.substr(0, (size_t)sa), app->fonts.small);
-                        int x2 = fg.text_left + text_width(dc, app->searchText.substr(0, (size_t)sb), app->fonts.small);
-                        RECT hr{x1, srect.top + sc(5), x2, srect.bottom - sc(5)};
-                        fill_round(app, dc, hr, sc(2), hexrgb(0x463a82), C_INVALID, 0);
-                    }
-                    int fullW = text_width(dc, app->searchText, app->fonts.small);
-                    RECT tr{fg.text_left, srect.top, fg.text_left + fullW + sc(6), srect.bottom};
-                    if (!app->searchText.empty())
-                        draw_text(dc, app->searchText, tr, app->fonts.small, C_INK,
-                                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-                    int cx = fg.text_left + prefixToCaret;
-                    draw_line(app, dc, cx, srect.top + sc(6), cx, srect.bottom - sc(6), C_ACCENT,
-                              std::max(1, sc(2)));
-                } else if (app->searchText.empty()) {
-                    draw_text(dc, L"Search name, match id, map, tag, note…", ir, app->fonts.small, C_DIM,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                } else {
-                    draw_text(dc, app->searchText, ir, app->fonts.small, C_INK,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                }
-                RestoreDC(dc, savedS);
-                add_hit(ACT_REPLAYS_SEARCH, 0, tx, y, searchW, topRowH, true, true);
-                if (!app->searchText.empty()) {
-                    RECT xr = LR(tx + searchW - 24, y + 4, 20, 20);
-                    draw_text(dc, L"×", xr, app->fonts.smallStrong, C_MUTED,
-                              DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                    add_hit(ACT_REPLAYS_SEARCH_CLEAR, 0, tx + searchW - 24, y + 4, 20, 20, true, true);
-                }
-                tx += searchW + toolGap;
-                draw_button(tx, y, undoW, topRowH, L"Undo", ACT_UNDO, 0, !launcher_task_busy(app) && app->undo.can_undo(),
-                            BTN_SECONDARY);
-                tx += undoW + toolGap;
-                draw_button(tx, y, redoW, topRowH, L"Redo", ACT_REDO, 0, !launcher_task_busy(app) && app->undo.can_redo(),
-                            BTN_SECONDARY);
-                tx += redoW + toolGap;
-                std::wstring sortLabel = L"Sort: ";
-                switch (app->libView.sort) {
-                    case LibrarySort::DateAsc: sortLabel += L"Date (oldest)"; break;
-                    case LibrarySort::NameAsc: sortLabel += L"Name (A-Z)"; break;
-                    case LibrarySort::NameDesc: sortLabel += L"Name (Z-A)"; break;
-                    case LibrarySort::DurationDesc: sortLabel += L"Duration"; break;
-                    case LibrarySort::SizeDesc: sortLabel += L"Size"; break;
-                    case LibrarySort::RecentlyModified: sortLabel += L"Recently modified"; break;
-                    case LibrarySort::DateDesc:
-                    case LibrarySort::Default:
-                    default: sortLabel += L"Date (newest)"; break;
-                }
-                sortLabel += L" ▾";
-                app->sortButtonRect = LR(tx, y, sortW, topRowH);
-                draw_button(tx, y, sortW, topRowH, sortLabel, ACT_SORT_BUTTON, 0, !app->jobs.busy(), BTN_SECONDARY);
-                tx += sortW + toolGap;
+                const double addW = 112;
                 draw_button(x0 + cw - addW, y, addW, topRowH, addBusy ? L"Adding…" : L"Add Demo…",
-                            ACT_REPLAYS_ADD_DEMO, 0, !busy && !launcher_task_busy(app), BTN_PRIMARY);
-                (void)tx;
+                            ACT_REPLAYS_ADD_DEMO, 0, !busy, BTN_PRIMARY);
             }
-            y += topRowH + 6;
-            // Row B: filter chips with counts + optional metadata line toggle
-            {
-                double cx = x0;
-                const wchar_t* shortNames[6] = {L"All", L"Live", L"Imported", L"Live+Imported", L"Partial", L"Expired"};
-                std::vector<int> counts = library_filter_counts(app->viewItems, app->libView.search);
-                const double chipH = 24;
-                for (int f = 0; f <= 5; ++f) {
-                    std::wstring label = std::wstring(shortNames[f]) + L" " + std::to_wstring(counts[(size_t)f]);
-                    HFONT cf = app->libView.filter == (LibraryFilter)f ? app->fonts.smallStrong : app->fonts.small;
-                    double cwid = std::max(40.0, (double)text_width(dc, label, cf) + 18.0);
-                    int act = ACT_REPLAYS_FILTER_BASE + f;
-                    bool sel = app->libView.filter == (LibraryFilter)f;
-                    bool hov = is_hover(act, 0);
-                    bool kfocus = is_kfocus(act, 0);
-                    RECT cr = LR(cx, y, cwid, chipH);
-                    fill_round(app, dc, cr, sc(8),
-                               sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT)
-                                   : ((hov || kfocus) ? C_ROW_HOVER : C_ROW),
-                               (sel || kfocus) ? C_ACCENT_BORDER : (hov ? C_BTN_BORDER_HOVER : C_CARD_BORDER),
-                               std::max(1, sc(1)));
-                    if (kfocus) stroke_round(app, dc, cr, sc(8), C_ACCENT, std::max(2, sc(2)));
-                    draw_text(dc, label, cr, cf, (sel || hov || kfocus) ? C_INK : C_MUTED,
-                              DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                    add_hit(act, 0, cx, y, cwid, chipH, true, true);
-                    cx += cwid + 4;
-                }
-                std::wstring metaLabel = L"Date line";
-                double metaW = (double)text_width(dc, metaLabel, app->fonts.small) + 28.0;
-                if (cx + 10 + metaW <= x0 + cw) {
-                    double mx = x0 + cw - metaW;
-                    draw_checkbox(mx, y + 2, metaLabel, app->uiPrefs.library_metadata_line, ACT_TOGGLE_META_LINE);
-                }
-            }
-            y += 24 + 6;
-            // Row C: contextual selection / bulk actions bar
-            {
-                const double bulkH = 24;
-                RECT br = LR(x0, y, cw, bulkH);
-                fill_round(app, dc, br, sc(7), hexrgb(0x1c1d21), C_CARD_BORDER, std::max(1, sc(1)));
-                int nsel = (int)app->libSelection.count();
-                bool can_act = !launcher_task_busy(app) && nsel > 0;
-                double bx = x0 + 10;
-                std::wstring selLabel = std::to_wstring(nsel) + (nsel == 1 ? L" selected" : L" selected");
-                draw_text(dc, selLabel, LR(bx, y, 82, bulkH), app->fonts.smallStrong,
-                          nsel > 0 ? C_INK : C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-                bx += 84;
-                if (nsel > 0) {
-                    struct BB { const wchar_t* label; int act; double w; bool danger; };
-                    BB bbs[] = {{L"Export…", ACT_BULK_EXPORT, 68, false},
-                                {L"Rename…", ACT_BULK_RENAME, 72, false},
-                                {L"Date…", ACT_BULK_DATE, 54, false},
-                                {L"Metadata…", ACT_BULK_METADATA, 82, false},
-                                {L"Delete…", ACT_BULK_DELETE, 62, true},
-                                {L"Check Live", ACT_BULK_CHECK_LIVE, 82, false},
-                                {L"Clear", ACT_BULK_CLEAR, 46, false}};
-                    for (const auto& b : bbs) {
-                        if (bx + b.w > x0 + cw - 6) break;
-                        draw_button(bx, y + 1, b.w, bulkH - 2, b.label, b.act, 0, can_act,
-                                    b.danger ? BTN_DANGER : BTN_SECONDARY);
-                        bx += b.w + 4;
-                    }
-                } else {
-                    draw_text(dc, L"Ctrl-click / Shift-click / Ctrl+A to select · F2 rename · Delete remove · F5 refresh",
-                              LR(bx, y, x0 + cw - bx - 10, bulkH), app->fonts.tiny, C_DIM,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                }
-            }
-            y += 24 + 6;
+            y += topRowH + 8;
             const double statusH = 48;
             double statusTop = bottom - statusH;
             double mainTop = y;
-            double mainH = std::max(120.0, statusTop - 8 - mainTop);  // reflow down to small logical heights
-            double leftW = library_split_left_width(cw, app->uiPrefs.library_split_ratio);
+            double mainH = std::max(140.0, statusTop - 8 - mainTop);  // reflow down to small logical heights
+            double leftW = (cw - 10) * 0.46;
             double rightX = x0 + leftW + 10;
             double rightW = cw - leftW - 10;
-            // Resizable splitter gap handle (drag)
-            app->splitterRect = LR(x0 + leftW, mainTop, 10, mainH);
-            add_hit(ACT_SPLITTER, 0, x0 + leftW - 2, mainTop, 14, mainH, true, false);
-            {
-                bool shov = is_hover(ACT_SPLITTER, 0) || app->draggingSplitter;
-                int lx = sc(x0 + leftW + 5);
-                draw_line(app, dc, lx, sc(mainTop + 8), lx, sc(mainTop + mainH - 8),
-                          shov ? C_ACCENT : hexrgb(0x34353b), std::max(1, sc(shov ? 2 : 1)));
-            }
 
         // ---- Left: combined list (library rows + live-only virtual rows)
         RECT listCard = LR(x0, mainTop, leftW, mainH);
@@ -6919,21 +4855,15 @@ void paint_app(App* app, HDC dc, int w, int h) {
         draw_text(dc, L"Replays", LR(x0 + 14, mainTop + 6, 120, 20), app->fonts.heading2, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         {
-            int visible = (int)app->rows.size();
-            int total = (int)app->viewItems.size();
-            int nsel = (int)app->libSelection.count();
-            std::wstring ct = (visible != total && !app->libView.is_default())
-                                  ? (std::to_wstring(visible) + L" of " + std::to_wstring(total) + L" replays")
-                                  : (std::to_wstring(visible) + (visible == 1 ? L" replay" : L" replays"));
-            if (nsel > 0) ct += L" · " + std::to_wstring(nsel) + L" selected";
+            std::wstring ct = std::to_wstring(app->rows.size()) +
+                              (app->rows.size() == 1 ? L" replay" : L" replays");
             draw_text(dc, ct, LR(x0 + 14, mainTop + 6, leftW - 28, 20), app->fonts.small, C_MUTED,
                       DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
         RECT listRect = LR(x0 + 8, mainTop + 30, leftW - 16, mainH - 36);
         app->replaysListRect = listRect;
         {
-            const bool showMetaLine = app->uiPrefs.library_metadata_line;
-            const double rowH = showMetaLine ? 42.0 : 30.0, rowGap = 4.0;
+            const double rowH = 30.0, rowGap = 4.0;
             int n = (int)app->rows.size();
             int rowStepDev = sc(rowH + rowGap);
             int contentH = n > 0 ? sc(4.0) + n * rowStepDev : 0;
@@ -6950,33 +4880,21 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 if (rowBotDev < listRect.top || rowTopDev > listRect.bottom) continue;
                 const ReplayRow& row = app->rows[(size_t)i];
                 int act = ACT_REPLAYS_ITEM_BASE + i;
-                bool sel = app->libSelection.is_selected(row.key);
-                bool primary = iequals_w(row.key, app->libSelection.selected_key);
+                bool sel = app->exportSel == i;
                 bool hov = app->hoverAct == act;
                 bool kfocus = is_kfocus(act, 0);
                 RECT rr{listRect.left + sc(4), rowTopDev, listRect.right - sc(8), rowBotDev};
-                COLORREF rfill = sel ? (primary ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : C_ROW_HOVER)
+                COLORREF rfill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT)
                                      : ((hov || kfocus) ? (kfocus ? C_ACCENT_TINT : C_ROW_HOVER) : C_ROW);
-                fill_round(app, dc, rr, sc(8), rfill, (sel || kfocus) ? (primary ? C_ACCENT_BORDER : C_BTN_BORDER_HOVER) : C_INVALID,
+                fill_round(app, dc, rr, sc(8), rfill, (sel || kfocus) ? C_ACCENT_BORDER : C_INVALID,
                            std::max(1, sc((sel || kfocus) ? 2 : 1)));
                 if (kfocus) stroke_round(app, dc, rr, sc(8), C_ACCENT, std::max(2, sc(2)));
-                if (primary) {
-                    RECT bar{rr.left + sc(3), rr.top + sc(9), rr.left + sc(6), rr.bottom - sc(9)};
+                if (sel) {
+                    RECT bar{rr.left + sc(4), rr.top + sc(9), rr.left + sc(7), rr.bottom - sc(9)};
                     fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
                 }
-                // Selection checkbox affordance (multi-select).
-                {
-                    int ck = sc(12);
-                    int cky = rr.top + (rr.bottom - rr.top - ck) / 2;
-                    RECT cr{rr.left + sc(10), cky, rr.left + sc(10) + ck, cky + ck};
-                    fill_round(app, dc, cr, sc(3), sel ? C_ACCENT : hexrgb(0x15161a),
-                               sel ? C_ACCENT : C_BTN_BORDER, std::max(1, sc(1)));
-                    if (sel) {
-                        int lw = std::max(1, sc(2));
-                        draw_line(app, dc, cr.left + sc(2), cr.top + sc(6), cr.left + sc(5), cr.top + sc(9), hexrgb(0x17131f), lw);
-                        draw_line(app, dc, cr.left + sc(5), cr.top + sc(9), cr.left + sc(10), cr.top + sc(3), hexrgb(0x17131f), lw);
-                    }
-                }
+                // Single-line row: display name + tag pills (LIVE purple, IMPORTED green,
+                // LIVE + IMPORTED as two pills, RECORDED amber; PARTIAL / EXPIRED red warnings).
                 std::vector<std::wstring> pills;
                 if (row.tags.primary == "LIVE + IMPORTED") {
                     pills.push_back(L"LIVE");
@@ -6986,11 +4904,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 }
                 if (row.tags.partial) pills.push_back(L"PARTIAL");
                 if (row.tags.expired) pills.push_back(L"EXPIRED");
-                if (!row.live_only && !row.entry.meta.user_tags.empty()) {
-                    std::string first = row.entry.meta.user_tags[0];
-                    if (first.size() > 12) first = first.substr(0, 11) + "…";
-                    pills.push_back(utf8_to_wide("#" + first));
-                }
                 struct PD { std::wstring text; COLORREF bg; COLORREF fg; int w; };
                 std::vector<PD> pds;
                 int pillsTotal = 0;
@@ -7000,53 +4913,28 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     pd.text = pt;
                     if (pt == L"LIVE") { pd.bg = C_ACCENT_TINT_HOVER; pd.fg = C_ACCENT; }
                     else if (pt == L"IMPORTED") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
+                    else if (pt == L"RECORDED") { pd.bg = C_PILL_REC_BG; pd.fg = C_PILL_REC_FG; }
                     else if (pt == L"PARTIAL" || pt == L"EXPIRED") { pd.bg = C_PILL_ERR_BG; pd.fg = C_ERROR; }
                     else { pd.bg = C_PILL_NEUTRAL_BG; pd.fg = C_MUTED; }
                     pd.w = text_width(dc, pt, app->fonts.smallStrong) + sc(12);
-                    if (pillsTotal + pd.w + sc(4) > std::max(sc(60), (int)(rr.right - rr.left - sc(100)))) {
-                        // Keep room for the title; skip extra user tag pill if too wide.
-                        if (pt.size() && pt[0] == L'#') continue;
-                    }
                     pillsTotal += pd.w + sc(4);
                     pds.push_back(pd);
                 }
                 int rightEdge = rr.right - sc(8);
                 int px = rightEdge - pillsTotal;
-                int pillTop = rr.top + sc(showMetaLine ? 4 : 7);
                 for (const auto& pd : pds) {
-                    RECT pr{px, pillTop, px + pd.w, pillTop + pillH};
+                    RECT pr{px, rr.top + sc(7), px + pd.w, rr.top + sc(7) + pillH};
                     fill_round(app, dc, pr, pillH / 2, pd.bg, C_INVALID, 0);
                     draw_text(dc, pd.text, pr, app->fonts.smallStrong, pd.fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
                     px += pd.w + sc(4);
                 }
                 std::wstring title;
                 if (row.live_only) title = L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8));
+                else if (row.store_only) title = L"Recording " + utf8_to_wide(row.store_entry.match_id.substr(0, 8));
                 else title = row.entry.meta.display_name;
-                RECT nr{rr.left + sc(28), rr.top + sc(showMetaLine ? 2 : 1), rightEdge - pillsTotal - sc(2),
-                        rr.top + sc(showMetaLine ? 23 : 29)};
+                RECT nr{rr.left + sc(14), rr.top + sc(2), rightEdge - pillsTotal - sc(2), rr.bottom - sc(2)};
                 draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body, C_INK,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                if (showMetaLine) {
-                    std::wstring sub;
-                    if (row.live_only) {
-                        sub = L"live-only";
-                        if (row.live.duration_s > 0.0) sub += fmt_w(L" · %.1f s", row.live.duration_s);
-                        if (row.live.map != 0 || row.live.mode != 0)
-                            sub += L" · " + map_mode_catalog().map_mode_display(row.live.map != 0, row.live.map,
-                                                                                  row.live.mode != 0, row.live.mode);
-                    } else {
-                        const ReplayMeta& mm = row.entry.meta;
-                        sub = local_display_from_iso(mm.happened_at);
-                        if (mm.duration_s > 0.0) sub += fmt_w(L" · %.1f s", mm.duration_s);
-                        else sub += L" · duration unknown";
-                        if (mm.has_map || mm.has_mode)
-                            sub += L" · " + map_mode_catalog().map_mode_display(mm.has_map, mm.map, mm.has_mode, mm.mode);
-                        if (mm.rating > 0) sub += L" · ★" + std::to_wstring(mm.rating);
-                        if (!mm.collection.empty()) sub += L" · " + utf8_to_wide(mm.collection);
-                    }
-                    RECT sr{rr.left + sc(28), rr.top + sc(22), rr.right - sc(8), rr.top + sc(40)};
-                    draw_text(dc, sub, sr, app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                }
                 Hit h;
                 h.r = rr;
                 IntersectRect(&h.r, &rr, &listRect);
@@ -7062,25 +4950,12 @@ void paint_app(App* app, HDC dc, int w, int h) {
             DeleteObject(clip);
             if (n == 0) {
                 int midY = (listRect.top + listRect.bottom) / 2;
-                if (app->viewItems.empty()) {
-                    RECT r1{listRect.left + sc(10), midY - sc(20), listRect.right - sc(10), midY - sc(2)};
-                    RECT r2{listRect.left + sc(10), midY + sc(2), listRect.right - sc(10), midY + sc(22)};
-                    draw_text(dc, L"No replays in the library yet.", r1,
-                              app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    draw_text(dc, L"Add Demo… to stage imports, or harvest a live replay.",
-                              r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                } else {
-                    RECT r1{listRect.left + sc(10), midY - sc(34), listRect.right - sc(10), midY - sc(14)};
-                    RECT r2{listRect.left + sc(10), midY - sc(10), listRect.right - sc(10), midY + sc(8)};
-                    draw_text(dc, L"No replays match your search or filter.", r1,
-                              app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    draw_text(dc, L"Adjust the search/filter or clear them to see all replays.",
-                              r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    double bw = 112, bh = 28;
-                    double bx = x0 + leftW / 2 - bw / 2;
-                    draw_button(bx, (double)(midY + 18) / s, bw, bh, L"Clear Filters", ACT_CLEAR_FILTERS, 0, true,
-                                BTN_SECONDARY);
-                }
+                RECT r1{listRect.left + sc(10), midY - sc(20), listRect.right - sc(10), midY - sc(2)};
+                RECT r2{listRect.left + sc(10), midY + sc(2), listRect.right - sc(10), midY + sc(22)};
+                draw_text(dc, L"No replays in the library yet.", r1,
+                          app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, L"Add Demo… to get started, or harvest a live replay.",
+                          r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             } else {
                 draw_scrollbar(app, dc, listRect, app->replaysScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
             }
@@ -7096,31 +4971,26 @@ void paint_app(App* app, HDC dc, int w, int h) {
             app->nameFieldRect = RECT{0, 0, 0, 0};
             app->dateFieldRect = RECT{0, 0, 0, 0};
             int midY = (int)(mainTop + mainH / 2);
-            int nsel = (int)app->libSelection.count();
             RECT r1{sc(rightX + 14), midY - sc(22), sc(rightX + rightW - 14), midY - sc(4)};
             RECT r2{sc(rightX + 14), midY, sc(rightX + rightW - 14), midY + sc(18)};
-            if (nsel > 0) {
-                std::wstring s1 = std::to_wstring(nsel) + (nsel == 1 ? L" replay selected" : L" replays selected");
-                draw_text(dc, s1 + L" (hidden by search/filter).", r1, app->fonts.body, C_MUTED,
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, L"Clear the search/filter or use the bulk actions bar above.", r2, app->fonts.small, C_DIM,
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            } else {
-                draw_text(dc, L"Select a replay to view its details.", r1, app->fonts.body, C_MUTED,
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, L"Name, date, map/mode, metadata and actions appear here.", r2, app->fonts.small, C_DIM,
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            }
+            draw_text(dc, L"Select a replay to view its details.", r1, app->fonts.body, C_MUTED,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            draw_text(dc, L"Name, date, export and live actions appear here.", r2, app->fonts.small, C_DIM,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         } else {
             const ReplayRow& row = app->rows[(size_t)app->exportSel];
             const bool liveOnly = row.live_only;
-            const ReplayMeta* mp = liveOnly ? nullptr : &row.entry.meta;
-            const ExportFile* efp = liveOnly ? nullptr : &row.entry.file;
+            const bool storeOnly = row.store_only;
+            const bool noLibrary = liveOnly || storeOnly;
+            const ReplayMeta* mp = noLibrary ? nullptr : &row.entry.meta;
+            const ExportFile* efp = noLibrary ? nullptr : &row.entry.file;
             const bool partial = efp ? efp->partial : false;
-            const bool metaBroken = !liveOnly && mp && (mp->meta_invalid || mp->meta_unreadable);
-            const bool editable = !liveOnly && !partial && !metaBroken;
+            const bool metaBroken = !noLibrary && mp && (mp->meta_invalid || mp->meta_unreadable);
+            const bool editable = !noLibrary && !partial && !metaBroken;
             const std::wstring dispName =
-                liveOnly ? (L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8))) : mp->display_name;
+                liveOnly ? (L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8)))
+                         : (storeOnly ? (L"Recording " + utf8_to_wide(row.store_entry.match_id.substr(0, 8)))
+                                      : mp->display_name);
             const double dx = rightX + 14;
             const double dw = rightW - 28;
             double dy = mainTop + 29;
@@ -7167,8 +5037,9 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 int sa = 0, sb = 0;
                 if (focus) edit_sel_bounds(app, sa, sb);
                 if (!editable) {
-                    draw_field_small(nfr, liveOnly ? (dispName + L"  (live-only)") : mp->display_name, L"", false, false, 0,
-                                     0, 0);
+                    std::wstring shownName = liveOnly ? (dispName + L"  (live-only)")
+                                                      : (storeOnly ? (dispName + L"  (recorded)") : mp->display_name);
+                    draw_field_small(nfr, shownName, L"", false, false, 0, 0, 0);
                 } else {
                     draw_field_small(nfr, app->editName, L"Replay name", focus, true, app->editCaret, sa, sb);
                     add_hit(ACT_EDIT_NAME, 0, dx + 42, dy, dw - 42, 22, true, true);
@@ -7184,7 +5055,13 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 int sa = 0, sb = 0;
                 if (focus) edit_sel_bounds(app, sa, sb);
                 if (!editable) {
-                    draw_field_small(dfr, liveOnly ? L"—" : local_display_from_iso(mp->happened_at), L"", false, false, 0, 0, 0);
+                    std::wstring shownDate = liveOnly ? std::wstring(L"—")
+                                                      : (storeOnly
+                                                             ? local_display_from_iso(utf8_to_wide(
+                                                                   !row.store_entry.start.empty() ? row.store_entry.start
+                                                                                                  : row.store_entry.end))
+                                                             : local_display_from_iso(mp->happened_at));
+                    draw_field_small(dfr, shownDate, L"", false, false, 0, 0, 0);
                 } else {
                     draw_field_small(dfr, app->editDate, L"YYYY-MM-DD HH:MM", focus, true, app->editCaret, sa, sb);
                     add_hit(ACT_EDIT_DATE, 0, dx + 42, dy, dw - 42, 22, true, true);
@@ -7203,6 +5080,14 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     } else {
                         meta = L"Live-only — not saved to the library yet.";
                     }
+                } else if (storeOnly) {
+                    double dur = row.store_entry.seconds;
+                    if (dur <= 0.0 && row.store_entry.start_epoch > 0 && row.store_entry.end_epoch > row.store_entry.start_epoch)
+                        dur = (double)(row.store_entry.end_epoch - row.store_entry.start_epoch);
+                    meta = L"Source: recorded";
+                    if (dur > 0.0) meta += fmt_w(L" · %.1f s", dur);
+                    else meta += L" · duration unknown";
+                    meta += L" · " + human_size(row.store_entry.bytes);
                 } else {
                     meta = L"Source: " + utf8_to_wide(mp->source);
                     if (mp->duration_s > 0.0) meta += fmt_w(L" · %.1f s", mp->duration_s);
@@ -7213,46 +5098,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 draw_text(dc, meta, LR(dx, dy, dw, 14), app->fonts.tiny, mc,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             }
-            dy += 15;
-            // Map / Mode human-readable line (from vendor data/embedded catalog; IDs kept).
-            {
-                std::wstring mm;
-                if (liveOnly)
-                    mm = map_mode_catalog().map_mode_display(row.live.map != 0, row.live.map, row.live.mode != 0,
-                                                             row.live.mode);
-                else
-                    mm = map_mode_catalog().map_mode_display(mp->has_map, mp->map, mp->has_mode, mp->mode);
-                draw_text(dc, mm, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            }
-            dy += 15;
-            // v1.5 creator metadata summary (tags / rating / collection; notes if present).
-            {
-                std::wstring metaLine;
-                if (!liveOnly) {
-                    if (mp->user_tags.empty() && mp->rating == 0 && mp->collection.empty()) {
-                        metaLine = L"Tags: — · Rating: — · Collection: —";
-                    } else {
-                        metaLine = L"Tags: " + (mp->user_tags.empty() ? std::wstring(L"—") : join_tags_csv(mp->user_tags));
-                        metaLine += L" · Rating: " + (mp->rating > 0 ? (std::to_wstring(mp->rating) + L"/5") : std::wstring(L"—"));
-                        metaLine += L" · Collection: " + (mp->collection.empty() ? std::wstring(L"—") : utf8_to_wide(mp->collection));
-                    }
-                    draw_text(dc, metaLine, LR(dx, dy, dw, 14), app->fonts.tiny,
-                              (mp->user_tags.empty() && mp->rating == 0 && mp->collection.empty()) ? C_DIM : C_MUTED,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                }
-            }
-            if (!liveOnly) dy += 15;
-            {
-                if (!liveOnly && !mp->notes.empty()) {
-                    std::wstring notes = utf8_to_wide(mp->notes);
-                    for (auto& ch : notes)
-                        if (ch == L'\n' || ch == L'\r' || ch == L'\t') ch = L' ';
-                    draw_text(dc, L"Notes: " + notes, LR(dx, dy, dw, 14), app->fonts.tiny, C_MUTED,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    dy += 15;
-                }
-            }
+            dy += 16;
             // Status / editing notice line (fixed slot to keep buttons stable).
             {
                 std::wstring info;
@@ -7272,6 +5118,9 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 } else if (liveOnly && !row.live.verified && !row.live.error.empty()) {
                     info = utf8_to_wide(row.live.error);
                     ic = C_DIM;
+                } else if (storeOnly) {
+                    info = L"Read-only recording — extract to edit and export.";
+                    ic = C_DIM;
                 } else if (partial) {
                     info = L"Partial capture — editing disabled.";
                     ic = hexrgb(0xe0bd82);
@@ -7282,19 +5131,41 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 }
             }
             dy += 16;
-            // Save / Delete row
+            // Save / Delete row (store-only rows get the primary Extract to Library action)
             const double rowBH = 26;
             const double bw2 = (dw - 6) / 2;
-            if (metaBroken) {
-                draw_button(dx, dy, bw2, rowBH, L"Repair Metadata…", ACT_REPAIR_META, 0, !busy, BTN_WARN);
+            if (storeOnly) {
+                draw_button(dx, dy, dw, rowBH, L"Extract to Library", ACT_REPLAYS_EXTRACT_RECORDING, 0,
+                            !busy && row.store_healthy, BTN_PRIMARY);
+                dy += rowBH + 7;
             } else {
-                draw_button(dx, dy, bw2, rowBH, L"Save Details", ACT_SAVE_DETAILS, 0, editable && !busy, BTN_PRIMARY);
+                if (metaBroken) {
+                    draw_button(dx, dy, bw2, rowBH, L"Repair Metadata…", ACT_REPAIR_META, 0, !busy, BTN_WARN);
+                } else {
+                    draw_button(dx, dy, bw2, rowBH, L"Save Details", ACT_SAVE_DETAILS, 0, editable && !busy, BTN_PRIMARY);
+                }
+                draw_button(dx + bw2 + 6, dy, bw2, rowBH, partial ? L"Delete Partial" : L"Delete Library Copy",
+                            ACT_DELETE_REPLAY, 0, !liveOnly && !busy, BTN_DANGER);
+                dy += rowBH + 7;
             }
-            draw_button(dx + bw2 + 6, dy, bw2, rowBH, partial ? L"Delete Partial" : L"Delete Library Copy",
-                        ACT_DELETE_REPLAY, 0, !liveOnly && !busy, BTN_DANGER);
-            dy += rowBH + 7;
             // Compact library info (plain lines, no cards/badges)
-            if (!liveOnly) {
+            if (storeOnly) {
+                draw_text(dc, L"Library: not extracted — exists only in Play Offline store", LR(dx, dy, dw, 14),
+                          app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15;
+                draw_text(dc, L"Offline: in Play Offline store", LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15;
+                draw_text(dc, career_status_text(app->cfg, row.career_visible, row.career_reason), LR(dx, dy, dw, 14),
+                          app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15;
+                if (!row.store_entry.file.empty()) {
+                    draw_text(dc, L"Store file: " + utf8_to_wide(row.store_entry.file), LR(dx, dy, dw, 14),
+                              app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                }
+                dy += 4;
+            } else if (!liveOnly) {
                 // Split the library path across two lines so it is never clipped at min width.
                 std::wstring lpath = efp->name;
                 size_t bs = lpath.find_last_of(L"\\/");
@@ -7313,39 +5184,45 @@ void paint_app(App* app, HDC dc, int w, int h) {
                               app->fonts.tiny, lc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                     dy += 15;
                 }
-                std::wstring off = partial ? std::wstring(L"Offline: partial capture (not synced)")
-                                           : (row.offline_present ? std::wstring(L"Offline: synced to Play Offline")
-                                                                  : std::wstring(L"Offline: will sync on next Play Offline"));
+                std::wstring off;
+                if (partial)
+                    off = L"Offline: not synced (partial capture)";
+                else if (!row.store_index_present)
+                    off = L"Offline: not in Play Offline store — syncs on next Play Offline (or Sync Now)";
+                else if (!row.store_healthy)
+                    off = L"Offline: store copy missing/damaged — sync will repair";
+                else
+                    off = L"Offline: in Play Offline store";
                 draw_text(dc, off, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                dy += 15 + 4;
-                {
-                    const double halfW = (dw - 6) / 2;
-                    draw_button(dx, dy, halfW, 24, L"Export Bundle…", ACT_REPLAYS_EXPORT_BUNDLE, 0, !partial && !busy,
-                                BTN_SECONDARY);
-                    draw_button(dx + halfW + 6, dy, halfW, 24, L"Metadata…", ACT_BULK_METADATA, 0, !busy,
-                                BTN_SECONDARY);
-                    dy += 24 + 5;
-                    const double qW = (dw - 3 * 4) / 4;
-                    draw_button(dx, dy, qW, 22, L"Reveal", ACT_REVEAL_SELECTED, 0, !busy, BTN_SECONDARY);
-                    draw_button(dx + (qW + 4), dy, qW, 22, L"Copy Name", ACT_COPY_NAME, 0, !busy, BTN_SECONDARY);
-                    draw_button(dx + 2 * (qW + 4), dy, qW, 22, L"Copy Path", ACT_COPY_PATH, 0, !busy, BTN_SECONDARY);
-                    draw_button(dx + 3 * (qW + 4), dy, qW, 22, L"Editor", ACT_DETAILS_EDITOR, 0, !busy, BTN_SECONDARY);
-                    dy += 22 + 5;
+                dy += 15;
+                if (!partial && row.store_index_present) {
+                    draw_text(dc, career_status_text(app->cfg, row.career_visible, row.career_reason),
+                              LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                } else if (!partial) {
+                    draw_text(dc, L"Career: not listed - not in Play Offline store",
+                              LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
                 }
+                dy += 5;
+                draw_button(dx, dy, dw, 24, L"Export Bundle…", ACT_REPLAYS_EXPORT_BUNDLE, 0, !partial && !busy,
+                            BTN_SECONDARY);
+                dy += 24 + 10;
             } else {
                 dy += 2;
-                const double qW = (dw - 3 * 4) / 4;
-                draw_button(dx, dy, qW, 22, L"Reveal", ACT_REVEAL_SELECTED, 0, !busy, BTN_SECONDARY);
-                draw_button(dx + (qW + 4), dy, qW, 22, L"Copy Name", ACT_COPY_NAME, 0, !busy, BTN_SECONDARY);
-                draw_button(dx + 2 * (qW + 4), dy, qW, 22, L"Copy Path", ACT_COPY_PATH, 0, !busy, BTN_SECONDARY);
-                draw_button(dx + 3 * (qW + 4), dy, qW, 22, L"Editor", ACT_DETAILS_EDITOR, 0, !busy, BTN_SECONDARY);
-                dy += 22 + 5;
             }
-            // Live origin (compact plain lines + essential live actions), drawn when space remains.
-            bool showLive = liveOnly || (mp && mp->live_origin.present);
-            if (showLive && !liveOnly && dy + 62 > mainTop + mainH) showLive = false;
-            if (showLive) {
+            // Live origin (compact plain lines + essential live actions)
+            const bool localOrigin =
+                !liveOnly && !storeOnly && mp && mp->live_origin.present && is_local_offline_root(mp->live_origin.root);
+            bool showLive = !localOrigin && (liveOnly || (!storeOnly && mp && mp->live_origin.present));
+            if (localOrigin) {
+                draw_text(dc, L"Local source · recorded via Play Offline store", LR(dx, dy, dw, 15), app->fonts.tiny,
+                          C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15 + 4;
+            } else if (showLive) {
                 std::string statusStr, rootStr, midStr, seenStr;
                 if (liveOnly) {
                     statusStr = "live";
@@ -7429,35 +5306,15 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 sline(app->statusCapture, cc, app->fonts.small);
                 ++lines;
             }
-            const bool ljobPending = app->ljobs.pending() > 0;
-            if (lines < 3 && !ljobPending) {
+            if (lines < 3) {
                 if (stale_marker)
                     sline(L"Stale Play Offline marker detected (OpenWatch not running) — Settings → Clear Stale Marker…",
                           hexrgb(0xe0bd82), app->fonts.small);
                 else if (srv_running)
                     sline(L"Play Offline is running — library demos sync on the next Play Offline.", C_DIM, app->fonts.small);
                 else
-                    sline(L"Tip: drop .prp files/folders onto the window to stage an import · Ctrl+F search · F5 refresh",
+                    sline(L"Tip: drop .prp files/folders onto the window to Add Demo · metadata lives in <match>\\meta.json.",
                           C_DIM, app->fonts.small);
-            }
-            if (ljobPending) {
-                auto pr = app->ljobProgress;
-                std::wstring ptxt = pr.text.empty() ? std::wstring(L"Working…") : pr.text;
-                if (pr.determinate && pr.total > 0)
-                    ptxt += L" (" + std::to_wstring(pr.current) + L"/" + std::to_wstring(pr.total) + L")";
-                double py = statusTop + 3.5 + std::min(lines, 2) * 14.5;
-                draw_text(dc, ptxt, LR(x0 + 14, py, cw - 28, 14), app->fonts.tiny, C_ACCENT,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                RECT bar = LR(x0 + 14, statusTop + statusH - 3, cw - 28, 2);
-                fill_rect(app, dc, bar.left, bar.top, bar.right, bar.bottom, hexrgb(0x2a2b31));
-                if (pr.determinate && pr.total > 0) {
-                    double frac = std::max(0.0, std::min(1.0, (double)pr.current / (double)pr.total));
-                    fill_rect(app, dc, bar.left, bar.top, bar.left + (int)((bar.right - bar.left) * frac), bar.bottom,
-                              C_ACCENT);
-                }
-            } else if (app->haveLastLauncherResult && app->ljobs.has_retryable_failure()) {
-                draw_button(x0 + cw - 14 - 124, statusTop + statusH - 23, 124, 19, L"Retry Failed", ACT_RETRY_JOBS, 0,
-                            true, BTN_WARN);
             }
         }
         } else {
@@ -7472,18 +5329,18 @@ void paint_app(App* app, HDC dc, int w, int h) {
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER);
             };
             // Card 1: Automation & Capture
-            double c1y = y, c1h = 116;
+            double c1y = y, c1h = 138;
             card(c1y, c1h, L"Automation & Capture");
             {
                 double bx = x0 + 16;
-                double cbw = draw_checkbox(bx, c1y + 39, L"Auto-harvest local replays", app->cfg.harvest_local_auto,
+                double cbw = draw_checkbox(bx, c1y + 49, L"Auto-harvest local replays", app->cfg.harvest_local_auto,
                                            ACT_TOGGLE_AUTO_HARVEST);
                 bx += cbw + 18;
-                draw_checkbox(bx, c1y + 39, L"Auto-monitor live capture", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
-                draw_text(dc, L"Auto-harvest watches state\\local\\replays. Auto-monitor scans the running game read-only (off = on-demand only).",
-                          LR(x0 + 16, c1y + 61, cw - 32, 14), app->fonts.tiny, C_DIM,
+                draw_checkbox(bx, c1y + 49, L"Auto-monitor live capture", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
+                draw_text(dc, L"Auto-harvest extracts new state\\local\\replays recordings (existing library copies are never overwritten). Auto-monitor scans read-only.",
+                          LR(x0 + 16, c1y + 69, cw - 32, 14), app->fonts.tiny, C_DIM,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                double by = c1y + 80, bh = 28;
+                double by = c1y + 92, bh = 32;
                 bool capture_ok = app->gameRunning && !busy;
                 bx = x0 + 16;
                 draw_button(bx, by, 132, bh, captureBusy ? L"Capturing…" : L"Capture Replay", ACT_REPLAYS_CAPTURE, 0,
@@ -7502,60 +5359,49 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     draw_button(bx, by, 68, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
                     bx += 68 + 6;
                 }
-                if (x0 + cw - 16 - bx > 130) {
+                if (x0 + cw - 16 - bx > 150) {
                     draw_text(dc, L"Capture needs the game running", LR(bx, by, x0 + cw - 16 - bx, bh), app->fonts.tiny,
                               C_DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 }
             }
-            // Card 2: Paths & Tools (browse/verify game + editor executables, export dir, sync)
-            double c2y = c1y + c1h + 10, c2h = stale_marker ? 164 : 132;
-            card(c2y, c2h, L"Paths & Tools");
+            // Card 2: Play & Tools
+            double c2y = c1y + c1h + 10, c2h = stale_marker ? 164 : 126;
+            card(c2y, c2h, L"Play & Tools");
             {
-                const double rowH2 = 26;
-                auto path_row = [&](double ry, const wchar_t* label, const std::wstring& value, const wchar_t* browseLbl,
-                                    int browseAct, int verifyAct, const wchar_t* emptyHint) {
-                    draw_text(dc, label, LR(x0 + 16, ry, 52, rowH2), app->fonts.small, C_MUTED,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-                    double valX = x0 + 16 + 54;
-                    double btnVerifyW = 60, btnBrowseW = 102;
-                    double valW = std::max(60.0, cw - 32 - 54 - btnBrowseW - btnVerifyW - 12);
-                    RECT vr = LR(valX, ry, valW, rowH2);
-                    fill_round(app, dc, vr, sc(5), hexrgb(0x15161a), C_BTN_BORDER, std::max(1, sc(1)));
-                    draw_text(dc, value.empty() ? std::wstring(emptyHint) : value, LR(valX + 6, ry, valW - 12, rowH2),
-                              app->fonts.small, value.empty() ? C_DIM : C_INK,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    double bxr = x0 + cw - 16 - btnVerifyW - btnBrowseW - 6;
-                    draw_button(bxr, ry, btnBrowseW, rowH2, browseLbl, browseAct, 0, !busy, BTN_SECONDARY);
-                    draw_button(bxr + btnBrowseW + 6, ry, btnVerifyW, rowH2, L"Verify", verifyAct, 0, !busy,
-                                BTN_SECONDARY);
-                };
-                bool game_exists = !app->cfg.game_path.empty() && file_exists(app->cfg.game_path);
-                path_row(c2y + 35, L"Game", app->cfg.game_path.empty() ? std::wstring() : app->cfg.game_path,
-                         L"Browse Game…", ACT_BROWSE_GAME, ACT_VERIFY_GAME,
-                         game_exists ? L"" : L"not set — browse to mygame.exe / Overwatch.exe");
-                path_row(c2y + 64, L"Editor", app->cfg.editor_exe.empty() ? std::wstring() : editor_exe_path(app),
-                         L"Browse Editor…", ACT_BROWSE_EDITOR, ACT_VERIFY_EDITOR,
-                         L"not set — optional external editor executable");
-                double bx = x0 + 16, by = c2y + 96, bh = 28;
-                draw_button(bx, by, 146, bh, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
-                bx += 146 + 6;
+                double bx = x0 + 16, by = c2y + 40, bh = 34;
+                draw_button(bx, by, 160, bh, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
+                bx += 160 + 8;
                 bool editor_ok = !busy && !app->cfg.editor_exe.empty() && file_exists(editor_exe_path(app));
-                draw_button(bx, by, 108, bh, L"Play in Editor", ACT_REPLAYS_EDITOR, 0, editor_ok, BTN_SECONDARY);
-                bx += 108 + 6;
-                double syncW = std::max(120.0, x0 + cw - 16 - bx);
+                draw_button(bx, by, 132, bh, L"Play in Editor", ACT_REPLAYS_EDITOR, 0, editor_ok, BTN_SECONDARY);
+                bx += 132 + 8;
+                double syncW = std::min(244.0, x0 + cw - 16 - bx);
                 draw_button(bx, by, syncW, bh, L"Sync Library to Offline Game Now", ACT_REPLAYS_SYNC_OFFLINE, 0,
                             !busy && !srv_running, BTN_SECONDARY);
+                draw_text(dc, L"Library demos sync automatically into Play Offline → Career → Replays.",
+                          LR(x0 + 16, c2y + 81, cw - 32, 14), app->fonts.small, C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring hint2;
+                if (stale_marker)
+                    hint2 = L"Stale Play Offline marker (state\\local\\admin.json): OpenWatch is not running, but sync/delete are blocked.";
+                else if (srv_running)
+                    hint2 = L"Sync is disabled while Play Offline/OpenWatch is running — library demos sync on the next Play Offline.";
+                else if (!editor_ok)
+                    hint2 = L"Play in Editor: select a complete library replay and set editor_exe in config.json.";
+                else
+                    hint2 = L"Play in Editor opens the selected complete library replay with your configured editor.";
+                draw_text(dc, hint2, LR(x0 + 16, c2y + 100, cw - 32, 14), app->fonts.tiny,
+                          srv_running ? hexrgb(0xe0bd82) : C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 if (stale_marker) {
-                    draw_button(x0 + 16, c2y + 128, 190, 28, L"Clear Stale Marker…", ACT_REPLAYS_CLEAR_STALE_MARKER, 0,
+                    draw_button(x0 + 16, c2y + 122, 190, 30, L"Clear Stale Marker…", ACT_REPLAYS_CLEAR_STALE_MARKER, 0,
                                 !busy, BTN_DANGER);
                     draw_text(dc, L"Safe when OpenWatch is not running; moves admin.json aside, then retries sync.",
-                              LR(x0 + 16 + 190 + 10, c2y + 128, cw - 32 - 200, 28), app->fonts.tiny, C_MUTED,
+                              LR(x0 + 16 + 190 + 10, c2y + 122, cw - 32 - 200, 30), app->fonts.tiny, C_MUTED,
                               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 }
             }
             // Card 3: Status & Log
             double c3y = c2y + c2h + 10;
-            double c3h = std::max(84.0, bottom - c3y);
+            double c3h = std::max(92.0, bottom - c3y);
             card(c3y, c3h, L"Status & Log");
             {
                 double sy = c3y + 37;
@@ -7587,618 +5433,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
             }
         }
     }
-    // -----------------------------------------------------------------------
-    // v1.5 popups / activity drawer / new modals
-    // -----------------------------------------------------------------------
-    auto draw_modal_field = [&](double fx, double fy, double fw, double fh, const std::wstring& text, bool focused,
-                                int caret, int anchor, const std::wstring& placeholder, HFONT font, int act) {
-        RECT fr = LR(fx, fy, fw, fh);
-        fill_round(app, dc, fr, sc(6), focused ? hexrgb(0x1b1830) : hexrgb(0x15161a),
-                   focused ? C_ACCENT : C_BTN_BORDER, std::max(1, sc(focused ? 2 : 1)));
-        RECT ir{fr.left + sc(8), fr.top, fr.right - sc(8), fr.bottom};
-        int savedF = SaveDC(dc);
-        IntersectClipRect(dc, ir.left, ir.top + sc(2), ir.right, ir.bottom - sc(2));
-        if (focused) {
-            int n = (int)text.size();
-            int ca = std::max(0, std::min(n, caret));
-            int sa = 0, sb = 0;
-            text_field_sel_bounds(text, caret, anchor, sa, sb);
-            int prefixToCaret = text_width(dc, text.substr(0, (size_t)ca), font);
-            EditFieldGeometry fg = compute_edit_field_geometry(fr.left, fr.right, (int)app->dpi, prefixToCaret);
-            if (sb > sa) {
-                int x1 = fg.text_left + text_width(dc, text.substr(0, (size_t)sa), font);
-                int x2 = fg.text_left + text_width(dc, text.substr(0, (size_t)sb), font);
-                RECT hr{x1, fr.top + sc(4), x2, fr.bottom - sc(4)};
-                fill_round(app, dc, hr, sc(2), hexrgb(0x463a82), C_INVALID, 0);
-            }
-            int fullW = text_width(dc, text, font);
-            RECT tr{fg.text_left, fr.top, fg.text_left + fullW + sc(6), fr.bottom};
-            if (!text.empty())
-                draw_text(dc, text, tr, font, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            int cx = fg.text_left + prefixToCaret;
-            draw_line(app, dc, cx, fr.top + sc(5), cx, fr.bottom - sc(5), C_ACCENT, std::max(1, sc(2)));
-        } else if (text.empty()) {
-            draw_text(dc, placeholder, ir, font, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        } else {
-            draw_text(dc, text, ir, font, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        RestoreDC(dc, savedF);
-        add_hit(act, 0, fx, fy, fw, fh, true, true);
-    };
-
-    // Sort dropdown popup
-    if (app->sortMenuOpen && !any_modal_open(app)) {
-        const wchar_t* labels[7] = {L"Date (newest)", L"Date (oldest)", L"Name (A-Z)", L"Name (Z-A)",
-                                    L"Duration", L"Size", L"Recently modified"};
-        double menuW = 210, rowH = 26, menuH = 8 + rowH * 7;
-        double mx = std::max(8.0, std::min(lw - menuW - 8.0, app->sortButtonRect.left / s));
-        double my = app->sortButtonRect.bottom / s + 3.0;
-        if (my + menuH > lh - 8) my = lh - menuH - 8;
-        RECT sh = LR(mx + 4, my + 5, menuW, menuH);
-        fill_round(app, dc, sh, sc(9), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, menuW, menuH);
-        fill_round(app, dc, mr, sc(9), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(1)));
-        for (int i = 0; i < 7; ++i) {
-            int act = ACT_SORT_OPT_BASE + i;
-            bool selected = false;
-            if (i == 0) selected = app->libView.sort == LibrarySort::DateDesc || app->libView.sort == LibrarySort::Default;
-            else if (i == 1) selected = app->libView.sort == LibrarySort::DateAsc;
-            else if (i == 2) selected = app->libView.sort == LibrarySort::NameAsc;
-            else if (i == 3) selected = app->libView.sort == LibrarySort::NameDesc;
-            else if (i == 4) selected = app->libView.sort == LibrarySort::DurationDesc;
-            else if (i == 5) selected = app->libView.sort == LibrarySort::SizeDesc;
-            else if (i == 6) selected = app->libView.sort == LibrarySort::RecentlyModified;
-            bool hov = is_hover(act, 0);
-            if (hov || selected) {
-                RECT rr = LR(mx + 4, my + 4 + i * rowH, menuW - 8, rowH);
-                fill_round(app, dc, rr, sc(5), selected ? C_ACCENT_TINT : C_ROW_HOVER, C_INVALID, 0);
-            }
-            draw_text(dc, labels[i], LR(mx + 14, my + 4 + i * rowH, menuW - 28, rowH), app->fonts.small,
-                      selected || hov ? C_INK : C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            add_hit(act, 0, mx + 4, my + 4 + i * rowH, menuW - 8, rowH, true, true);
-        }
-    }
-    // Right-click context menu
-    if (app->ctxMenuOpen && !any_modal_open(app)) {
-        const wchar_t* labels[8] = {L"Reveal in Explorer", L"Copy Name", L"Copy Path", L"Open in Editor",
-                                    L"Edit Metadata…", L"Export Bundle…", L"Delete…", L"Clear Selection"};
-        double menuW = 188, rowH = 25, menuH = 8 + rowH * 8;
-        double mx = std::max(6.0, std::min(lw - menuW - 6.0, (double)app->ctxX));
-        double my = std::max(6.0, std::min(lh - menuH - 6.0, (double)app->ctxY));
-        RECT sh = LR(mx + 4, my + 5, menuW, menuH);
-        fill_round(app, dc, sh, sc(9), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, menuW, menuH);
-        fill_round(app, dc, mr, sc(9), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(1)));
-        for (int i = 0; i < 8; ++i) {
-            int act = ACT_CONTEXT_ITEM_BASE + i;
-            bool hov = is_hover(act, 0);
-            bool danger = i == 6;
-            if (hov) {
-                RECT rr = LR(mx + 4, my + 4 + i * rowH, menuW - 8, rowH);
-                fill_round(app, dc, rr, sc(5), danger ? hexrgb(0x3a2422) : C_ROW_HOVER, C_INVALID, 0);
-            }
-            draw_text(dc, labels[i], LR(mx + 14, my + 4 + i * rowH, menuW - 28, rowH), app->fonts.small,
-                      danger ? hexrgb(0xf0958b) : (hov ? C_INK : C_MUTED), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            add_hit(act, 0, mx + 4, my + 4 + i * rowH, menuW - 8, rowH, true, true);
-        }
-    }
-    // Activity history drawer
-    if (app->activityOpen) {
-        add_hit(ACT_ACTIVITY_CLOSE, 0, 0, 0, lw, lh, true, false);
-        double panelW = std::min(430.0, lw - 20.0), py0 = 36.0;
-        double px0 = lw - panelW;
-        if (px0 < 0) px0 = 0;
-        double ph = lh - py0;
-        RECT panel = LR(px0, py0, panelW, ph);
-        app->activityPanelRect = panel;
-        fill_round(app, dc, panel, sc(0), C_PANEL, C_ACCENT_BORDER, std::max(1, sc(2)));
-        add_hit(ACT_NONE, 0, px0, py0, panelW, ph, true, false);
-        draw_text(dc, L"Activity History", LR(px0 + 16, py0 + 10, panelW - 90, 22), app->fonts.heading2, C_INK,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_button(px0 + panelW - 16 - 58, py0 + 9, 58, 24, L"Close", ACT_ACTIVITY_CLOSE, 0, true, BTN_SECONDARY);
-        draw_button(px0 + 16, py0 + 40, 88, 24, L"Copy All", ACT_ACTIVITY_COPY, 0, true, BTN_SECONDARY);
-        draw_button(px0 + 16 + 88 + 6, py0 + 40, 92, 24, L"Open Logs", ACT_ACTIVITY_LOGS, 0, true, BTN_SECONDARY);
-        draw_button(px0 + 16 + 88 + 6 + 92 + 6, py0 + 40, 64, 24, L"Clear", ACT_ACTIVITY_CLEAR, 0, true, BTN_SECONDARY);
-        draw_text(dc, std::to_wstring(app->activity.size()) + L" entries (ring, newest first)",
-                  LR(px0 + 16 + 88 + 6 + 92 + 6 + 64 + 8, py0 + 40, panelW - 300, 24), app->fonts.tiny, C_DIM,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        RECT lr = LR(px0 + 10, py0 + 72, panelW - 20, ph - 82);
-        app->activityListRect = lr;
-        add_hit(ACT_NONE, 0, px0 + 10, py0 + 72, panelW - 20, ph - 82, true, false);
-        auto entries = app->activity.entries();
-        std::vector<std::wstring> lines1, lines2, lines3;
-        std::vector<COLORREF> sevcol;
-        for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
-            lines1.push_back(utf8_to_wide(it->time_utc) + L"  [" + utf8_to_wide(activity_severity_name(it->severity)) +
-                             L"]  " + utf8_to_wide(it->operation));
-            lines2.push_back(it->message);
-            lines3.push_back(it->detail);
-            COLORREF scv = it->severity == ActivitySeverity::Error
-                               ? C_ERROR
-                               : (it->severity == ActivitySeverity::Warning
-                                      ? hexrgb(0xe0bd82)
-                                      : (it->severity == ActivitySeverity::Success ? C_SUCCESS : C_DIM));
-            sevcol.push_back(scv);
-        }
-        int rowH = 44;
-        int totalH = (int)lines1.size() * sc(rowH) + sc(4);
-        int listPxH = lr.bottom - lr.top;
-        int maxScroll = std::max(0, totalH - listPxH);
-        if (app->activityScroll > maxScroll) app->activityScroll = maxScroll;
-        if (app->activityScroll < 0) app->activityScroll = 0;
-        int savedA = SaveDC(dc);
-        HRGN clipA = CreateRectRgn(lr.left, lr.top, lr.right, lr.bottom);
-        SelectClipRgn(dc, clipA);
-        for (size_t i = 0; i < lines1.size(); ++i) {
-            int yTop = lr.top + sc(2) + (int)i * sc(rowH) - app->activityScroll;
-            if (yTop + sc(rowH) < lr.top || yTop > lr.bottom) continue;
-            draw_text(dc, lines1[i], LR(px0 + 16, (double)yTop / s + 2, panelW - 32, 12), app->fonts.tiny, sevcol[i],
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            draw_text(dc, lines2[i], LR(px0 + 16, (double)yTop / s + 14, panelW - 32, 14), app->fonts.small,
-                      C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            if (!lines3[i].empty())
-                draw_text(dc, lines3[i], LR(px0 + 16, (double)yTop / s + 27, panelW - 32, 12), app->fonts.tiny,
-                          C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            draw_line(app, dc, sc(px0 + 16), yTop + sc(rowH) - 1, sc(px0 + panelW - 16), yTop + sc(rowH) - 1,
-                      hexrgb(0x2d2e32), std::max(1, sc(1)));
-        }
-        RestoreDC(dc, savedA);
-        DeleteObject(clipA);
-        if (lines1.empty()) {
-            draw_text(dc, L"No activity yet.", LR(px0 + 16, py0 + 90, panelW - 32, 20), app->fonts.small, C_DIM,
-                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        } else {
-            draw_scrollbar(app, dc, lr, app->activityScroll, maxScroll, totalH, sc(1) > 1 ? sc(1) : 1);
-        }
-    }
-
-    // ---- v1.5 staged import review modal ----
-    if (app->importReviewModal) {
-        app->hits.clear();
-        double mw = std::min(780.0, lw - 40.0), mh = std::min(448.0, lh - 20.0);
-        double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-        RECT sh = LR(mx + 6, my + 8, mw, mh);
-        fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, mw, mh);
-        fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
-        const double dx = mx + 16, dw = mw - 32;
-        draw_text(dc, L"Add Demo — Review staged imports", LR(dx, my + 12, dw, 24), app->fonts.heading2, C_INK,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        int ready = 0, blocked = 0, included = 0;
-        for (const auto& r : app->stagedRows) {
-            if (r.status == "ready") ++ready;
-            if (r.blocked) ++blocked;
-            if (r.include && !r.blocked) ++included;
-        }
-        std::wstring sub = std::to_wstring(app->stagedRows.size()) + L" staged · " + std::to_wstring(ready) +
-                           L" ready · " + std::to_wstring(included) + L" selected · " + std::to_wstring(blocked) +
-                           L" blocked" + (app->importRecursive ? L" · recursive scan" : L"");
-        draw_text(dc, sub, LR(dx, my + 36, dw, 16), app->fonts.small, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        // Table header & rows
-        const double tableTop = my + 72;
-        const double tableH = std::min(216.0, mh - 212.0);
-        const double rowH2 = 26.0;
-        const double colChk = dx + 6, colName = dx + 30, colDate = dx + 224, colMatch = dx + 340,
-                     colInfo = dx + 470, colStatus = dx + 584;
-        draw_text(dc, L"✓", LR(colChk, tableTop - 18, 20, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Name", LR(colName, tableTop - 18, 180, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Date", LR(colDate, tableTop - 18, 104, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Match id", LR(colMatch, tableTop - 18, 120, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Map / duration", LR(colInfo, tableTop - 18, 110, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Status", LR(colStatus, tableTop - 18, 140, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        RECT tbl = LR(dx, tableTop, dw, tableH);
-        app->modalListRect = tbl;
-        fill_round(app, dc, tbl, sc(7), hexrgb(0x15161a), C_CARD_BORDER, std::max(1, sc(1)));
-        int nRows = (int)app->stagedRows.size();
-        int rowStep = sc(rowH2);
-        int contentH = nRows > 0 ? sc(4.0) + nRows * rowStep : 0;
-        int maxScroll = std::max(0, contentH - (int)(tbl.bottom - tbl.top));
-        if (app->stagedScroll > maxScroll) app->stagedScroll = maxScroll;
-        if (app->stagedScroll < 0) app->stagedScroll = 0;
-        int savedM = SaveDC(dc);
-        HRGN clipM = CreateRectRgn(tbl.left, tbl.top, tbl.right, tbl.bottom);
-        SelectClipRgn(dc, clipM);
-        for (int i = 0; i < nRows; ++i) {
-            const StagedImportRow& r = app->stagedRows[(size_t)i];
-            int rowTopDev = tbl.top + sc(2) + i * rowStep - app->stagedScroll;
-            if (rowTopDev + rowStep < tbl.top || rowTopDev > tbl.bottom) continue;
-            bool sel = app->stagedSel == i;
-            bool hov = app->hoverAct == ACT_IMPORT_REVIEW_ROW_BASE + i;
-            RECT rr{dx + sc(4), rowTopDev, dx + sc(dw - 4), rowTopDev + rowStep - sc(2)};
-            fill_round(app, dc, rr, sc(5), sel ? C_ACCENT_TINT : (hov ? C_ROW_HOVER : C_ROW),
-                       sel ? C_ACCENT_BORDER : C_INVALID, std::max(1, sc(sel ? 2 : 1)));
-            // checkbox
-            {
-                int ck = sc(12);
-                RECT cr{sc(colChk + 2), rowTopDev + (rowStep - sc(2) - ck) / 2, sc(colChk + 2) + ck,
-                        rowTopDev + (rowStep - sc(2) + ck) / 2};
-                fill_round(app, dc, cr, sc(3), r.include ? C_ACCENT : hexrgb(0x1c1d21),
-                           r.blocked ? hexrgb(0x4a322d) : C_BTN_BORDER, std::max(1, sc(1)));
-                if (r.include) {
-                    int lw2 = std::max(1, sc(2));
-                    draw_line(app, dc, cr.left + sc(2), cr.top + sc(6), cr.left + sc(5), cr.top + sc(9),
-                              hexrgb(0x17131f), lw2);
-                    draw_line(app, dc, cr.left + sc(5), cr.top + sc(9), cr.left + sc(10), cr.top + sc(3),
-                              hexrgb(0x17131f), lw2);
-                }
-            }
-            double tyLogical = (double)rowTopDev / s;
-            draw_text(dc, r.proposed_name, LR(colName, tyLogical, 188, rowH2 - 2), app->fonts.small,
-                      r.blocked ? C_DIM : C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            draw_text(dc, r.proposed_date, LR(colDate, tyLogical, 104, rowH2 - 2), app->fonts.tiny, C_MUTED,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            std::wstring midShort = utf8_to_wide(r.match_id);
-            if (midShort.size() > 17) midShort = midShort.substr(0, 8) + L"…" + midShort.substr(midShort.size() - 8);
-            draw_text(dc, midShort, LR(colMatch, tyLogical, 120, rowH2 - 2), app->fonts.monoSmall, C_MUTED,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            std::wstring info = r.duration_known ? fmt_w(L"%.0fs", r.duration_s) : std::wstring(L"dur ?");
-            if (r.has_map) info += L" · " + (r.map_name.empty() ? (L"Map " + std::to_wstring((int)r.map)) : r.map_name);
-            if (r.has_mode && !r.mode_name.empty()) info += L" / " + r.mode_name;
-            draw_text(dc, info, LR(colInfo, tyLogical, 110, rowH2 - 2), app->fonts.tiny, C_DIM,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            std::wstring stxt;
-            COLORREF scol = C_MUTED;
-            if (r.status == "ready") stxt = r.include ? L"Ready" : L"Excluded";
-            else if (r.status == "identical") { stxt = r.include ? L"Incl. (meta update)" : L"In library (skip)"; scol = hexrgb(0xe0bd82); }
-            else if (r.status == "duplicate-batch") { stxt = L"Batch duplicate"; scol = hexrgb(0xe0bd82); }
-            else if (r.status == "conflict") { stxt = L"Conflict"; scol = C_ERROR; }
-            else if (r.status == "partial") { stxt = L"Partial"; scol = C_ERROR; }
-            else if (r.status == "invalid") { stxt = L"Invalid"; scol = C_ERROR; }
-            else stxt = utf8_to_wide(r.status);
-            if (r.status == "ready" && r.include) scol = C_SUCCESS;
-            draw_text(dc, stxt, LR(colStatus, tyLogical, 140, rowH2 - 2), app->fonts.tiny, scol,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            // hits: row then toggle on top
-            add_hit(ACT_IMPORT_REVIEW_ROW_BASE + i, 0, dx + 4, (double)rowTopDev / s, dw - 8, rowH2 - 2, true, true);
-            add_hit(ACT_IMPORT_REVIEW_TOGGLE_BASE + i, 0, colChk, tyLogical, 22, rowH2 - 2, !r.blocked, true);
-        }
-        RestoreDC(dc, savedM);
-        DeleteObject(clipM);
-        if (nRows == 0) {
-            draw_text(dc, L"No staged rows.", LR(dx, tableTop + 20, dw, 20), app->fonts.small, C_DIM,
-                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        } else if (maxScroll > 0) {
-            draw_scrollbar(app, dc, tbl, app->stagedScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
-        }
-        // Selected row details + editable Name/Date fields
-        StagedImportRow* selRow =
-            (app->stagedSel >= 0 && (size_t)app->stagedSel < app->stagedRows.size()) ? &app->stagedRows[(size_t)app->stagedSel] : nullptr;
-        double fy = tableTop + tableH + 8;
-        if (selRow) {
-            std::wstring detail = L"Source: " + selRow->source_path + L" · Match: " + utf8_to_wide(selRow->match_id) +
-                                  L" · " + selRow->detail;
-            draw_text(dc, detail, LR(dx, fy, dw, 14), app->fonts.tiny, selRow->blocked ? C_ERROR : C_DIM,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            fy += 16;
-        }
-        draw_text(dc, L"Name", LR(dx, fy + 4, 42, 22), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_modal_field(dx + 44, fy, 284, 24, modal_field(app, ACT_IMPORT_REVIEW_NAME),
-                         app->modalActiveField == ACT_IMPORT_REVIEW_NAME, app->modalCaret, app->modalAnchor,
-                         L"Display name", app->fonts.small, ACT_IMPORT_REVIEW_NAME);
-        draw_text(dc, L"Date", LR(dx + 340, fy + 4, 36, 22), app->fonts.small, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_modal_field(dx + 378, fy, 150, 24, modal_field(app, ACT_IMPORT_REVIEW_DATE),
-                         app->modalActiveField == ACT_IMPORT_REVIEW_DATE, app->modalCaret, app->modalAnchor,
-                         L"YYYY-MM-DD HH:MM", app->fonts.small, ACT_IMPORT_REVIEW_DATE);
-        draw_text(dc, L"Name is editable; date blank/unchanged keeps source timestamp.",
-                  LR(dx + 536, fy + 4, dw - 536, 22), app->fonts.tiny, C_DIM,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        fy += 28;
-        if (!app->modalError.empty()) {
-            draw_text(dc, app->modalError, LR(dx, fy, dw, 16), app->fonts.tiny,
-                      app->modalErrorKind == 2 ? C_ERROR : hexrgb(0xe0bd82),
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        } else {
-            draw_text(dc, L"Duplicates already in the library are skipped by default; conflicts/invalid/partial rows are blocked. Sources are never modified.",
-                      LR(dx, fy, dw, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        double by = my + mh - 16 - 32;
-        draw_button(dx, by, 150, 32, L"Add Selected (" + std::to_wstring(included) + L")", ACT_IMPORT_REVIEW_ADD, 0,
-                    included > 0 && !launcher_task_busy(app), BTN_PRIMARY);
-        draw_button(dx + 156, by, 92, 32, L"Select All", ACT_IMPORT_REVIEW_SELECT_ALL, 0, true, BTN_SECONDARY);
-        draw_button(dx + 254, by, 82, 32, L"Remove", ACT_IMPORT_REVIEW_REMOVE, 0, selRow != nullptr, BTN_SECONDARY);
-        draw_button(mx + mw - 16 - 84, by, 84, 32, L"Cancel", ACT_IMPORT_REVIEW_CANCEL, 0, true, BTN_SECONDARY);
-    } else if (app->metaModal) {
-        app->hits.clear();
-        double mw = std::min(620.0, lw - 40.0), mh = 336;
-        double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-        RECT sh = LR(mx + 6, my + 8, mw, mh);
-        fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, mw, mh);
-        fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
-        const double dx = mx + 22, dw = mw - 44;
-        int nTargets = (int)app->modalTargetKeys.size();
-        draw_text(dc, L"Edit Metadata — " + std::to_wstring(nTargets) + (nTargets == 1 ? L" replay" : L" replays"),
-                  LR(dx, my + 14, dw, 24), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Only fields you change are applied to all selected replays; clearing a field removes it. Unknown meta.json fields are preserved.",
-                  LR(dx, my + 40, dw, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        double fy = my + 68;
-        draw_text(dc, L"Tags (comma-separated)", LR(dx, fy, 180, 16), app->fonts.tiny, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Collection", LR(dx + 300, fy, 120, 16), app->fonts.tiny, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        fy += 18;
-        draw_modal_field(dx, fy, 284, 28, modal_field(app, ACT_META_TAGS), app->modalActiveField == ACT_META_TAGS,
-                         app->modalCaret, app->modalAnchor, L"e.g. ranked, clutch, scrim", app->fonts.small,
-                         ACT_META_TAGS);
-        draw_modal_field(dx + 300, fy, dw - 300, 28, modal_field(app, ACT_META_COLLECTION),
-                         app->modalActiveField == ACT_META_COLLECTION, app->modalCaret, app->modalAnchor,
-                         L"e.g. Season 2 Highlights", app->fonts.small, ACT_META_COLLECTION);
-        fy += 38;
-        draw_text(dc, L"Rating (0–5, blank = unset)", LR(dx, fy, 200, 16), app->fonts.tiny, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        fy += 18;
-        draw_modal_field(dx, fy, 100, 28, modal_field(app, ACT_META_RATING), app->modalActiveField == ACT_META_RATING,
-                         app->modalCaret, app->modalAnchor, L"0–5", app->fonts.small, ACT_META_RATING);
-        fy += 38;
-        draw_text(dc, L"Notes (multiline text preserved; newline shown as space in lists)", LR(dx, fy, 420, 16),
-                  app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        fy += 18;
-        draw_modal_field(dx, fy, dw, 28, modal_field(app, ACT_META_NOTES), app->modalActiveField == ACT_META_NOTES,
-                         app->modalCaret, app->modalAnchor, L"Notes about this replay…", app->fonts.small,
-                         ACT_META_NOTES);
-        double by = my + mh - 18 - 32;
-        if (!app->modalError.empty()) {
-            draw_text(dc, app->modalError, LR(dx, by - 24, dw, 16), app->fonts.tiny,
-                      app->modalErrorKind == 2 ? C_ERROR : hexrgb(0xe0bd82),
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        draw_button(dx, by, 128, 32, L"Save Metadata", ACT_META_SAVE, 0, !launcher_task_busy(app), BTN_PRIMARY);
-        draw_button(dx + 134, by, 88, 32, L"Cancel", ACT_META_CANCEL, 0, true, BTN_SECONDARY);
-    } else if (app->batchRenameModal) {
-        app->hits.clear();
-        double mw = std::min(660.0, lw - 40.0), mh = std::min(430.0, lh - 20.0);
-        double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-        RECT sh = LR(mx + 6, my + 8, mw, mh);
-        fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, mw, mh);
-        fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
-        const double dx = mx + 20, dw = mw - 40;
-        int nT = (int)app->modalTargetKeys.size();
-        draw_text(dc, L"Batch Rename — " + std::to_wstring(nT) + (nT == 1 ? L" replay" : L" replays"),
-                  LR(dx, my + 12, dw, 24), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        double fy = my + 46;
-        auto lbl = [&](double lx, double ly, const wchar_t* s) {
-            draw_text(dc, s, LR(lx, ly, 96, 14), app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        };
-        lbl(dx, fy, L"Prefix");
-        lbl(dx + 310, fy, L"Suffix");
-        fy += 15;
-        draw_modal_field(dx, fy, 290, 26, modal_field(app, ACT_BATCH_RENAME_PREFIX),
-                         app->modalActiveField == ACT_BATCH_RENAME_PREFIX, app->modalCaret, app->modalAnchor,
-                         L"e.g. Ranked — ", app->fonts.small, ACT_BATCH_RENAME_PREFIX);
-        draw_modal_field(dx + 310, fy, dw - 310, 26, modal_field(app, ACT_BATCH_RENAME_SUFFIX),
-                         app->modalActiveField == ACT_BATCH_RENAME_SUFFIX, app->modalCaret, app->modalAnchor,
-                         L"e.g. (clip)", app->fonts.small, ACT_BATCH_RENAME_SUFFIX);
-        fy += 36;
-        lbl(dx, fy, L"Find");
-        lbl(dx + 310, fy, L"Replace with");
-        fy += 15;
-        draw_modal_field(dx, fy, 290, 26, modal_field(app, ACT_BATCH_RENAME_FIND),
-                         app->modalActiveField == ACT_BATCH_RENAME_FIND, app->modalCaret, app->modalAnchor,
-                         L"text to replace (optional)", app->fonts.small, ACT_BATCH_RENAME_FIND);
-        draw_modal_field(dx + 310, fy, dw - 310, 26, modal_field(app, ACT_BATCH_RENAME_REPLACE),
-                         app->modalActiveField == ACT_BATCH_RENAME_REPLACE, app->modalCaret, app->modalAnchor,
-                         L"replacement", app->fonts.small, ACT_BATCH_RENAME_REPLACE);
-        fy += 34;
-        // Preview list
-        BulkRenameSpec rspec = current_rename_spec(app);
-        std::vector<BulkRenamePreviewRow> preview = preview_bulk_rename(app->replays, app->modalTargetKeys, rspec);
-        int warnCount = 0, badCount = 0;
-        for (const auto& p : preview) {
-            if (!p.ok) ++badCount;
-            if (p.warning) ++warnCount;
-        }
-        draw_text(dc, L"Preview — " + std::to_wstring(preview.size()) + L" replay(s)" +
-                          (badCount ? (L" · " + std::to_wstring(badCount) + L" invalid") : L"") +
-                          (warnCount ? (L" · " + std::to_wstring(warnCount) + L" duplicate-name warning(s)") : L""),
-                  LR(dx, fy, dw, 16), app->fonts.small, badCount ? C_ERROR : (warnCount ? hexrgb(0xe0bd82) : C_MUTED),
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        fy += 20;
-        RECT pv = LR(dx, fy, dw, my + mh - 110 - fy);
-        app->modalListRect = pv;
-        fill_round(app, dc, pv, sc(7), hexrgb(0x15161a), C_CARD_BORDER, std::max(1, sc(1)));
-        int pstep = sc(24), prows = (int)preview.size();
-        int pcontent = prows > 0 ? sc(4) + prows * pstep : 0;
-        int pmax = std::max(0, pcontent - (int)(pv.bottom - pv.top));
-        if (app->previewScroll > pmax) app->previewScroll = pmax;
-        if (app->previewScroll < 0) app->previewScroll = 0;
-        int savedP = SaveDC(dc);
-        HRGN clipP = CreateRectRgn(pv.left, pv.top, pv.right, pv.bottom);
-        SelectClipRgn(dc, clipP);
-        for (int i = 0; i < prows; ++i) {
-            const auto& p = preview[(size_t)i];
-            int rowTopDev = pv.top + sc(2) + i * pstep - app->previewScroll;
-            if (rowTopDev + pstep < pv.top || rowTopDev > pv.bottom) continue;
-            double yl = (double)rowTopDev / s;
-            std::wstring line = p.old_name + L"  →  " + p.new_name;
-            if (!p.ok) line += L"  (" + p.message + L")";
-            else if (p.warning) line += L"  ⚠ " + p.message;
-            draw_text(dc, line, LR(dx + 8, yl, dw - 16, 24), app->fonts.small,
-                      !p.ok ? C_ERROR : (p.warning ? hexrgb(0xe0bd82) : C_INK),
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        RestoreDC(dc, savedP);
-        DeleteObject(clipP);
-        if (prows == 0) {
-            draw_text(dc, L"Enter a prefix, suffix or find text to preview new names.", LR(dx, fy + 20, dw, 20),
-                      app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        } else if (pmax > 0) {
-            draw_scrollbar(app, dc, pv, app->previewScroll, pmax, pcontent, sc(1) > 1 ? sc(1) : 1);
-        }
-        double by = my + mh - 16 - 32;
-        if (!app->modalError.empty()) {
-            draw_text(dc, app->modalError, LR(dx, by - 22, dw, 16), app->fonts.tiny, C_ERROR,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        draw_button(dx, by, 140, 32, L"Apply Rename", ACT_BATCH_RENAME_APPLY, 0,
-                    !launcher_task_busy(app) && badCount == 0 && !preview.empty(), BTN_PRIMARY);
-        draw_button(dx + 146, by, 88, 32, L"Cancel", ACT_BATCH_RENAME_CANCEL, 0, true, BTN_SECONDARY);
-    } else if (app->batchDateModal) {
-        app->hits.clear();
-        double mw = std::min(640.0, lw - 40.0), mh = std::min(400.0, lh - 20.0);
-        double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-        RECT sh = LR(mx + 6, my + 8, mw, mh);
-        fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, mw, mh);
-        fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
-        const double dx = mx + 20, dw = mw - 40;
-        int nT = (int)app->modalTargetKeys.size();
-        draw_text(dc, L"Batch Date — " + std::to_wstring(nT) + (nT == 1 ? L" replay" : L" replays"),
-                  LR(dx, my + 12, dw, 24), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        double fy = my + 44;
-        draw_text(dc, L"Set date/time (YYYY-MM-DD or YYYY-MM-DD HH:MM, blank = no set)",
-                  LR(dx, fy, 320, 16), app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"OR shift (e.g. +30m, -2h, +1d, 1d 2h)", LR(dx + 330, fy, 260, 16), app->fonts.tiny, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        fy += 18;
-        draw_modal_field(dx, fy, 310, 28, modal_field(app, ACT_BATCH_DATE_SET),
-                         app->modalActiveField == ACT_BATCH_DATE_SET, app->modalCaret, app->modalAnchor,
-                         L"YYYY-MM-DD HH:MM", app->fonts.small, ACT_BATCH_DATE_SET);
-        draw_modal_field(dx + 330, fy, dw - 330, 28, modal_field(app, ACT_BATCH_DATE_SHIFT),
-                         app->modalActiveField == ACT_BATCH_DATE_SHIFT, app->modalCaret, app->modalAnchor,
-                         L"+30m / -2h / +1d", app->fonts.small, ACT_BATCH_DATE_SHIFT);
-        fy += 38;
-        BulkDateSpec dspec;
-        std::wstring derr;
-        bool specOk = current_date_spec(app, dspec, derr);
-        std::vector<BulkDatePreviewRow> preview;
-        if (specOk) preview = preview_bulk_date(app->replays, app->modalTargetKeys, dspec);
-        draw_text(dc, specOk ? (L"Preview (shift preserves exact seconds/time; set uses minute precision) — " +
-                                std::to_wstring(preview.size()) + L" replay(s)")
-                             : (L"Preview: " + derr),
-                  LR(dx, fy, dw, 16), app->fonts.small, specOk ? C_MUTED : hexrgb(0xe0bd82),
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        fy += 20;
-        RECT pv = LR(dx, fy, dw, my + mh - 104 - fy);
-        app->modalListRect = pv;
-        fill_round(app, dc, pv, sc(7), hexrgb(0x15161a), C_CARD_BORDER, std::max(1, sc(1)));
-        int pstep = sc(24), prows = (int)preview.size();
-        int pcontent = prows > 0 ? sc(4) + prows * pstep : 0;
-        int pmax = std::max(0, pcontent - (int)(pv.bottom - pv.top));
-        if (app->previewScroll > pmax) app->previewScroll = pmax;
-        if (app->previewScroll < 0) app->previewScroll = 0;
-        int savedP = SaveDC(dc);
-        HRGN clipP = CreateRectRgn(pv.left, pv.top, pv.right, pv.bottom);
-        SelectClipRgn(dc, clipP);
-        for (int i = 0; i < prows; ++i) {
-            const auto& p = preview[(size_t)i];
-            int rowTopDev = pv.top + sc(2) + i * pstep - app->previewScroll;
-            if (rowTopDev + pstep < pv.top || rowTopDev > pv.bottom) continue;
-            double yl = (double)rowTopDev / s;
-            std::wstring line = p.display_name + L": " + (p.ok ? (p.old_local + L"  →  " + p.new_local)
-                                                               : (L"error: " + p.message));
-            draw_text(dc, line, LR(dx + 8, yl, dw - 16, 24), app->fonts.small, p.ok ? C_INK : C_ERROR,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        RestoreDC(dc, savedP);
-        DeleteObject(clipP);
-        if (prows == 0) {
-            draw_text(dc, L"Enter a set date or a shift to preview new timestamps.", LR(dx, fy + 20, dw, 20),
-                      app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-        } else if (pmax > 0) {
-            draw_scrollbar(app, dc, pv, app->previewScroll, pmax, pcontent, sc(1) > 1 ? sc(1) : 1);
-        }
-        double by = my + mh - 16 - 32;
-        if (!app->modalError.empty()) {
-            draw_text(dc, app->modalError, LR(dx, by - 22, dw, 16), app->fonts.tiny, C_ERROR,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
-        draw_button(dx, by, 140, 32, L"Apply Date", ACT_BATCH_DATE_APPLY, 0,
-                    !launcher_task_busy(app) && specOk && !preview.empty(), BTN_PRIMARY);
-        draw_button(dx + 146, by, 88, 32, L"Cancel", ACT_BATCH_DATE_CANCEL, 0, true, BTN_SECONDARY);
-    } else if (app->batchDeleteModal) {
-        app->hits.clear();
-        double mw = std::min(540.0, lw - 40.0), mh = 280;
-        double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-        RECT sh = LR(mx + 6, my + 8, mw, mh);
-        fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-        RECT mr = LR(mx, my, mw, mh);
-        fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x6a3f3a), std::max(1, sc(2)));
-        const double dx = mx + 22, dw = mw - 44;
-        int nT = (int)app->batchDeleteTargets.size();
-        draw_text(dc, L"Delete " + std::to_wstring(nT) + (nT == 1 ? L" replay?" : L" replays?"),
-                  LR(dx, my + 16, dw, 24), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        std::wstring body = L"Permanently delete the following replay(s) from the library and Play Offline store?\n";
-        std::wstring names;
-        for (int i = 0; i < nT && i < 7; ++i) {
-            if (i) names += L"\n";
-            names += L"  • " + (app->batchDeleteTargets[(size_t)i].display_name.empty()
-                                    ? app->batchDeleteTargets[(size_t)i].key
-                                    : app->batchDeleteTargets[(size_t)i].display_name);
-            if (app->batchDeleteTargets[(size_t)i].partial) names += L"  (PARTIAL)";
-        }
-        if (nT > 7) names += L"\n  … and " + std::to_wstring(nT - 7) + L" more";
-        draw_text(dc, body, LR(dx, my + 46, dw, 16), app->fonts.small, C_MUTED,
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        draw_text(dc, names, LR(dx, my + 68, dw, 110), app->fonts.small, C_INK,
-                  DT_LEFT | DT_WORDBREAK);
-        draw_text(dc, L"Targets are bound to stable keys captured now; missing/changed targets are skipped safely. This cannot be undone.",
-                  LR(dx, my + 182, dw, 16), app->fonts.tiny, hexrgb(0xe0bd82),
-                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        double by = my + mh - 18 - 32;
-        draw_button(mx + mw - 22 - 150, by, 150, 32, L"Delete Selected", ACT_BATCH_DELETE_CONFIRM, 0,
-                    !launcher_task_busy(app), BTN_DANGER);
-        draw_button(mx + mw - 22 - 150 - 8 - 84, by, 84, 32, L"Cancel", ACT_BATCH_DELETE_CANCEL, 0, true,
-                    BTN_SECONDARY);
-    } else if (app->batchExportModal) {
-        app->hits.clear();
-        if (app->batchExportStage == 0) {
-            double mw = std::min(580.0, lw - 40.0), mh = 320;
-            double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-            RECT sh = LR(mx + 6, my + 8, mw, mh);
-            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-            RECT mr = LR(mx, my, mw, mh);
-            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
-            const double dx = mx + 22, dw = mw - 44;
-            int nT = (int)app->batchExportFiles.size();
-            draw_text(dc, L"Export Bundles — " + std::to_wstring(nT) + (nT == 1 ? L" replay" : L" replays"),
-                      LR(dx, my + 16, dw, 24), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            draw_text(dc, L"Destination: " + app->batchExportDest, LR(dx, my + 44, dw, 18), app->fonts.small,
-                      C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            std::wstring preview;
-            for (int i = 0; i < nT && i < 8; ++i) {
-                if (i) preview += L" · ";
-                preview += app->batchExportNames[(size_t)i].empty() ? app->batchExportKeys[(size_t)i]
-                                                                    : app->batchExportNames[(size_t)i];
-            }
-            if (nT > 8) preview += L" · … +" + std::to_wstring(nT - 8) + L" more";
-            draw_text(dc, L"Bundle names: " + preview, LR(dx, my + 68, dw, 36), app->fonts.small, C_INK,
-                      DT_LEFT | DT_WORDBREAK);
-            draw_text(dc, L"Keep Both (default) writes every bundle safely with unique \" (2)\", \" (3)\"… names and never overwrites an existing bundle. Replace asks for confirmation. Cancel writes nothing.",
-                      LR(dx, my + 112, dw, 52), app->fonts.small, C_MUTED, DT_LEFT | DT_WORDBREAK);
-            draw_text(dc, L"Staging cleanup and prior-bundle preservation are handled per item by the export job.",
-                      LR(dx, my + 178, dw, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            double by = my + mh - 18 - 34;
-            draw_button(dx, by, 168, 34, L"Keep Both & Export", ACT_BATCH_EXPORT_KEEP_BOTH, 0,
-                        !launcher_task_busy(app), BTN_PRIMARY);
-            draw_button(dx + 176, by, 124, 34, L"Replace…", ACT_BATCH_EXPORT_REPLACE, 0, !launcher_task_busy(app),
-                        BTN_DANGER);
-            draw_button(mx + mw - 22 - 86, by, 86, 34, L"Cancel", ACT_BATCH_EXPORT_CANCEL, 0, true, BTN_SECONDARY);
-        } else {
-            double mw = 500, mh = 226;
-            double mx = std::max(8.0, (lw - mw) / 2), my = std::max(8.0, (lh - mh) / 2);
-            RECT sh = LR(mx + 6, my + 8, mw, mh);
-            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-            RECT mr = LR(mx, my, mw, mh);
-            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x8a4038), std::max(1, sc(2)));
-            const double dx = mx + 22, dw = mw - 44;
-            draw_text(dc, L"Replace existing bundles?", LR(dx, my + 16, dw, 24), app->fonts.heading2,
-                      hexrgb(0xf5bd6f), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            int nT = (int)app->batchExportFiles.size();
-            draw_text(dc, L"Replace policy may overwrite existing bundles at:\n" + app->batchExportDest +
-                              L"\n\n" + std::to_wstring(nT) +
-                              L" replay(s) will be exported. Each bundle is staged, validated and swapped via backup, but existing destination bundles will be replaced. This cannot be undone.",
-                      LR(dx, my + 46, dw, 110), app->fonts.small, C_MUTED, DT_LEFT | DT_WORDBREAK);
-            double by = my + mh - 18 - 34;
-            draw_button(mx + mw - 22 - 158, by, 158, 34, L"Replace Bundles", ACT_BATCH_EXPORT_REPLACE_CONFIRM, 0,
-                        !launcher_task_busy(app), BTN_DANGER);
-            draw_button(mx + mw - 22 - 158 - 8 - 88, by, 88, 34, L"Cancel", ACT_BATCH_EXPORT_REPLACE_CANCEL, 0,
-                        true, BTN_SECONDARY);
-        }
-    }
-
     // -----------------------------------------------------------------------
     // Modal dialogs (drawn last; replace all hit targets so nothing underneath is clickable)
     // -----------------------------------------------------------------------
@@ -8329,30 +5563,28 @@ void paint_app(App* app, HDC dc, int w, int h) {
             draw_button(cancelX, by, cancelW, 36, L"Cancel", ACT_INJECT_CANCEL, 0, true, BTN_SECONDARY);
             draw_button(confirmX, by, confirmW, 36, L"Inject Anyway", ACT_INJECT_CONFIRM, 0, app->injectAck, BTN_DANGER);
         } else if (app->addDemoModal) {
-            double mw = 560, mh = 250;
+            double mw = 540, mh = 224;
             double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
             RECT sh = LR(mx + 6, my + 8, mw, mh);
             fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
             RECT mr = LR(mx, my, mw, mh);
             fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
             const double dx = mx + 22, dw = mw - 44;
-            draw_text(dc, L"Add Demo to Library — Stage & Review", LR(dx, my + 16, dw, 24), app->fonts.heading2, C_INK,
+            draw_text(dc, L"Add Demo to Library", LR(dx, my + 16, dw, 24), app->fonts.heading2, C_INK,
                       DT_LEFT | DT_SINGLELINE | DT_VCENTER);
             std::wstring body =
-                L"Choose one or more .prp files, or one/more demo folders (replay.prp + meta.json/manifest.json, or "
+                L"Choose one or more .prp files, or a demo folder (replay.prp + meta.json/manifest.json, or "
                 L"<Name>.prp + <Name>.meta.json). You can also drag and drop .prp files or folders onto the window. "
-                L"Selected items are staged into a review table (proposed Name/Date, duplicate/conflict status) before "
-                L"anything is copied; sources are never modified and Cancel leaves the library untouched.";
-            draw_wrapped(dc, body, sc(dx), sc(my + 46), sc(dw), 5, sc(16), app->fonts.small, C_MUTED);
-            draw_checkbox(dx, my + 138, L"Include subfolders (recursive scan)", app->importRecursive, ACT_IMPORT_RECURSIVE);
-            draw_text(dc, L"Imports run as background jobs with per-item outcomes, cancellation and retry.",
-                      LR(dx, my + 170, dw, 15), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            double by = my + mh - 18 - 34;
-            const double b1W = 146, b2W = 166, cancelW = 84;
+                L"Files are validated strictly and copied into the library; sources are never modified.";
+            draw_wrapped(dc, body, sc(dx), sc(my + 46), sc(dw), 4, sc(16), app->fonts.small, C_MUTED);
+            draw_text(dc, L"Library demos sync automatically into Play Offline when the server is stopped.",
+                      LR(dx, my + 120, dw, 15), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            double by = my + mh - 20 - 34;
+            const double b1W = 138, b2W = 160, cancelW = 84;
             double bx = dx;
             draw_button(bx, by, b1W, 34, L"Add .prp Files…", ACT_ADD_DEMO_FILES, 0, true, BTN_PRIMARY);
             bx += b1W + 8;
-            draw_button(bx, by, b2W, 34, L"Add Demo Folder(s)…", ACT_ADD_DEMO_FOLDER, 0, true, BTN_SECONDARY);
+            draw_button(bx, by, b2W, 34, L"Add Demo Folder…", ACT_ADD_DEMO_FOLDER, 0, true, BTN_SECONDARY);
             double cancelX = mx + mw - 22 - cancelW;
             draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_ADD_DEMO_CANCEL, 0, true, BTN_SECONDARY);
         } else {
@@ -8484,7 +5716,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (!paths.empty()) {
-                if (!launcher_task_busy(app)) on_add_demo_paths(app, paths);
+                if (!app->jobs.busy()) on_add_demo_paths(app, paths);
                 else {
                     app->statusImportKind = 2;
                     app->statusImport = L"Add Demo: another task is running — wait or cancel first.";
@@ -8615,16 +5847,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEMOVE: {
             if (!app) break;
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-            if (app->draggingSplitter) {
-                double s = app->dpi > 0 ? (double)app->dpi / 96.0 : 1.0;
-                double lw = app->clientW / s;
-                double x0l = 176.0 + 24.0;
-                double cw = lw - 176.0 - 48.0;
-                double ratio = cw > 1.0 ? (x / s - x0l) / (cw - 10.0) : 0.46;
-                app->uiPrefs.library_split_ratio = clamp_library_split_ratio(ratio, cw);
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
             if (!app->trackingMouse) {
                 TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
                 TrackMouseEvent(&tme);
@@ -8644,63 +5866,28 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
-        case WM_RBUTTONDOWN: {
-            if (!app) break;
-            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-            if (any_modal_open(app)) return 0;
-            if (app->activityOpen) {
-                app->activityOpen = false;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            app->sortMenuOpen = false;
-            if (app->tab == 2 && app->replaysSubTab == 0) {
-                const Hit* h = hit_at(app, x, y, true);
-                if (h && h->act >= ACT_REPLAYS_ITEM_BASE && h->act < ACT_REPLAYS_ITEM_BASE + 1000) {
-                    int idx = h->act - ACT_REPLAYS_ITEM_BASE;
-                    if (idx >= 0 && (size_t)idx < app->rows.size()) {
-                        if (app->activeEdit != 0 && !commit_edit(app)) return 0;
-                        std::wstring key = app->rows[(size_t)idx].key;
-                        if (!app->libSelection.is_selected(key)) {
-                            app->libSelection.select_single(key);
-                            app->selAnchorKey = key;
-                            app->exportSel = idx;
-                            bind_edit_to_selected(app, true);
-                        }
-                        double s = app->dpi > 0 ? (double)app->dpi / 96.0 : 1.0;
-                        app->ctxX = (int)(x / s);
-                        app->ctxY = (int)(y / s);
-                        app->ctxMenuOpen = true;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                    }
-                } else {
-                    app->ctxMenuOpen = false;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-            }
-            return 0;
-        }
         case WM_LBUTTONDOWN: {
             if (!app) break;
             SetFocus(hwnd);
             app->focusVisible = false;  // mouse interaction hides keyboard focus cue
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
             // Inline metadata editing (Replay Manager): commit/switch fields, block clicks on invalid edits.
-            if (!any_modal_open(app) && app->activeEdit != 0) {
+            if (!app->confirmDelete && !app->addDemoModal && !app->injectModal && !app->exportCollisionModal &&
+                app->activeEdit != 0) {
                 int targetField = 0;
                 POINT cp{x, y};
                 if (PtInRect(&app->nameFieldRect, cp)) targetField = 1;
                 else if (PtInRect(&app->dateFieldRect, cp)) targetField = 2;
                 if (targetField != 0) {
                     const ReplayRow* erow = selected_row(app);
-                    if (!erow || erow->live_only || erow->entry.file.partial) return 0;
+                    if (!erow || erow->live_only || erow->store_only || erow->entry.file.partial) return 0;
                     if (app->activeEdit != targetField) {
                         if (!commit_edit(app)) {
                             InvalidateRect(hwnd, nullptr, FALSE);
                             return 0;
                         }
                         const ReplayRow* erow2 = selected_row(app);
-                        if (!erow2 || erow2->live_only || erow2->entry.file.partial) return 0;
+                        if (!erow2 || erow2->live_only || erow2->store_only || erow2->entry.file.partial) return 0;
                         EditTarget t = edit_target_from_row(*erow2);
                         if (!app->editModel.has_active || !iequals_w(app->editModel.active.key, t.key))
                             app->editModel.begin(t, targetField);
@@ -8729,23 +5916,12 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 UpdateWindow(hwnd);  // rows may have re-sorted after a date edit
             }
             const Hit* h = hit_at(app, x, y, true);
-            // Clicking outside the search field leaves text-entry mode so library
-            // shortcuts (Ctrl+A, F2, Delete, row navigation, typing) work on rows.
-            if (app->searchFocused) {
-                if (!h || (h->act != ACT_REPLAYS_SEARCH && h->act != ACT_REPLAYS_SEARCH_CLEAR))
-                    app->searchFocused = false;
-            }
             if (h) {
                 int ha = h->act, hp = h->param;
                 bool hf = h->focusable;
-                if (ha == ACT_SPLITTER && !any_modal_open(app)) {
-                    app->draggingSplitter = true;
-                    SetCapture(hwnd);
-                    return 0;
-                }
                 if (ha == ACT_EDIT_NAME || ha == ACT_EDIT_DATE) {
                     const ReplayRow* erow = selected_row(app);
-                    if (!erow || erow->live_only || erow->entry.file.partial) return 0;
+                    if (!erow || erow->live_only || erow->store_only || erow->entry.file.partial) return 0;
                     int field = ha == ACT_EDIT_DATE ? 2 : 1;
                     EditTarget t = edit_target_from_row(*erow);
                     if (!app->editModel.has_active || !iequals_w(app->editModel.active.key, t.key)) {
@@ -8789,13 +5965,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONUP: {
             if (!app) break;
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-            if (app->draggingSplitter) {
-                app->draggingSplitter = false;
-                if (GetCapture() == hwnd) ReleaseCapture();
-                save_cfg(app);
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
             if (app->pressAct != 0) {
                 int pa = app->pressAct, pp = app->pressParam;
                 app->pressAct = 0;
@@ -8816,32 +5985,9 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_MOUSEWHEEL: {
             if (!app) break;
+            if (app->confirmDelete || app->addDemoModal || app->injectModal || app->exportCollisionModal) return 0;
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(hwnd, &pt);
-            int delta0 = GET_WHEEL_DELTA_WPARAM(wp);
-            int step0 = delta0 / WHEEL_DELTA;
-            if (step0 == 0) step0 = delta0 > 0 ? 1 : -1;
-            if (app->activityOpen) {
-                app->activityScroll -= step0 * 64;
-                if (app->activityScroll < 0) app->activityScroll = 0;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (app->importReviewModal) {
-                app->stagedScroll -= step0 * 52;
-                if (app->stagedScroll < 0) app->stagedScroll = 0;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (app->batchRenameModal || app->batchDateModal) {
-                app->previewScroll -= step0 * 48;
-                if (app->previewScroll < 0) app->previewScroll = 0;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (any_modal_open(app)) return 0;
-            POINT pt_old = pt;
-            (void)pt_old;
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
             int ptr = PtInRect(&app->liveListRect, pt) ? 1 : (PtInRect(&app->replaysListRect, pt) ? 2 : 0);
             if (ptr == 0) return 0;
@@ -8872,35 +6018,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CHAR: {
             if (!app) break;
-            if (any_modal_open(app)) {
-                if (app->modalActiveField != 0) {
-                    wchar_t ch = (wchar_t)wp;
-                    if (ch >= 32 && ch != 127) {
-                        std::wstring& buf = modal_field(app, app->modalActiveField);
-                        text_field_insert(buf, app->modalCaret, app->modalAnchor, ch,
-                                          text_field_limit_for(app->modalActiveField));
-                        if (app->modalActiveField == ACT_IMPORT_REVIEW_NAME ||
-                            app->modalActiveField == ACT_IMPORT_REVIEW_DATE) {
-                            // Buffers are committed to the staged row on row switch/Add.
-                        }
-                        app->modalError.clear();
-                        app->modalErrorKind = 0;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                    }
-                }
-                return 0;
-            }
-            if (app->searchFocused) {
-                wchar_t ch = (wchar_t)wp;
-                if (ch >= 32 && ch != 127) {
-                    text_field_insert(app->searchText, app->searchCaret, app->searchAnchor, ch, 120);
-                    app->libView.search = app->searchText;
-                    app->uiPrefs.library_search = app->searchText;
-                    rebuild_view_keep_selection(app);
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }
-                return 0;
-            }
+            if (app->injectModal || app->confirmDelete || app->addDemoModal || app->exportCollisionModal) return 0;
             if (app->activeEdit != 0) {
                 wchar_t ch = (wchar_t)wp;
                 if (ch >= 32 && ch != 127) {
@@ -8919,257 +6037,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_KEYDOWN: {
             if (!app) break;
-            bool gctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            bool gshift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            auto modal_text_key = [&](int fieldAct) -> bool {
-                std::wstring& buf = modal_field(app, fieldAct);
-                return text_field_keydown(app, buf, app->modalCaret, app->modalAnchor, wp, gctrl, gshift,
-                                          text_field_limit_for(fieldAct));
-            };
-            auto cycle_modal_field = [&](const int* fields, int count) -> bool {
-                int cur = -1;
-                for (int i = 0; i < count; ++i)
-                    if (fields[i] == app->modalActiveField) cur = i;
-                if (cur < 0) return false;
-                int next = (cur + (gshift ? -1 : 1) + count) % count;
-                modal_focus_field(app, fields[next]);
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return true;
-            };
-            auto close_import_review = [&]() {
-                app->importReviewModal = false;
-                app->stagedRows.clear();
-                app->stagedSel = -1;
-                modal_begin_fields(app);
-                app->statusImportKind = 0;
-                app->statusImport = L"Import cancelled — library unchanged.";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 0;
-                log_activity(app, ActivitySeverity::Info, "import", app->statusImport);
-            };
-            if (app->importReviewModal) {
-                static const int fieldOrder[2] = {ACT_IMPORT_REVIEW_NAME, ACT_IMPORT_REVIEW_DATE};
-                if (wp == VK_ESCAPE) {
-                    close_import_review();
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (app->modalActiveField == ACT_IMPORT_REVIEW_NAME ||
-                    app->modalActiveField == ACT_IMPORT_REVIEW_DATE) {
-                    if (modal_text_key(app->modalActiveField)) {
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                        return 0;
-                    }
-                    if (wp == VK_RETURN) {
-                        commit_staged_row_fields(app);
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                        return 0;
-                    }
-                    if (wp == VK_TAB) {
-                        if (cycle_modal_field(fieldOrder, 2)) return 0;
-                        app->modalActiveField = 0;
-                    } else if (wp == VK_SPACE) {
-                        return 0;
-                    } else {
-                        return 0;
-                    }
-                } else if (wp == VK_TAB || wp == VK_RETURN || wp == VK_SPACE) {
-                    // fall through to global focus navigation/activation
-                } else {
-                    return 0;
-                }
-            } else if (app->metaModal) {
-                static const int fieldOrder[4] = {ACT_META_TAGS, ACT_META_COLLECTION, ACT_META_RATING, ACT_META_NOTES};
-                if (wp == VK_ESCAPE) {
-                    app->metaModal = false;
-                    modal_begin_fields(app);
-                    app->statusImportKind = 0;
-                    app->statusImport = L"Metadata edit cancelled.";
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                bool inField = app->modalActiveField == ACT_META_TAGS || app->modalActiveField == ACT_META_COLLECTION ||
-                               app->modalActiveField == ACT_META_RATING || app->modalActiveField == ACT_META_NOTES;
-                if (inField) {
-                    if (modal_text_key(app->modalActiveField)) {
-                        app->modalError.clear();
-                        app->modalErrorKind = 0;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                        return 0;
-                    }
-                    if (wp == VK_RETURN) {
-                        apply_metadata_modal(app);
-                        return 0;
-                    }
-                    if (wp == VK_TAB) {
-                        if (cycle_modal_field(fieldOrder, 4)) return 0;
-                        app->modalActiveField = 0;
-                    } else if (wp == VK_SPACE) {
-                        return 0;
-                    } else {
-                        return 0;
-                    }
-                } else if (wp == VK_TAB || wp == VK_RETURN || wp == VK_SPACE) {
-                } else {
-                    return 0;
-                }
-            } else if (app->batchRenameModal) {
-                static const int fieldOrder[4] = {ACT_BATCH_RENAME_PREFIX, ACT_BATCH_RENAME_SUFFIX,
-                                                  ACT_BATCH_RENAME_FIND, ACT_BATCH_RENAME_REPLACE};
-                if (wp == VK_ESCAPE) {
-                    app->batchRenameModal = false;
-                    modal_begin_fields(app);
-                    app->statusImportKind = 0;
-                    app->statusImport = L"Batch rename cancelled — nothing changed.";
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                bool inField = app->modalActiveField == ACT_BATCH_RENAME_PREFIX ||
-                               app->modalActiveField == ACT_BATCH_RENAME_SUFFIX ||
-                               app->modalActiveField == ACT_BATCH_RENAME_FIND ||
-                               app->modalActiveField == ACT_BATCH_RENAME_REPLACE;
-                if (inField) {
-                    if (modal_text_key(app->modalActiveField)) {
-                        app->modalError.clear();
-                        app->modalErrorKind = 0;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                        return 0;
-                    }
-                    if (wp == VK_RETURN) {
-                        apply_batch_rename_modal(app);
-                        return 0;
-                    }
-                    if (wp == VK_TAB) {
-                        if (cycle_modal_field(fieldOrder, 4)) return 0;
-                        app->modalActiveField = 0;
-                    } else if (wp == VK_SPACE) {
-                        return 0;
-                    } else {
-                        return 0;
-                    }
-                } else if (wp == VK_TAB || wp == VK_RETURN || wp == VK_SPACE) {
-                } else {
-                    return 0;
-                }
-            } else if (app->batchDateModal) {
-                static const int fieldOrder[2] = {ACT_BATCH_DATE_SET, ACT_BATCH_DATE_SHIFT};
-                if (wp == VK_ESCAPE) {
-                    app->batchDateModal = false;
-                    modal_begin_fields(app);
-                    app->statusImportKind = 0;
-                    app->statusImport = L"Batch date change cancelled — nothing changed.";
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                bool inField = app->modalActiveField == ACT_BATCH_DATE_SET || app->modalActiveField == ACT_BATCH_DATE_SHIFT;
-                if (inField) {
-                    if (modal_text_key(app->modalActiveField)) {
-                        app->modalError.clear();
-                        app->modalErrorKind = 0;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                        return 0;
-                    }
-                    if (wp == VK_RETURN) {
-                        apply_batch_date_modal(app);
-                        return 0;
-                    }
-                    if (wp == VK_TAB) {
-                        if (cycle_modal_field(fieldOrder, 2)) return 0;
-                        app->modalActiveField = 0;
-                    } else if (wp == VK_SPACE) {
-                        return 0;
-                    } else {
-                        return 0;
-                    }
-                } else if (wp == VK_TAB || wp == VK_RETURN || wp == VK_SPACE) {
-                } else {
-                    return 0;
-                }
-            } else if (app->batchDeleteModal) {
-                if (wp == VK_ESCAPE) {
-                    app->batchDeleteModal = false;
-                    app->batchDeleteTargets.clear();
-                    app->statusImportKind = 0;
-                    app->statusImport = L"Batch delete cancelled — nothing deleted.";
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
-            } else if (app->batchExportModal) {
-                if (wp == VK_ESCAPE) {
-                    if (app->batchExportStage == 1) {
-                        app->batchExportStage = 0;
-                        app->focusAct = ACT_BATCH_EXPORT_REPLACE;
-                        app->focusParam = 0;
-                    } else {
-                        app->batchExportModal = false;
-                        app->batchExportFiles.clear();
-                        app->batchExportKeys.clear();
-                        app->batchExportNames.clear();
-                        app->statusImportKind = 0;
-                        app->statusImport = L"Batch export cancelled — nothing written.";
-                    }
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
-            } else if (app->activityOpen) {
-                if (wp == VK_ESCAPE) {
-                    app->activityOpen = false;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                return 0;
-            } else if (app->searchFocused) {
-                if (wp == VK_ESCAPE) {
-                    if (!app->searchText.empty()) {
-                        app->searchText.clear();
-                        app->searchCaret = 0;
-                        app->searchAnchor = -1;
-                        app->libView.search.clear();
-                        app->uiPrefs.library_search.clear();
-                        rebuild_view_keep_selection(app);
-                        save_cfg(app);
-                    } else {
-                        app->searchFocused = false;
-                    }
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (gctrl && wp == 'F') {
-                    app->searchAnchor = app->searchText.empty() ? -1 : 0;
-                    app->searchCaret = (int)app->searchText.size();
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (text_field_keydown(app, app->searchText, app->searchCaret, app->searchAnchor, wp, gctrl, gshift,
-                                       120)) {
-                    app->libView.search = app->searchText;
-                    app->uiPrefs.library_search = app->searchText;
-                    rebuild_view_keep_selection(app);
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (wp == VK_RETURN) {
-                    app->searchFocused = false;
-                    save_cfg(app);
-                    rebuild_view_keep_selection(app);
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (wp == VK_TAB) {
-                    app->searchFocused = false;
-                    save_cfg(app);
-                    // fall through to global Tab navigation
-                } else if (wp == VK_DOWN || wp == VK_UP || wp == VK_HOME || wp == VK_END || wp == VK_PRIOR ||
-                           wp == VK_NEXT) {
-                    app->searchFocused = false;
-                    save_cfg(app);
-                    // fall through to row navigation
-                } else {
-                    return 0;
-                }
-            }
             if (app->exportCollisionModal) {
                 if (wp == VK_ESCAPE) {
                     if (app->exportCollisionStage == 1) {
@@ -9326,118 +6193,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     return 0;
                 }
             }
-            // ---- v1.5 global keyboard shortcuts (only when not editing text/in modal) ----
-            if (app->tab == 2 && app->replaysSubTab == 0 && app->activeEdit == 0) {
-                if (gctrl && wp == 'F' && !app->searchFocused) {
-                    app->searchFocused = true;
-                    app->focusAct = ACT_REPLAYS_SEARCH;
-                    app->focusParam = 0;
-                    app->focusVisible = true;
-                    app->searchAnchor = app->searchText.empty() ? -1 : 0;
-                    app->searchCaret = (int)app->searchText.size();
-                    app->sortMenuOpen = false;
-                    app->ctxMenuOpen = false;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (gctrl && wp == 'A' && !app->searchFocused) {
-                    std::vector<std::wstring> visible;
-                    visible.reserve(app->rows.size());
-                    for (const auto& r : app->rows) visible.push_back(r.key);
-                    library_selection_select_all_visible(app->libSelection, visible);
-                    if (app->libSelection.selected_key.empty() && !visible.empty())
-                        app->libSelection.selected_key = visible[0];
-                    if (!visible.empty()) app->selAnchorKey = visible[0];
-                    int idx = -1;
-                    for (size_t i = 0; i < app->rows.size(); ++i)
-                        if (iequals_w(app->rows[i].key, app->libSelection.selected_key)) idx = (int)i;
-                    app->exportSel = idx;
-                    if (idx >= 0) bind_edit_to_selected(app, true);
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (gctrl && wp == 'Z') {
-                    request_undo(app, gshift);
-                    return 0;
-                }
-                if (gctrl && wp == 'Y') {
-                    request_undo(app, true);
-                    return 0;
-                }
-                if (wp == VK_F2) {
-                    if (app->libSelection.count() > 1) {
-                        open_batch_rename_modal(app);
-                    } else {
-                        const ReplayRow* rr = selected_row(app);
-                        if (rr && !rr->live_only && !rr->entry.file.partial && !rr->entry.meta.meta_invalid &&
-                            !rr->entry.meta.meta_unreadable) {
-                            EditTarget t = edit_target_from_row(*rr);
-                            app->editModel.begin(t, 1);
-                            edit_apply_active_to_ui(app);
-                            app->activeEdit = 1;
-                            app->editCaret = (int)app->editName.size();
-                            app->editAnchor = -1;
-                            app->focusAct = ACT_EDIT_NAME;
-                            app->focusParam = 0;
-                            app->focusVisible = true;
-                            app->searchFocused = false;
-                            edit_stash_from_ui(app);
-                            InvalidateRect(hwnd, nullptr, FALSE);
-                        }
-                    }
-                    return 0;
-                }
-                if (wp == VK_DELETE && !app->searchFocused) {
-                    if (app->libSelection.count() > 1) {
-                        open_batch_delete_modal(app);
-                    } else if (selected_row(app)) {
-                        activate(app, ACT_DELETE_REPLAY, 0);
-                    }
-                    return 0;
-                }
-            }
-            if (wp == VK_F5 && !any_modal_open(app) && app->activeEdit == 0) {
-                request_refresh_library(app);
-                return 0;
-            }
-            if (app->tab == 2 && app->replaysSubTab == 0 && app->activeEdit == 0 && !app->searchFocused &&
-                !any_modal_open(app)) {
-                if (wp == VK_UP || wp == VK_DOWN || wp == VK_HOME || wp == VK_END || wp == VK_PRIOR || wp == VK_NEXT) {
-                    navigate_library_rows(app, wp, gshift);
-                    return 0;
-                }
-            }
             if (wp == VK_ESCAPE) {
-                if (app->sortMenuOpen || app->ctxMenuOpen) {
-                    app->sortMenuOpen = false;
-                    app->ctxMenuOpen = false;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (app->ljobs.pending() > 0) {
-                    app->ljobs.request_cancel();
-                    app->statusImport = L"Cancelling current task safely…";
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (app->tab == 2 && app->replaysSubTab == 0 && app->libSelection.count() > 0) {
-                    if (app->libSelection.count() > 1) {
-                        std::wstring pk = app->libSelection.selected_key;
-                        app->libSelection.select_single(pk);
-                        int idx = -1;
-                        for (size_t i = 0; i < app->rows.size(); ++i)
-                            if (iequals_w(app->rows[i].key, pk)) idx = (int)i;
-                        app->exportSel = idx;
-                        if (idx >= 0) bind_edit_to_selected(app, true);
-                    } else {
-                        app->libSelection.clear();
-                        app->selAnchorKey.clear();
-                        app->exportSel = -1;
-                        edit_detach_ui(app);
-                    }
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
                 if (app->jobs.busy()) {
                     app->jobs.request_cancel();
                     InvalidateRect(hwnd, nullptr, FALSE);
@@ -9552,12 +6308,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_APP_WORKER_DONE:
             if (app) on_worker_done(app);
             return 0;
-        case WM_APP_LJOB:
-            if (app) {
-                app->ljobProgress = app->ljobs.progress();
-                drain_launcher_jobs(app);
-            }
-            return 0;
         case WM_CLOSE:
             DestroyWindow(hwnd);
             return 0;
@@ -9568,8 +6318,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->animTimer = false;
                 app->jobs.request_cancel();
                 app->jobs.join();
-                app->ljobs.cancel_all();
-                app->ljobs.shutdown();
                 app->overlayCancel.store(true);
                 if (app->overlayThread.joinable()) app->overlayThread.join();
                 // Persist window placement/state + last tab/subtab (durable prefs only).
@@ -9656,15 +6404,10 @@ int run_gui(HINSTANCE hInst, int nCmdShow, const std::wstring& game_override) {
     }
     app->tab = std::max(0, std::min(2, app->uiPrefs.last_tab));
     app->replaysSubTab = std::max(0, std::min(1, app->uiPrefs.replays_subtab));
-    // v1.5 remembered library navigation preferences.
-    app->libView.search = app->uiPrefs.library_search;
-    app->libView.sort = library_sort_from_string(app->uiPrefs.library_sort);
-    app->libView.filter = library_filter_from_string(app->uiPrefs.library_filter);
-    app->searchText = app->uiPrefs.library_search;
-    app->searchCaret = (int)app->searchText.size();
-    app->ljobs.set_notify_callback([app]() {
-        if (app && app->hwnd) PostMessageW(app->hwnd, WM_APP_LJOB, 0, 0);
-    });
+    // library_sort/library_filter are persisted for the v1.5 toolbar; the list
+    // stays on the legacy All/Default view until those controls exist so current
+    // behavior/screens are unchanged (library_view is still used for row order).
+    app->libView = LibraryViewState{};
     if (!app->cfg_err.empty()) {
         log_activity(app, ActivitySeverity::Warning, "config", utf8_to_wide(app->cfg_err), app->base);
     } else {

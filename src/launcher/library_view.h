@@ -23,6 +23,7 @@ enum class LibraryFilter : int {
     Partial = 3,
     Expired = 4,
     LiveImported = 5,
+    Recorded = 6,
 };
 
 enum class LibrarySort : int {
@@ -37,7 +38,7 @@ enum class LibrarySort : int {
 };
 
 struct LibraryViewItem {
-    std::wstring key;          // unique selection key (library rel path or "live:<match>")
+    std::wstring key;          // unique selection key (library rel path, "live:<match>" or "store:<match>")
     std::string match_id;
     std::wstring display_name;
     std::wstring happened_at;
@@ -50,19 +51,25 @@ struct LibraryViewItem {
     bool live = false;            // LIVE tag (live origin live/reachable)
     bool imported = false;        // IMPORTED tag (library entry present)
     bool expired = false;         // EXPIRED tag
-    bool offline_present = false; // present in offline store index (not a tag)
+    bool recorded = false;        // RECORDED tag (Play Offline store recording, not in library)
+    bool offline_present = false; // healthy copy in offline store (not a tag)
+    // v1.6.0 unified inventory/store information
+    bool store_only = false;
+    bool in_library = false;
+    bool store_index_present = false;
+    bool store_healthy = false;
+    bool career_visible = false;
+    std::wstring career_reason;
+    std::string store_file;
+    uint64_t store_bytes = 0;
+    std::string store_start;
+    std::string store_end;
+    double store_seconds = 0.0;
     bool has_map = false;
     long long map = 0;
     bool has_mode = false;
     long long mode = 0;
     std::string source;
-    // v1.5 creator metadata + human-readable map/mode names for search/display
-    std::wstring map_name;
-    std::wstring mode_name;
-    std::vector<std::string> user_tags;
-    std::string notes;
-    std::string collection;
-    int rating = 0;
 };
 
 struct LibraryViewState {
@@ -88,8 +95,6 @@ LibrarySort library_sort_from_string(const std::string& s);      // unknown -> D
 // AND terms over display name, match id with/without hyphen, map, mode, source).
 bool library_item_matches_search(const LibraryViewItem& item, const std::wstring& query);
 bool library_item_matches_filter(const LibraryViewItem& item, LibraryFilter filter);
-// Counts per LibraryFilter (index 0..5) among items matching `search` (before filter).
-std::vector<int> library_filter_counts(const std::vector<LibraryViewItem>& items, const std::wstring& search);
 
 // Returns indices into `items` after filtering and sorting. Default state
 // returns 0..n-1 in input order.
@@ -106,26 +111,12 @@ struct LibrarySelectionState {
     std::set<std::wstring> selected_keys;
 
     void select_single(const std::wstring& key);
-    void toggle(const std::wstring& key);
-    void add(const std::wstring& key);
     void clear();
     bool is_selected(const std::wstring& key) const;
     size_t count() const { return selected_keys.size(); }
     void prune(const std::vector<std::wstring>& visible_keys);
     int primary_index(const std::vector<std::wstring>& visible_keys) const;
 };
-
-// Ctrl/Shift/plain click selection behavior over the current filtered/sorted
-// visible view. Shift selects the inclusive range from anchor_key (if visible)
-// to key; Ctrl toggles key; plain selects only key. Updates anchor_key.
-void library_selection_click(LibrarySelectionState& sel, const std::wstring& key,
-                             const std::vector<std::wstring>& visible_keys, bool ctrl, bool shift,
-                             std::wstring& anchor_key);
-void library_selection_select_all_visible(LibrarySelectionState& sel, const std::vector<std::wstring>& visible_keys);
-
-// Clamped splitter ratio/width helpers (min left 220, min right 240 logical px).
-double clamp_library_split_ratio(double ratio, double content_width);
-double library_split_left_width(double content_width, double ratio);
 
 std::wstring library_key_norm(const std::wstring& key);  // lowercase key for comparisons
 

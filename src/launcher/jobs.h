@@ -8,11 +8,8 @@
 #pragma once
 
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -136,126 +133,6 @@ class JobRunner {
     uint64_t next_job_id_ = 1;
     uint64_t active_job_id_ = 0;
     bool task_done_ = false;
-};
-
-// ===========================================================================
-// Launcher job queue (v1.5): launcher/creator workflow jobs only.
-// Separate from the capture/overlay JobRunner above (reserved pipeline).
-// FIFO queue on one worker thread; per-item outcomes, determinate or
-// indeterminate progress, cancellation between items, retry failed items.
-// ===========================================================================
-struct JobProgressInfo {
-    std::wstring text;
-    bool determinate = false;
-    int current = 0;
-    int total = 0;
-};
-
-class LauncherJobQueue;
-
-class LauncherJobContext {
-  public:
-    LauncherJobContext(LauncherJobQueue* queue, uint64_t job_id);
-    bool cancelled() const;
-    void set_progress(const std::wstring& text);                  // indeterminate
-    void set_progress(const std::wstring& text, int current, int total);  // determinate
-    void set_summary(const std::wstring& s);
-    void set_payload(std::shared_ptr<void> payload);
-
-  private:
-    LauncherJobQueue* queue_ = nullptr;
-    uint64_t job_id_ = 0;
-};
-
-struct LauncherJobItem {
-    std::string id;
-    std::wstring label;
-};
-
-using LauncherItemFn = std::function<JobItemOutcome(LauncherJobContext&, const LauncherJobItem&)>;
-
-struct LauncherJobSpec {
-    uint64_t job_id = 0;   // assigned by LauncherJobQueue::submit
-    std::string kind;      // "export", "import", "delete", "sync", "refresh", "metadata", "check-live", ...
-    std::wstring label;    // human-readable job label
-    std::vector<LauncherJobItem> items;
-    LauncherItemFn run_item;                 // itemized job when set
-    std::function<void(LauncherJobContext&)> task;  // custom single-item job when run_item empty
-    bool retryable = true;
-    // Automatic housekeeping follow-ups (post-job refresh/sync, stage preflight)
-    // do not clear a pending retryable failure from the last user-initiated job.
-    bool keep_retry_state = false;
-    std::shared_ptr<void> payload;           // optional shared typed payload copied into result
-};
-
-struct LauncherJobResult {
-    uint64_t job_id = 0;
-    std::string kind;
-    std::wstring label;
-    bool ok = true;
-    bool cancelled = false;
-    std::string error;
-    std::wstring summary;
-    std::vector<JobItemOutcome> items;
-    std::shared_ptr<void> payload;
-};
-
-class LauncherJobQueue {
-  public:
-    LauncherJobQueue();
-    ~LauncherJobQueue();
-    LauncherJobQueue(const LauncherJobQueue&) = delete;
-    LauncherJobQueue& operator=(const LauncherJobQueue&) = delete;
-
-    uint64_t submit(LauncherJobSpec spec);  // returns job id; queues FIFO
-    bool busy() const;
-    size_t pending() const;  // active + queued jobs
-    std::wstring current_label() const;
-    JobProgressInfo progress() const;
-    void request_cancel();  // cancel active job safely; queued jobs remain queued
-    void cancel_all();      // cancel active + drop queued jobs
-    std::vector<LauncherJobResult> drain_completions();
-    // Re-enqueue failed/cancelled non-skipped items of the last completed job
-    // (or the whole custom task if it failed). Returns false when nothing to retry.
-    bool retry_last_failed(uint64_t* new_job_id = nullptr);
-    uint64_t last_result_job_id() const;
-    bool has_retryable_failure() const;
-    void wait_idle();  // tests / shutdown: waits until no active or queued jobs
-    void shutdown();
-    void set_notify_callback(std::function<void()> cb);  // called from worker on progress/completion
-
-  private:
-    friend class LauncherJobContext;
-    void worker_loop();
-    void cancel_flag_store(bool v);
-    bool cancel_flag_load() const;
-    void set_progress_for(uint64_t job_id, const JobProgressInfo& p);
-    void set_summary_for(uint64_t job_id, const std::wstring& s);
-    void set_payload_for(uint64_t job_id, std::shared_ptr<void> payload);
-
-    mutable std::mutex mu_;
-    std::condition_variable cv_;
-    std::condition_variable idle_cv_;
-    std::deque<LauncherJobSpec> queue_;
-    uint64_t active_id_ = 0;
-    uint64_t next_id_ = 1;
-    bool active_job_ = false;
-    bool stopping_ = false;
-    std::atomic<bool> cancel_{false};
-    std::thread thread_;
-    JobProgressInfo progress_;
-    std::wstring summary_;
-    std::shared_ptr<void> payload_;
-    std::vector<LauncherJobResult> completions_;
-    LauncherJobSpec last_spec_;
-    LauncherJobResult last_result_;
-    bool have_last_ = false;
-    // Pending retryable failure from the last user-initiated job (kept across
-    // automatic follow-up refresh/sync jobs so Retry Failed stays available).
-    LauncherJobSpec retry_spec_;
-    LauncherJobResult retry_result_;
-    bool have_retry_ = false;
-    std::function<void()> notify_;
 };
 
 }  // namespace ct

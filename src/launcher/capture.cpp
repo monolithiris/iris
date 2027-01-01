@@ -83,8 +83,9 @@ bool is_game_exe_name(const std::wstring& name) {
     return iequals_w(name, L"mygame.exe") || iequals_w(name, L"overwatch.exe");
 }
 
-// Scan a directory for *.exe named mygame.exe or overwatch.exe (case-insensitive).
-// Prefers mygame.exe when both exist, otherwise any casing of Overwatch.exe.
+// Scan a directory for *.exe named Overwatch.exe or mygame.exe (case-insensitive).
+// Prefers Overwatch.exe (required by current OpenWatch launchers); mygame.exe
+// remains accepted for older setups when Overwatch.exe is absent.
 std::wstring scan_dir_for_game_exe(const std::wstring& dir) {
     if (!dir_exists(dir)) return std::wstring();
     WIN32_FIND_DATAW fd{};
@@ -98,7 +99,7 @@ std::wstring scan_dir_for_game_exe(const std::wstring& dir) {
         if (overwatch.empty() && iequals_w(name, L"overwatch.exe")) overwatch = join_path(dir, name);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
-    return !mygame.empty() ? mygame : overwatch;
+    return !overwatch.empty() ? overwatch : mygame;
 }
 
 }  // namespace

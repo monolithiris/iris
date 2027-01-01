@@ -41,12 +41,17 @@ struct HarvestSummary {
     std::vector<HarvestItem> items;
 };
 
-// Reads index.json, validates each finished .prp entry and copies it atomically to
+// Reads index.json, validates each finished .prp entry (including index match id vs
+// non-zero .prp header match id) and extracts only NEW store recordings atomically to
 // <out_dir>\<match>\replay.prp with manifest.json + meta.json (v1.2.0 library layout).
-// Never writes to state_dir. Same-content destinations are skipped (unless force);
-// different content is atomically replaced. incoming\*.part is never read.
+// Never writes to state_dir. Existing library copies are never overwritten or modified:
+// identical replay.prp bytes are skipped completely (no sidecar/meta writes), differing
+// library content is a failed conflict. force no longer replaces existing files.
+// only_match (non-empty 16hex-16hex) restricts extraction to that one store entry.
+// incoming\*.part is never read.
 HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::wstring& out_dir, bool force,
                                      std::atomic<bool>* cancel = nullptr,
-                                     const std::function<void(const std::wstring&)>& progress = nullptr);
+                                     const std::function<void(const std::wstring&)>& progress = nullptr,
+                                     const std::string& only_match = std::string());
 
 }  // namespace ct

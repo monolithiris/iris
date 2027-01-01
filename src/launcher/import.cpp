@@ -88,11 +88,6 @@ uint32_t crc32_ieee(const std::string& data) {
     return c ^ 0xFFFFFFFFu;
 }
 
-uint64_t openwatch_account_id(const std::string& name) {
-    std::string key = lower_s(trim_s(name));
-    return 0x10000000ull | ((uint64_t)crc32_ieee(key) & 0x0FFFFFFFull);
-}
-
 std::string iso_utc_from_epoch(int64_t t) {
     time_t tt = (time_t)t;
     struct tm tm{};
@@ -1048,6 +1043,11 @@ void append_std_line(std::string& out, const std::string& line) {
 
 }  // namespace
 
+uint64_t openwatch_account_id(const std::string& name) {
+    std::string key = lower_s(trim_s(name));
+    return 0x10000000ull | ((uint64_t)crc32_ieee(key) & 0x0FFFFFFFull);
+}
+
 bool validate_prp_reel_file(const std::wstring& path, std::string& err) {
     ReelInfo info;
     return read_reel(path, info, err);
@@ -1108,17 +1108,776 @@ OpenwatchPaths resolve_openwatch(const std::wstring& base, const Config& cfg) {
     return out;
 }
 
+Play219Resolution pick_play_21_9_resolution(int screen_w, int screen_h) {
+    static const Play219Resolution kChoices[] = {
+        {3440, 1440},  // 21:9 ultrawide (QHD)
+        {2560, 1080},  // 21:9 ultrawide (FHD)
+        {1920, 822},   // 21:9 inside a 1920x1080 display
+        {1680, 720},   // exact 21:9
+        {1280, 548},
+    };
+    if (screen_w > 0 && screen_h > 0) {
+        for (const Play219Resolution& c : kChoices) {
+            if (c.width <= screen_w && c.height <= screen_h) return c;
+        }
+        int w = std::max(320, std::min(screen_w, 4096));
+        int h = std::max(180, (int)std::lround((double)w * 9.0 / 21.0));
+        if (h > screen_h) h = std::max(180, screen_h);
+        return {w, h};
+    }
+    return {1920, 822};
+}
+
+std::vector<std::wstring> build_play_21_9_args(bool enabled) {
+    if (!enabled) return {};
+    // Only the verified non-fullscreen switch is retained; window size is driven
+    // through Settings\ow1Settings.ini (this OW1 build ignores --tank_windowResX/Y).
+    return {L"--game-arg=--tank_NoFullScreen=1"};
+}
+
 std::wstring build_play_command(const std::wstring& base, const Config& cfg) {
     OpenwatchPaths ow = resolve_openwatch(base, cfg);
     const OpenwatchPorts& po = cfg.openwatch_ports;
     std::wstring logdir = resolve_path(base, cfg.log_dir.empty() ? kDefaultLogDir : cfg.log_dir);
     std::wstring game = effective_game_path(cfg);
     std::wstring acct = cfg.account.empty() ? kDefaultAccount : cfg.account;
-    return L"\"" + ow.exe + L"\" play --game \"" + game + L"\" --account \"" + acct + L"\"" + L" --bnet-port " +
-           std::to_wstring(po.bnet) + L" --signon-port " + std::to_wstring(po.signon) + L" --relay-port " +
-           std::to_wstring(po.relay) + L" --lobby-port " + std::to_wstring(po.lobby) + L" --game-port " +
-           std::to_wstring(po.game) + L" --replays-port " + std::to_wstring(po.replays) + L" --ingest-port " +
-           std::to_wstring(po.ingest) + L" --log-dir \"" + logdir + L"\"";
+    std::wstring cmd = L"\"" + ow.exe + L"\" play --game \"" + game + L"\" --account \"" + acct + L"\"" +
+                       L" --bnet-port " + std::to_wstring(po.bnet) + L" --signon-port " + std::to_wstring(po.signon) +
+                       L" --relay-port " + std::to_wstring(po.relay) + L" --lobby-port " + std::to_wstring(po.lobby) +
+                       L" --game-port " + std::to_wstring(po.game) + L" --replays-port " + std::to_wstring(po.replays) +
+                       L" --ingest-port " + std::to_wstring(po.ingest) + L" --log-dir \"" + logdir + L"\"";
+    for (const std::wstring& arg : build_play_21_9_args(cfg.play_21_9)) cmd += L" " + arg;
+    return cmd;
+}
+
+
+// ---------------------------------------------------------------------------
+// Play Offline 21:9 INI settings patch + reversible backup
+// ---------------------------------------------------------------------------
+namespace {
+
+const char* const kIniRenderKeys[7] = {
+    "WindowMode", "MaximizedWindow", "WindowedWidth", "WindowedHeight", "WindowedPosX", "WindowedPosY",
+    "Use219AspectRatio",
+};
+
+std::string ini_trim(const std::string& s) {
+    size_t a = 0, b = s.size();
+    auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (a < b && ws(s[a])) ++a;
+    while (b > a && ws(s[b - 1])) --b;
+    return s.substr(a, b - a);
+}
+
+std::string ini_without_bom(const std::string& s) {
+    if (s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF)
+        return s.substr(3);
+    return s;
+}
+
+bool ini_section_name(const std::string& text, std::string& name) {
+    std::string s = ini_without_bom(text);
+    size_t a = 0;
+    while (a < s.size() && (s[a] == ' ' || s[a] == '\t')) ++a;
+    if (a >= s.size() || s[a] != '[') return false;
+    size_t b = s.find(']', a + 1);
+    if (b == std::string::npos) return false;
+    for (size_t i = b + 1; i < s.size(); ++i) {
+        if (s[i] != ' ' && s[i] != '\t' && s[i] != '\r' && s[i] != '\n') return false;
+    }
+    name = ini_trim(s.substr(a + 1, b - a - 1));
+    return true;
+}
+
+bool ini_is_render_section(const std::string& text) {
+    std::string name;
+    return ini_section_name(text, name) && lower_s(name) == "render.13";
+}
+
+bool ini_key_value(const std::string& text, std::string& key, std::string& value) {
+    std::string s = ini_without_bom(text);
+    size_t a = 0;
+    while (a < s.size() && (s[a] == ' ' || s[a] == '\t')) ++a;
+    if (a >= s.size() || s[a] == ';' || s[a] == '#' || s[a] == '[') return false;
+    size_t eq = s.find('=', a);
+    if (eq == std::string::npos) return false;
+    key = ini_trim(s.substr(a, eq - a));
+    if (key.empty()) return false;
+    value = ini_trim(s.substr(eq + 1));
+    return true;
+}
+
+bool ini_replace_value(const std::string& text, const std::string& new_value, std::string& out) {
+    // Handle BOM offset if a key somehow appears on the first line.
+    size_t bom = (text.size() >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB &&
+                  (unsigned char)text[2] == 0xBF)
+                     ? 3
+                     : 0;
+    size_t eq = text.find('=', bom);
+    if (eq == std::string::npos) return false;
+    size_t vstart = eq + 1;
+    while (vstart < text.size() && (text[vstart] == ' ' || text[vstart] == '\t')) ++vstart;
+    size_t vend = text.size();
+    while (vend > vstart && (text[vend - 1] == ' ' || text[vend - 1] == '\t' || text[vend - 1] == '\r')) --vend;
+    out = text.substr(0, vstart) + new_value + text.substr(vend);
+    return true;
+}
+
+struct IniLine {
+    std::string text;
+    std::string eol;
+};
+
+std::vector<IniLine> ini_split_lines(const std::string& content) {
+    std::vector<IniLine> lines;
+    size_t i = 0;
+    while (i < content.size()) {
+        size_t j = i;
+        while (j < content.size() && content[j] != '\r' && content[j] != '\n') ++j;
+        IniLine ln;
+        ln.text = content.substr(i, j - i);
+        if (j < content.size()) {
+            if (content[j] == '\r' && j + 1 < content.size() && content[j + 1] == '\n') {
+                ln.eol = "\r\n";
+                j += 2;
+            } else {
+                ln.eol = content.substr(j, 1);
+                j += 1;
+            }
+        }
+        lines.push_back(std::move(ln));
+        i = j;
+    }
+    return lines;
+}
+
+std::string ini_join_lines(const std::vector<IniLine>& lines) {
+    std::string out;
+    for (const IniLine& ln : lines) {
+        out += ln.text;
+        out += ln.eol;
+    }
+    return out;
+}
+
+std::string ini_default_eol(const std::vector<IniLine>& lines) {
+    for (const IniLine& ln : lines) {
+        if (ln.eol == "\r\n") return "\r\n";
+    }
+    for (const IniLine& ln : lines) {
+        if (ln.eol == "\n") return "\n";
+    }
+    return "\r\n";
+}
+
+bool ini_find_render_section(const std::vector<IniLine>& lines, size_t& hdr, size_t& end) {
+    bool found = false;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string name;
+        if (!ini_section_name(lines[i].text, name)) continue;
+        if (found) {
+            end = i;
+            return true;
+        }
+        if (lower_s(name) == "render.13") {
+            hdr = i;
+            found = true;
+        }
+    }
+    if (found) {
+        end = lines.size();
+        return true;
+    }
+    return false;
+}
+
+void ini_append_line(std::vector<IniLine>& body, const std::string& text, const std::string& eol) {
+    if (!body.empty() && body.back().eol.empty()) body.back().eol = eol;
+    IniLine ln;
+    ln.text = text;
+    ln.eol = eol;
+    body.push_back(std::move(ln));
+}
+
+std::string sanitize_ini_value(const std::map<std::string, std::string>& values, const char* key) {
+    auto it = values.find(key);
+    return it == values.end() ? std::string() : it->second;
+}
+
+std::string make_backup_json(const std::map<std::wstring, IniRenderBackup>& files) {
+    JValue root = JValue::make_object();
+    root.set("schema", JValue::integer(1));
+    JValue arr = JValue::make_array();
+    for (const auto& kv : files) {
+        JValue e = JValue::make_object();
+        e.set("path", JValue::string(wide_to_utf8(kv.first)));
+        e.set("section_present", JValue::boolean(kv.second.section_present));
+        JValue f = JValue::make_object();
+        for (const char* key : kIniRenderKeys) {
+            auto it = kv.second.fields.find(key);
+            IniFieldState st;
+            if (it != kv.second.fields.end()) st = it->second;
+            JValue fs = JValue::make_object();
+            fs.set("present", JValue::boolean(st.present));
+            fs.set("value", JValue::string(st.value));
+            f.set(key, std::move(fs));
+        }
+        e.set("fields", std::move(f));
+        arr.arr.push_back(std::move(e));
+    }
+    root.set("files", std::move(arr));
+    return json_dump(root, 1) + "\n";
+}
+
+bool parse_backup_json(const std::string& raw, std::map<std::wstring, IniRenderBackup>& files, std::string& err) {
+    files.clear();
+    JValue j;
+    std::string perr;
+    if (!json_parse(raw, j, perr) || j.type != JValue::Object) {
+        err = perr.empty() ? "invalid JSON" : perr;
+        return false;
+    }
+    const JValue* sv = j.get("schema");
+    if (!sv || sv->i64_or(0) != 1) {
+        err = "unsupported backup schema";
+        return false;
+    }
+    const JValue* fa = j.get("files");
+    if (!fa || fa->type != JValue::Array) {
+        err = "missing files array";
+        return false;
+    }
+    for (const JValue& e : fa->arr) {
+        if (e.type != JValue::Object) {
+            err = "bad file entry";
+            return false;
+        }
+        const JValue* pv = e.get("path");
+        if (!pv || pv->type != JValue::String || pv->s.empty()) {
+            err = "missing file path";
+            return false;
+        }
+        std::wstring path = utf8_to_wide(pv->s);
+        if (path.empty()) {
+            err = "bad file path";
+            return false;
+        }
+        IniRenderBackup b;
+        const JValue* sp = e.get("section_present");
+        if (sp && sp->type == JValue::Bool) b.section_present = sp->b;
+        const JValue* fo = e.get("fields");
+        if (!fo || fo->type != JValue::Object) {
+            err = "missing fields object";
+            return false;
+        }
+        for (const char* key : kIniRenderKeys) {
+            IniFieldState st;
+            if (const JValue* fv = fo->get(key)) {
+                if (fv->type != JValue::Object) {
+                    err = "bad field entry";
+                    return false;
+                }
+                const JValue* pr = fv->get("present");
+                const JValue* va = fv->get("value");
+                if (pr && pr->type == JValue::Bool) st.present = pr->b;
+                if (va && va->type == JValue::String) st.value = va->s;
+            }
+            b.fields[key] = st;
+        }
+        files[path] = std::move(b);
+    }
+    if (files.empty()) {
+        err = "empty backup";
+        return false;
+    }
+    return true;
+}
+
+bool patch_settings_file(const std::wstring& path, const std::string& original,
+                         const std::map<std::string, std::string>& values, std::wstring& err) {
+    std::string patched;
+    std::string perr;
+    if (!patch_ini_render(original, values, patched, &perr)) {
+        err = L"21:9 mode: cannot patch " + path + L": " + utf8_to_wide(perr);
+        return false;
+    }
+    std::string werr;
+    if (!write_file_atomic(path, patched.data(), patched.size(), &werr)) {
+        err = L"21:9 mode: cannot write " + path + L": " + utf8_to_wide(werr);
+        return false;
+    }
+    std::string readback;
+    if (!read_file(path, readback)) {
+        write_file_atomic(path, original.data(), original.size(), nullptr);
+        err = L"21:9 mode: readback failed for " + path;
+        return false;
+    }
+    IniRenderBackup check = parse_ini_render(readback);
+    bool ok = check.section_present;
+    for (const auto& kv : values) {
+        auto it = check.fields.find(kv.first);
+        if (it == check.fields.end() || !it->second.present || it->second.value != kv.second) {
+            ok = false;
+            break;
+        }
+    }
+    if (!ok) {
+        write_file_atomic(path, original.data(), original.size(), nullptr);
+        err = L"21:9 mode: settings readback verification failed for " + path;
+        return false;
+    }
+    return true;
+}
+
+bool restore_settings_file(const std::wstring& path, const std::string& original,
+                           const IniRenderBackup& backup, std::wstring& err) {
+    std::string restored;
+    std::string rerr;
+    if (!restore_ini_render(original, backup, restored, &rerr)) {
+        err = L"21:9 mode: cannot restore " + path + L": " + utf8_to_wide(rerr);
+        return false;
+    }
+    if (restored != original) {
+        std::string werr;
+        if (!write_file_atomic(path, restored.data(), restored.size(), &werr)) {
+            err = L"21:9 mode: cannot restore " + path + L": " + utf8_to_wide(werr);
+            return false;
+        }
+        std::string readback;
+        if (!read_file(path, readback)) {
+            write_file_atomic(path, original.data(), original.size(), nullptr);
+            err = L"21:9 mode: restore readback failed for " + path;
+            return false;
+        }
+        IniRenderBackup check = parse_ini_render(readback);
+        bool ok = check.section_present == backup.section_present;
+        for (const char* key : kIniRenderKeys) {
+            auto want = backup.fields.find(key);
+            auto got = check.fields.find(key);
+            bool wp = want != backup.fields.end() && want->second.present;
+            bool gp = got != check.fields.end() && got->second.present;
+            if (wp != gp || (wp && want->second.value != got->second.value)) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) {
+            write_file_atomic(path, original.data(), original.size(), nullptr);
+            err = L"21:9 mode: restore verification failed for " + path;
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+IniRenderBackup parse_ini_render(const std::string& content) {
+    IniRenderBackup b;
+    for (const char* key : kIniRenderKeys) b.fields[key] = IniFieldState{};
+    std::vector<IniLine> lines = ini_split_lines(content);
+    size_t hdr = 0, end = 0;
+    if (!ini_find_render_section(lines, hdr, end)) return b;
+    b.section_present = true;
+    for (size_t i = hdr + 1; i < end; ++i) {
+        std::string key, value;
+        if (!ini_key_value(lines[i].text, key, value)) continue;
+        std::string low = lower_s(key);
+        for (const char* ck : kIniRenderKeys) {
+            if (low == lower_s(ck)) {
+                IniFieldState& st = b.fields[ck];
+                if (!st.present) {
+                    st.present = true;
+                    st.value = value;
+                }
+            }
+        }
+    }
+    return b;
+}
+
+bool patch_ini_render(const std::string& content, const std::map<std::string, std::string>& values,
+                      std::string& out, std::string* err) {
+    std::vector<IniLine> lines = ini_split_lines(content);
+    size_t hdr = 0, end = 0;
+    if (!ini_find_render_section(lines, hdr, end)) {
+        if (err) *err = "missing [Render.13] section";
+        return false;
+    }
+    std::string eol = ini_default_eol(lines);
+    std::vector<IniLine> body(lines.begin() + (std::ptrdiff_t)(hdr + 1), lines.begin() + (std::ptrdiff_t)end);
+    for (const char* ck : kIniRenderKeys) {
+        auto vit = values.find(ck);
+        if (vit == values.end()) continue;
+        const std::string& nv = vit->second;
+        bool found = false;
+        for (IniLine& ln : body) {
+            std::string key, value;
+            if (!ini_key_value(ln.text, key, value)) continue;
+            if (lower_s(key) != lower_s(ck)) continue;
+            std::string replaced;
+            if (!ini_replace_value(ln.text, nv, replaced)) {
+                if (err) *err = std::string("cannot replace ") + ck;
+                return false;
+            }
+            ln.text = replaced;
+            found = true;
+        }
+        if (!found) {
+            if (body.empty() && lines[hdr].eol.empty()) lines[hdr].eol = eol;
+            ini_append_line(body, std::string(ck) + " = " + nv, eol);
+        }
+    }
+    std::vector<IniLine> result;
+    result.reserve(lines.size() + body.size());
+    result.insert(result.end(), lines.begin(), lines.begin() + (std::ptrdiff_t)(hdr + 1));
+    result.insert(result.end(), body.begin(), body.end());
+    result.insert(result.end(), lines.begin() + (std::ptrdiff_t)end, lines.end());
+    out = ini_join_lines(result);
+    return true;
+}
+
+bool restore_ini_render(const std::string& content, const IniRenderBackup& backup,
+                        std::string& out, std::string* err) {
+    std::vector<IniLine> lines = ini_split_lines(content);
+    size_t hdr = 0, end = 0;
+    if (!ini_find_render_section(lines, hdr, end)) {
+        if (err) *err = "missing [Render.13] section";
+        return false;
+    }
+    std::string eol = ini_default_eol(lines);
+    std::vector<IniLine> body(lines.begin() + (std::ptrdiff_t)(hdr + 1), lines.begin() + (std::ptrdiff_t)end);
+    for (const char* ck : kIniRenderKeys) {
+        auto it = backup.fields.find(ck);
+        bool have_orig = it != backup.fields.end() && it->second.present;
+        std::string orig_val = have_orig ? it->second.value : std::string();
+        bool replaced = false;
+        for (size_t bi = 0; bi < body.size();) {
+            std::string key, value;
+            if (!ini_key_value(body[bi].text, key, value) || lower_s(key) != lower_s(ck)) {
+                ++bi;
+                continue;
+            }
+            if (!have_orig) {
+                body.erase(body.begin() + (std::ptrdiff_t)bi);
+                continue;
+            }
+            if (replaced) {
+                body.erase(body.begin() + (std::ptrdiff_t)bi);
+                continue;
+            }
+            std::string replaced_line;
+            if (!ini_replace_value(body[bi].text, orig_val, replaced_line)) {
+                if (err) *err = std::string("cannot restore ") + ck;
+                return false;
+            }
+            body[bi].text = replaced_line;
+            replaced = true;
+            ++bi;
+        }
+        if (have_orig && !replaced) {
+            if (body.empty() && lines[hdr].eol.empty()) lines[hdr].eol = eol;
+            ini_append_line(body, std::string(ck) + " = " + orig_val, eol);
+        }
+    }
+    std::vector<IniLine> result;
+    result.reserve(lines.size() + body.size());
+    result.insert(result.end(), lines.begin(), lines.begin() + (std::ptrdiff_t)(hdr + 1));
+    result.insert(result.end(), body.begin(), body.end());
+    result.insert(result.end(), lines.begin() + (std::ptrdiff_t)end, lines.end());
+    out = ini_join_lines(result);
+    return true;
+}
+
+std::wstring overwatch_settings_ini_path() {
+    std::wstring docs = known_documents_dir();
+    if (docs.empty()) return std::wstring();
+    return join_path(docs, L"Overwatch\\Settings\\ow1Settings.ini");
+}
+
+std::wstring overwatch_replay_settings_ini_path() {
+    std::wstring docs = known_documents_dir();
+    if (docs.empty()) return std::wstring();
+    return join_path(docs, L"Overwatch\\ReplaySettings\\ow1Settings.ini");
+}
+
+namespace {
+
+bool ini_find_section_key(const std::string& content, const char* section_lower, const char* key_lower,
+                          std::string& value_out) {
+    std::vector<IniLine> lines = ini_split_lines(content);
+    bool in_section = false;
+    for (const IniLine& ln : lines) {
+        std::string name;
+        if (ini_section_name(ln.text, name)) {
+            in_section = (lower_s(name) == section_lower);
+            continue;
+        }
+        if (!in_section) continue;
+        std::string k, v;
+        if (!ini_key_value(ln.text, k, v)) continue;
+        if (lower_s(k) == key_lower) {
+            value_out = v;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parse_ini_float_value(const std::string& raw, double& out) {
+    std::string v = ini_trim(raw);
+    if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = ini_trim(v.substr(1, v.size() - 2));
+    if (v.empty()) return false;
+    errno = 0;
+    char* end = nullptr;
+    double d = std::strtod(v.c_str(), &end);
+    if (end == v.c_str() || errno == ERANGE || !std::isfinite(d)) return false;
+    while (end && (*end == ' ' || *end == '\t')) ++end;
+    if (end && *end != '\0') return false;
+    out = d;
+    return true;
+}
+
+std::wstring render_scale_percent_text(double v) {
+    wchar_t buf[64];
+    const double pct = v * 100.0;
+    if (std::fabs(pct - std::ceil(pct)) < 0.05) std::swprintf(buf, 64, L"%.0f%%", pct);
+    else std::swprintf(buf, 64, L"%.1f%%", pct);
+    return buf;
+}
+
+}  // namespace
+
+RenderScaleCheck check_render_scale_100_at(const std::wstring& settings_ini,
+                                           const std::wstring& replay_settings_ini) {
+    RenderScaleCheck r;
+    const std::wstring files[2] = {settings_ini, replay_settings_ini};
+    for (const std::wstring& path : files) {
+        if (path.empty() || !file_exists(path)) continue;
+        std::string raw;
+        if (!read_file(path, raw)) {
+            r.ok = false;
+            r.source = path;
+            r.error = L"Render Scale check: cannot read " + path + L" to verify 100% render scale.";
+            return r;
+        }
+        std::string val;
+        if (!ini_find_section_key(raw, "gpu.6", "gpuscaler", val)) continue;
+        double scale = 0.0;
+        if (!parse_ini_float_value(val, scale)) {
+            r.ok = false;
+            r.source = path;
+            r.error = L"Render Scale check: cannot parse GPUScaler in " + path +
+                      L". Open Overwatch > Options > Video and set Render Scale to 100%.";
+            return r;
+        }
+        r.checked = true;
+        r.value = scale;
+        r.source = path;
+        if (std::fabs(scale - 1.0) > 0.001) {
+            r.ok = false;
+            r.error = L"Render Scale must be 100% in Overwatch Video Settings before Play Offline (found " +
+                      render_scale_percent_text(scale) + L" in " + path +
+                      L"). Open Overwatch > Options > Video > Render Scale, set it to 100%, then try again.";
+            return r;
+        }
+    }
+    return r;
+}
+
+RenderScaleCheck check_render_scale_100() {
+    return check_render_scale_100_at(overwatch_settings_ini_path(), overwatch_replay_settings_ini_path());
+}
+
+Play219SettingsResult configure_play_21_9_settings_at(const std::wstring& base,
+                                                      const std::wstring& settings_ini,
+                                                      const std::wstring& replay_settings_ini,
+                                                      bool enable_21_9, int screen_w, int screen_h) {
+    Play219SettingsResult r;
+    r.backup_path = join_path(runtime_paths(base).state_dir, L"settings-21-9-backup.json");
+    if (!enable_21_9) {
+        if (!file_exists(r.backup_path)) {
+            r.ok = true;
+            return r;
+        }
+        std::string raw;
+        if (!read_file(r.backup_path, raw)) {
+            r.error = L"21:9 mode: cannot read settings backup " + r.backup_path;
+            return r;
+        }
+        std::map<std::wstring, IniRenderBackup> files;
+        std::string perr;
+        if (!parse_backup_json(raw, files, perr)) {
+            r.error = L"21:9 mode: settings backup is corrupt (" + utf8_to_wide(perr) + L"): " + r.backup_path;
+            return r;
+        }
+        bool any_changed = false;
+        for (const auto& kv : files) {
+            const std::wstring& path = kv.first;
+            if (path.empty() || !file_exists(path)) continue;  // nothing to restore
+            std::string cur;
+            if (!read_file(path, cur)) {
+                r.error = L"21:9 mode: cannot read " + path + L" to restore settings";
+                return r;
+            }
+            std::wstring rerr;
+            if (!restore_settings_file(path, cur, kv.second, rerr)) {
+                r.error = rerr;
+                return r;
+            }
+            r.patched_files.push_back(path);
+            any_changed = true;
+        }
+        if (!DeleteFileW(r.backup_path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+            r.error = L"21:9 mode: settings restored but cannot clear backup " + r.backup_path;
+            return r;
+        }
+        r.ok = true;
+        r.restored = true;
+        r.changed = any_changed;
+        return r;
+    }
+
+    // ---- enable: patch Settings\ow1Settings.ini (+ optional ReplaySettings copy) ----
+    if (settings_ini.empty() || !file_exists(settings_ini)) {
+        r.error = L"21:9 mode: Overwatch settings file not found: " +
+                  (settings_ini.empty() ? std::wstring(L"(Documents path unresolved)") : settings_ini);
+        return r;
+    }
+    std::string main_raw;
+    if (!read_file(settings_ini, main_raw)) {
+        r.error = L"21:9 mode: cannot read Overwatch settings file: " + settings_ini;
+        return r;
+    }
+    if (!parse_ini_render(main_raw).section_present) {
+        r.error = L"21:9 mode: [Render.13] section missing in " + settings_ini;
+        return r;
+    }
+    struct Target {
+        std::wstring path;
+        std::string content;
+    };
+    std::vector<Target> targets;
+    targets.push_back({settings_ini, main_raw});
+    if (!replay_settings_ini.empty() && file_exists(replay_settings_ini)) {
+        std::string replay_raw;
+        if (read_file(replay_settings_ini, replay_raw) && parse_ini_render(replay_raw).section_present) {
+            targets.push_back({replay_settings_ini, replay_raw});
+        }
+        // If ReplaySettings lacks [Render.13] (or is unreadable), skip it safely.
+    }
+
+    std::map<std::wstring, IniRenderBackup> backup_files;
+    bool have_backup = file_exists(r.backup_path);
+    bool backup_missing_aspect_key = false;
+    if (have_backup) {
+        std::string raw;
+        std::string perr;
+        if (!read_file(r.backup_path, raw) || !parse_backup_json(raw, backup_files, perr)) {
+            r.error = L"21:9 mode: settings backup is corrupt; refusing to overwrite it: " + r.backup_path;
+            return r;
+        }
+        backup_missing_aspect_key = (raw.find("\"Use219AspectRatio\"") == std::string::npos);
+    }
+    bool backup_dirty = !have_backup;
+    for (const Target& t : targets) {
+        if (backup_files.find(t.path) == backup_files.end()) {
+            backup_files[t.path] = parse_ini_render(t.content);
+            backup_dirty = true;
+        }
+    }
+    if (backup_missing_aspect_key) {
+        // Old 6-field backups did not record Use219AspectRatio. Add its current
+        // (pre-patch) state so OFF can restore it too; keep other originals.
+        for (const Target& t : targets) {
+            auto it = backup_files.find(t.path);
+            if (it == backup_files.end()) continue;
+            IniRenderBackup cur = parse_ini_render(t.content);
+            auto f = cur.fields.find("Use219AspectRatio");
+            it->second.fields["Use219AspectRatio"] = (f != cur.fields.end() ? f->second : IniFieldState{});
+        }
+        backup_dirty = true;
+    }
+    if (backup_dirty) {
+        std::string json = make_backup_json(backup_files);
+        std::string werr;
+        if (!write_file_atomic(r.backup_path, json.data(), json.size(), &werr)) {
+            r.error = L"21:9 mode: cannot save settings backup: " + utf8_to_wide(werr);
+            return r;
+        }
+        std::string check_raw;
+        std::string perr;
+        std::map<std::wstring, IniRenderBackup> verify;
+        if (!read_file(r.backup_path, check_raw) || !parse_backup_json(check_raw, verify, perr)) {
+            r.error = L"21:9 mode: settings backup verification failed: " + r.backup_path;
+            return r;
+        }
+        if (!have_backup) r.backup_created = true;
+    }
+
+    Play219Resolution wr = pick_play_21_9_resolution(screen_w, screen_h);
+    int px = screen_w > wr.width ? (screen_w - wr.width) / 2 : 0;
+    int py = screen_h > wr.height ? (screen_h - wr.height) / 2 : 0;
+    std::map<std::string, std::string> values;
+    values["WindowMode"] = "\"2\"";
+    values["MaximizedWindow"] = "\"0\"";
+    values["WindowedWidth"] = "\"" + std::to_string(wr.width) + "\"";
+    values["WindowedHeight"] = "\"" + std::to_string(wr.height) + "\"";
+    values["WindowedPosX"] = "\"" + std::to_string(px) + "\"";
+    values["WindowedPosY"] = "\"" + std::to_string(py) + "\"";
+    // Video Settings > Aspect Ratio = 21:9 (the game's stored flag; required
+    // in addition to the 21:9 window dimensions for true ultrawide framing).
+    values["Use219AspectRatio"] = "\"1\"";
+
+    std::vector<std::pair<std::wstring, std::string>> applied;
+    auto rollback = [&]() {
+        bool all_ok = true;
+        for (auto it = applied.rbegin(); it != applied.rend(); ++it) {
+            if (!write_file_atomic(it->first, it->second.data(), it->second.size(), nullptr)) all_ok = false;
+        }
+        if (all_ok && r.backup_created && !have_backup) DeleteFileW(r.backup_path.c_str());
+    };
+    std::map<std::string, std::string> values_no_aspect = values;
+    values_no_aspect.erase("Use219AspectRatio");
+    for (const Target& t : targets) {
+        const bool is_replay_copy = !replay_settings_ini.empty() && t.path == replay_settings_ini;
+        std::string base_content = t.content;
+        const std::map<std::string, std::string>* use_values = &values;
+        if (is_replay_copy) {
+            // Aspect Ratio is a main video setting; the ReplaySettings copy keeps
+            // its original aspect state (usually absent). Setting Use219AspectRatio
+            // there caused replay-load rendering to go black.
+            IniRenderBackup clean = backup_files[t.path];
+            clean.fields["Use219AspectRatio"] = IniFieldState{};
+            std::string restored;
+            std::string ierr;
+            if (!restore_ini_render(base_content, clean, restored, &ierr)) {
+                rollback();
+                r.error = L"21:9 mode: cannot normalize ReplaySettings copy " + t.path + L": " +
+                          utf8_to_wide(ierr);
+                return r;
+            }
+            base_content = restored;
+            use_values = &values_no_aspect;
+        }
+        std::wstring perr;
+        if (!patch_settings_file(t.path, base_content, *use_values, perr)) {
+            rollback();
+            r.error = perr;
+            return r;
+        }
+        applied.push_back({t.path, t.content});
+        r.patched_files.push_back(t.path);
+    }
+    r.ok = true;
+    r.changed = true;
+    return r;
+}
+
+Play219SettingsResult configure_play_21_9_settings(const std::wstring& base, bool enable_21_9, int screen_w,
+                                                   int screen_h) {
+    return configure_play_21_9_settings_at(base, overwatch_settings_ini_path(), overwatch_replay_settings_ini_path(),
+                                           enable_21_9, screen_w, screen_h);
 }
 
 bool openwatch_profile_ready(const std::wstring& state_dir) {

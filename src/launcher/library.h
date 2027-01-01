@@ -57,6 +57,22 @@ struct AddDemoResult {
 AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstring& input, const AddDemoOptions& opt,
                                   const std::wstring& base, const Config& cfg);
 
+// v1.6.0 legacy accessibility: adopt recordings left by older overlay versions in
+// the legacy Documents\demos\imported folder into the canonical library. Originals
+// are never moved/modified; identical existing library copies are no-ops, different
+// content for an existing match id is refused, invalid/partial files are skipped.
+struct LegacyAdoptResult {
+    bool dir_present = false;
+    int scanned = 0;
+    int imported = 0;
+    int existed = 0;
+    int skipped = 0;
+    std::wstring legacy_dir;
+    std::vector<std::wstring> imported_paths;  // canonical library replay.prp paths
+    std::string error;
+};
+LegacyAdoptResult adopt_legacy_demo_imports(const std::wstring& base, const Config& cfg, const std::wstring& lib_dir);
+
 // ---- Export Bundle ---------------------------------------------------------
 std::wstring sanitize_bundle_name(const std::wstring& name, const std::string& match_id);
 
@@ -115,6 +131,63 @@ std::vector<ExportBundleResult> export_replay_bundles(const std::wstring& lib_di
                                                       const ExportBundleOptions& opt = ExportBundleOptions{});
 
 // ---- Offline OpenWatch store (<state>\local\replays\index.json) ------------
+// v1.6.0: read-only inventory of OpenWatch's Play Offline store (Career > Replays).
+struct StorePlayerInfo {
+    uint64_t account = 0;
+    bool bot = false;
+};
+
+struct OfflineStoreEntry {
+    std::string match_id;  // 16hex-16hex lower
+    std::string file;      // <32hex>.prp file name in the store folder
+    uint64_t bytes = 0;
+    bool healthy = false;  // file exists, non-empty, size == bytes
+    std::string start;
+    std::string end;
+    int64_t start_epoch = 0;
+    int64_t end_epoch = 0;
+    double seconds = 0.0;
+    uint64_t map = 0;
+    uint64_t mode = 0;
+    int winner = 0;
+    std::vector<StorePlayerInfo> players;
+    std::vector<uint64_t> pinned_by;
+    bool training = false;  // mode 0x0230000000000018 (Practice Range) / ...19 (Tutorial)
+};
+
+struct OfflineStoreInventory {
+    bool index_exists = false;
+    bool index_parsed = false;
+    std::wstring index_path;
+    size_t total_entries = 0;  // raw replays[] entry count (including malformed ids)
+    std::vector<OfflineStoreEntry> entries;
+    std::string error;
+    bool usable() const { return !index_exists || index_parsed; }
+};
+
+// Reads and validates index.json without modifying anything. Never throws; parse
+// failures set index_parsed=false + error.
+OfflineStoreInventory read_offline_store(const std::wstring& state_dir);
+
+// Career > Replays visibility matching vendored OpenWatch internal/replays/store.go Recent:
+// visible if pinned by the account, else if non-training and a non-bot player has the
+// account and it is among the newest 10 such entries sorted by end desc (file tiebreak).
+// Hidden entries carry a short human-readable reason.
+struct CareerVisibility {
+    bool visible = false;
+    bool pinned = false;
+    bool linked = false;      // non-bot player with the account id
+    bool training = false;
+    bool in_top10 = false;
+    int recent_rank = 0;      // 1-based rank among linked non-training entries (0 if not linked)
+    std::string reason;       // empty when visible; human reason when hidden
+};
+// Derives the OpenWatch account id from config.account (empty/blank -> 0).
+uint64_t account_id_from_name(const std::wstring& account_name);
+CareerVisibility compute_career_visibility(const OfflineStoreEntry& entry,
+                                           const std::vector<OfflineStoreEntry>& all_entries,
+                                           uint64_t account_id);
+
 // v1.4.2: only counts entries whose store file exists (random 32hex.prp name),
 // is non-empty and whose size matches the entry "bytes" field when present.
 // Missing/truncated store copies are treated as absent so sync re-imports.
@@ -203,7 +276,6 @@ struct SyncOfflineResult {
     int repaired = 0;  // unhealthy index entry (missing/size-mismatch store file) re-imported from library
     int skipped_partial = 0;
     int failed = 0;
-    bool cancelled = false;
     std::string error;
     std::vector<std::string> added_matches;
     std::vector<std::string> repaired_matches;
@@ -216,9 +288,7 @@ struct SyncOfflineResult {
 // to <base>\logs\library-offline-sync.log when anything is added or fails.
 SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const Config& cfg,
                                                 const std::wstring& state_dir, const std::wstring& lib_dir,
-                                                bool check_running = true, const std::wstring& account = L"",
-                                                std::function<void(int, int, const std::wstring&)> progress = nullptr,
-                                                std::function<bool()> cancel = nullptr);
+                                                bool check_running = true, const std::wstring& account = L"");
 
 // ---- Delete confirmation identity (v1.4.2) ---------------------------------
 // Snapshot captured when the delete dialog opens; resolution is by stable key

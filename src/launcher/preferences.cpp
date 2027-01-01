@@ -101,6 +101,7 @@ void set_config_keys(const Config& cfg, JValue& j) {
     j.set("overlay_enabled", JValue::boolean(cfg.overlay_enabled));
     j.set("overlay_dll", JValue::string(wide_to_utf8(cfg.overlay_dll)));
     j.set("overlay_wait_ms", JValue::integer(cfg.overlay_wait_ms));
+    j.set("play_21_9", JValue::boolean(cfg.play_21_9));
 }
 
 JValue build_document(const JValue* existing, const Config& cfg, const UiPrefs& ui) {
@@ -159,22 +160,6 @@ UiPrefs ui_prefs_from_json(const JValue* ui_obj) {
         ui.library_sort = library_sort_key(library_sort_from_string(v->s));
     if (const JValue* v = ui_obj->get("library_filter"); v && v->type == JValue::String)
         ui.library_filter = library_filter_key(library_filter_from_string(v->s));
-    if (const JValue* v = ui_obj->get("library_search"); v && v->type == JValue::String)
-        ui.library_search = utf8_to_wide(v->s);
-    {
-        const JValue* v = ui_obj->get("library_split_ratio");
-        if (v && (v->type == JValue::Double || v->type == JValue::Int || v->type == JValue::UInt)) {
-            double d = v->dbl_or(0.46);
-            if (!(d >= 0.20 && d <= 0.75)) d = std::max(0.20, std::min(0.75, d));
-            ui.library_split_ratio = d;
-        }
-    }
-    if (const JValue* v = ui_obj->get("library_metadata_line"); v && v->type == JValue::Bool)
-        ui.library_metadata_line = v->b;
-    if (const JValue* v = ui_obj->get("last_export_dir"); v && v->type == JValue::String)
-        ui.last_export_dir = utf8_to_wide(v->s);
-    if (const JValue* v = ui_obj->get("last_import_dir"); v && v->type == JValue::String)
-        ui.last_import_dir = utf8_to_wide(v->s);
     return ui;
 }
 
@@ -193,13 +178,6 @@ void merge_ui_prefs_json(JValue& ui_obj, const UiPrefs& ui) {
     ui_obj.set("replays_subtab", JValue::integer(std::max(0, std::min(1, ui.replays_subtab))));
     ui_obj.set("library_sort", JValue::string(library_sort_key(library_sort_from_string(ui.library_sort))));
     ui_obj.set("library_filter", JValue::string(library_filter_key(library_filter_from_string(ui.library_filter))));
-    ui_obj.set("library_search", JValue::string(wide_to_utf8(ui.library_search)));
-    double ratio = ui.library_split_ratio;
-    if (!(ratio >= 0.20 && ratio <= 0.75)) ratio = std::max(0.20, std::min(0.75, ratio));
-    ui_obj.set("library_split_ratio", JValue::real(ratio));
-    ui_obj.set("library_metadata_line", JValue::boolean(ui.library_metadata_line));
-    ui_obj.set("last_export_dir", JValue::string(wide_to_utf8(ui.last_export_dir)));
-    ui_obj.set("last_import_dir", JValue::string(wide_to_utf8(ui.last_import_dir)));
 }
 
 JValue config_to_json(const Config& cfg) {
@@ -368,9 +346,12 @@ bool config_from_json_object(const JValue& j, const std::wstring& base, Config& 
     bool_field("harvest_local_auto", out.harvest_local_auto);
     bool_field("overlay_enabled", out.overlay_enabled);
     int_field("overlay_wait_ms", out.overlay_wait_ms, 1000, 600000);
+    bool_field("play_21_9", out.play_21_9);
 
     // Normalize / clamp / safe defaults
-    if (out.game_path.empty() || (iequals_w(out.game_path, kDefaultGamePath) && !file_exists(out.game_path))) {
+    if (out.game_path.empty() || iequals_w(out.game_path, kDefaultGamePath)) {
+        // Re-detect for the default path so a renamed Overwatch.exe is picked up
+        // even if an old mygame.exe copy still exists next to it.
         std::wstring detected = detect_game_exe();
         if (!detected.empty()) out.game_path = detected;
     }
@@ -487,7 +468,7 @@ bool load_preferences(const std::wstring& base, Config& cfg, UiPrefs& ui, Prefer
         "editor_exe",      "auto_monitor",   "poll_ms",              "http_timeout_s",      "http_retries",
         "http_retry_delay_s", "live_harvest_timeout_s", "openwatch_exe", "openwatch_dir",     "openwatch_ports",
         "log_dir",         "harvest_local_auto", "overlay_enabled",  "overlay_dll",         "overlay_wait_ms",
-        "schema_version",  "ui",
+        "play_21_9",       "schema_version",  "ui",
     };
     bool missing = false;
     for (const char* k : kKnownKeys) {

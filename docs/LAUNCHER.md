@@ -1,6 +1,21 @@
 # iris -- launcher, native importer and read-only replay capture
 
-`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.5.0`)
+
+> **v1.6.0 update (authoritative):** this release returns to the focused three-tab
+> launcher (Play / Live Game / Replays) and intentionally removes the v1.5.0 additions
+> (search/filter/sort toolbar, multi-select batch panels, staged import review, creator
+> metadata editors, undo/redo, activity drawer, map-name catalog, Paths & Tools screen).
+> New in v1.6.0: unified library + Play Offline store inventory (store-only `RECORDED`
+> rows with **Extract to Library**), explicit Offline/Career status lines, local-source
+> classification for loopback roots, safe local harvest (no differing overwrite, no
+> sidecar pollution), legacy `Documents\demos` adoption, canonical read-only overlay
+> replay panel, mode-3 HTTP loader loopback fallback, and `Overwatch.exe` host support
+> (preferred on auto-detect). Existing library folders, `meta.json` fields (including
+> older optional fields), config and OpenWatch state remain compatible. Details below
+> describe earlier v1.4.x behavior; where they mention old `Documents\demos` overlay
+> scanning/Import/Export or v1.4.1 version strings, the v1.6.0 summary here supersedes it.
+
+`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.4.1`)
 launcher for OpenWatch, a strictly read-only replay capture tool, a live/server and
 headless local replay harvester/exporter, a bundled editor-overlay injector, a per-demo
 replay library manager, and a built-in `.prp` importer for OW 1.74 build 104319. It is built on a vendored, patched OpenWatch
@@ -10,242 +25,7 @@ in GUI mode. Source: `src/launcher/`. The launcher works with `mygame.exe`,
 auto-detected game executable's filename supplies the process/module name used by status,
 capture, harvest, overlay injection/attach, and conflict checks.
 
-## What's new in 1.5.0
-
-- **Library search, filters, sorting, map/mode details and layout** — toolbar row with
-  search field (**Ctrl+F**, clear `×`, caret/selection), Undo/Redo, Sort dropdown and Add
-  Demo. Search is case-insensitive ALL-token matching across display name, match id
-  (hyphenated/compact), map/mode names + numeric ids (`map:91`, `mode:20`), source,
-  collection, tags, notes, rating (`rating:5`/`5star`), stable key and `happened_at`.
-  Filter chips with live counts computed against the current search: **All**, **Live**,
-  **Imported**, **Live+Imported**, **Partial**, **Expired**. Seven sort modes: Date
-  newest/oldest, Name A-Z/Z-A, Duration, Size, Recently modified (Default legacy order
-  helper preserved). `MapModeCatalog` loads `game_maplist_174.json` from repo/exe/base
-  dirs with embedded fallback (file entries override fallback) and displays
-  `Temple of Anubis (91) · Mode: Assault (20)` / unknown `Map 9999` / missing `—` in
-  rows, Details, staged review and command/capture views. Resizable list/Details splitter
-  clamped to ratio 0.20–0.75 (min list 220 px, min Details 240 px); optional row
-  **Date line** (`ui.library_metadata_line`) shows date/duration + compact `#tag` chips.
-  Empty/no-selection/filter-empty states with **Clear Filters**. Remembered prefs in
-  `config.json` schema `2` `ui.*`: `library_search`, `library_filter`, `library_sort`,
-  `library_split_ratio`, `library_metadata_line`, `last_export_dir`, `last_import_dir`
-  (old configs load defaults).
-- **Multi-select and batch actions** — row checkbox/click, Ctrl-click toggle, Shift-click
-  range over visible filtered rows, Ctrl+A select all visible, keyboard
-  Up/Down/Home/End/PageUp/PageDown (+Shift range); selection keyed by stable row key,
-  survives search/filter/sort/background refresh and prunes only removed keys. Hidden
-  selections remain selected across searches/filters and are counted/announced
-  ("N replay(s) selected (hidden by search/filter)"); batch actions act on all selected
-  keys. Bulk bar: **Export…** (destination + target review, safe default **Keep Both &
-  Export**, explicit **Replace Bundles** confirmation, Cancel/Esc writes nothing),
-  **Rename…** (prefix/suffix/find/replace live preview, collision/invalid warnings,
-  apply only changed), **Date…** (set local minute or exact-UTC shift `+30m`, `-2h`,
-  `+1d`, `1d 2h`, `+1.5h`, live preview), **Metadata…** (tags/collection/rating 0–5/notes,
-  applies only fields changed from prefill), **Delete…** (captured target names, stable
-  keys, missing/changed skipped/cancelled safely; permanent, not undoable), **Check
-  Live**, **Clear**. Single-row Details/context actions: **Reveal**, **Copy Name**,
-  **Copy Path**, **Editor**, **Metadata…**, **Export Bundle…**, **Delete**, **Clear**.
-- **Background `LauncherJobQueue`** — launcher-only FIFO worker thread (capture/overlay
-  `JobRunner` unchanged): typed payload, itemized or custom jobs, determinate/
-  indeterminate footer progress, cancellation between items (`ctx.cancelled()`),
-  per-item `JobItemOutcome` (`ok/skipped/cancelled/message`), captured exceptions and
-  completion notification drained on the UI thread. Routed through it: library refresh
-  (startup/F5/post-job, coalesced), staged-import staging/commit, single/batch export,
-  single/batch delete, metadata apply/batch rename/date/repair, Play Offline sync, Check
-  Live. **Retry Failed** re-enqueues only failed/cancelled non-skipped items (or whole
-  custom task) and survives automatic housekeeping follow-ups (refresh/sync/stage);
-  new user-initiated job clears/replaces pending retry. Active Name/Date drafts and
-  selection survive background refresh even when a job requested another selection.
-- **Staged import review** — Add Demo/drag-drop stages asynchronously and opens
-  **Add Demo — Review staged imports** instead of importing immediately: per-row source,
-  date, short match id, map/duration and status **Ready**, **In library (skip)**
-  (identical; default excluded, can be included to update metadata), **Batch duplicate**
-  (re-staged when earlier duplicate excluded/removed), **Conflict** (same match id
-  different content, blocked), **Partial** (blocked), **Invalid** (blocked). Per-row
-  include checkbox, selection, editable Name/Date (`YYYY-MM-DD[ HH:MM]`, invalid
-  rejected), **Select All** (non-blocked), **Remove** (re-stages remaining), **Add
-  Selected (N)** disabled at 0, Cancel/Esc leaves library unchanged. **Include
-  subfolders (recursive scan)** lives in Add Demo modal (drag/drop uses current value,
-  default off; non-recursive parent folder shows blocked Invalid "No .prp replay found
-  in folder"). Preflight is advisory/read-only; commit runs itemized job with strict
-  `add_demo_to_library` validation, per-item Imported/Already/Metadata updated/error,
-  completion summary, auto-sync only on clean completion, coalesced refresh, Retry
-  Failed for missing/changed sources; sources never modified.
-- **Creator metadata** — optional `meta.json` fields absent by default and written only
-  when set: `user_tags` (string array trimmed/deduped case-insensitively preserving
-  first casing), `notes` (multiline preserved), `rating` (integer 0–5; 0/blank unset),
-  `collection` (trimmed string). Existing fields/unknown JSON fields preserved through
-  edits, save/reload, CLI, migration and Export Bundles; Details shows tags/rating/
-  collection + notes summary; list shows `#tag` chips. CLI `--set-replay-meta` adds
-  `--tags a,b`, `--notes TEXT`, `--rating 0..5`, `--collection NAME`, `--clear-tags`,
-  `--clear-notes`, `--clear-rating`, `--clear-collection`; invalid rating exits 2
-  without writing; partial updates preserve other fields; `--list-replays --json`
-  includes `user_tags`, `notes`, `rating`, `collection`; bundles carry metadata +
-  unknown fields.
-- **Undo/redo (session-only byte snapshots)** — `UndoStack` capacity 50 records exact
-  before/after `meta.json` bytes per changed file; atomic restore; all-or-nothing
-  conflict check (current bytes must equal recorded `after`, any external change aborts
-  with message and no partial writes). Records batch rename, batch date, single/batch
-  metadata, repair metadata and inline Name/Date commits; undo/redo restore/redo bytes
-  then coalesce refresh, status/activity log `Undid:`/`Redid: … Metadata restored.`;
-  buttons disabled when unavailable/busy. Delete (permanent), export, staged import and
-  settings/path changes are not undoable.
-- **Activity history, Settings Paths & Tools, status** — sidebar **Activity** button
-  (entry count) opens right-side drawer over backdrop with newest-first entries (UTC
-  time, severity, operation, message, detail), scroll, **Copy All**, **Open Logs**,
-  **Clear**; entries for jobs, undo/redo, config/path updates with severity colors.
-  Settings **Paths & Tools** card: Game path + **Browse Game…**/**Verify**, Editor path
-  + **Browse Editor…**/**Verify**, **Open Replays Folder**, **Play in Editor**, **Sync
-  Library to Offline Game Now**; native open-file dialogs, cancel leaves config
-  unchanged, chosen paths persist and log activity; export/import destinations persist.
-- **Keyboard shortcuts and focus** — Ctrl+F search; Ctrl+A select all visible rows
-  (field text when search/modal field focused); F2 inline Name edit for one healthy row
-  or Batch Rename for multi-select; Delete deletion request (text edit inside fields);
-  F5 refresh (ignored while modal/open edit); Esc closes popup/modal/drawer, cancels
-  active launcher job safely, collapses multi-select to primary then clears, or clears
-  search depending on focus; Enter commits/activates; Tab/Shift+Tab cycles focusables;
-  Space activates; row navigation keys above. Clicking outside search returns to row
-  shortcuts; `shortcuts.h/.cpp` is a pure guarded mapping module (GUI implements
-  equivalent guarded rules inline; duplicate logic noted as future refactor).
-- **Overlay v1.5.0** — rebuilt only for title/version `1.5.0` (no behavior change from
-  v1.4.2; CTest 13/13 unchanged). Reserved gates (production seeking, timeline editing,
-  keyframe controls, capture pipeline) untouched.
-- **Tests / builds (v1.5.0, CONFIRMED local)** — launcher offline selftest **197/197
-  PASS** clean in isolated temp homes (181 prior preserved + 16 new: catalog,
-  metadata/CSV/clamp, batch rename/date, view/search/filter counts, multi-select
-  filtered/splitter, staged recursive preflight, duplicate restage/name-date
-  validation/commit/source untouched, temp cleanup, jobs itemized/retry, cancel/
-  exception, retry survives auto follow-ups, undo/redo bytes/conflict/capacity, prefs
-  persistence/defaults/ratio clamp, shortcut guards, metadata roundtrip/export bundle/
-  legacy clean meta). Engine CTest **13/13** (overlay title-only rebuild; counts
-  unchanged: camera 242, adapter 42, v141 151, world 109, dof 81, settings 124,
-  looks_persistence 93, ui_headless 80, logmode/looks/influence/dolly completion,
-  ui_preview_test). v1.5 GUI suites 1–3 PASS (search/filter/sort/splitter/date line/
-  multi-select/metadata/undo/redo/context/activity/Paths & Tools/restart; Ctrl+A/
-  clipboard/staged import/retry/native pickers/F5; 36-import concurrent edit draft +
-  hidden selection/batch delete), keys inline test PASS, restart inline test PASS,
-  CLI smoke PASS, 400-entry synthetic performance run (below); 99 screenshots copied to
-  evidence by main. **Published v1.5.0 release (2027-01-01; public `main` `149c594`):**
-  launcher **2,724,864 bytes** SHA-256
-  `60e4cfde32635e0b7bce376a945b0bb149c2e3985bbfc1593d334cd60a020198`; overlay
-  **11,457,024 bytes** SHA-256
-  `ebd063dc2548452e6ba9ddbb0f88c1b03b4fe993b64696cb1c87637ff8913001`; payload **47
-  files, 65,265,023 bytes**; `payload-manifest.json` 8,222 bytes
-  (`f9340ca9552495eb037285ad47dc8f308de9ae21c05eb83bb0d3bfc51ed40073`; file_count 48 /
-  65,273,245 bytes including nested manifest); Portable 28,062,845 bytes
-  `d66eb435…`; Setup 29,503,347 bytes `7ab86b36…`; `fingerprints.json` 1,595 bytes
-  `23ebe5b4…`; `RELEASE_NOTES.md` 7,342 bytes `9259a98f…`; `SHA256SUMS.txt` 432 bytes
-  `0d92a6c6…`. All release assets matched the workflow artifact/API digests and
-  `verify_release.py --dist` passed; the dedicated test environment was upgraded to
-  v1.5.0 (selftest 197/197).
-
-## What's new in 1.4.2 (historical)
-
-- **Launcher architecture modules** — incremental extraction into small buildable units
-  without broad rewrites:
-  - `library_view.h/.cpp` — pure, Win32-free replay-library presentation model
-    (row/search/filter/sort/selection helpers and `library_view_reconcile_selection`);
-    `Default` sort preserves the legacy row order. The GUI still renders the existing
-    single-selection All/Default list; search/filter/sort/multi-select UI and persisted
-    sort/filter application are groundwork for v1.5.0.
-  - `jobs.h/.cpp` — `JobRunner`/`JobContext` background job abstraction (single worker
-    slot, submit/busy/kind, cancel flag, progress sequence, per-item `JobCompletionNotice`
-    queue, `hold_busy_until_ack` for the GUI `WM_APP_WORKER_DONE` handshake). All existing
-    launcher workers (scan, capture, prep, local harvest, live scan, strict harvest,
-    Check Live, Add Demo) submit through it with the same progress/cancel/busy/status
-    semantics; worker inputs are snapshotted before spawning.
-  - `preferences.h/.cpp` — versioned `config.json` schema `2` plus `ui` preferences
-    (window placement/size/maximized, last tab/subtab, future library sort/filter) with
-    validation, clamps, safe defaults, atomic writes, unknown-key preservation, v1
-    migration with backup, and corrupt-file recovery (`logs\config.log`). Definitions
-    moved out of `capture.cpp`; the capture pipeline itself is untouched.
-  - `activity_log.h/.cpp` — bounded in-memory ring buffer (200 entries: sequence, UTC
-    time, severity, operation, message, detail) fed by config/sync/export/delete/stale
-    marker results and drained worker completion notices; no activity drawer is drawn yet
-    (v1.5.0).
-  - `theme`, `text_layout`, `window_layout` — pure color/geometry/DPI helpers shared by
-    painting and pointer/keyboard handling.
-  - `library` adds a test-only OpenWatch process-probe injection seam
-    (`set_offline_openwatch_probe_for_tests`) so sync/delete/stale-marker selftests use
-    deterministic stopped/active doubles instead of depending on a host `openwatch.exe`.
-- **Persistent launcher preferences** — `config.json` schema `2` adds a `ui` block
-  (`window {positioned,x,y,w,h,maximized}`, `last_tab`, `replays_subtab`,
-  `library_sort`, `library_filter`). Window placement is restored clamped to the monitor
-  work area and minimum size, restored maximized when set, and saved on tab/subtab changes
-  and normal close (`WM_DESTROY`). Unknown top-level and nested keys are preserved; no
-  transient/busy/progress fields are persisted. Runtime home resolution is now
-  `IRIS_HOME` → `IRIS_HOME` → `<exe_dir>\config.json` when present (portable/custom
-  install, including installer `/GAMEEXE=`) → `%USERPROFILE%\Documents\Overwatch\iris`
-  default; default installs resolve identically and env overrides still win.
-- **QC round 2 reliability fixes (non-gated)** —
-  - **#01 Delete confirmation identity:** deletion is bound to the captured replay key,
-    match id/name/partial flag, and `replay.prp` existence; the confirm path re-resolves
-    that identity against a fresh library scan and cancels safely if the target changed or
-    disappeared. Modal dialogs (delete/add/inject/export-collision) block drag/drop and
-    background reselection so another replay cannot be substituted under the modal.
-  - **#02 Unreadable metadata preservation:** malformed/unreadable `meta.json` is never
-    replaced by defaults; bytes are preserved and a Library/Details warning is shown.
-    Details offers **Repair Metadata…** only for broken rows (writes a
-    `meta.json.corrupt-<unix>[-n]` backup first, then valid defaults from
-    manifest/mtime); CLI adds `--repair-replay-meta MATCH [--out DIR] [--json]`;
-    `--list-replays --json` adds `meta_invalid`/`meta_unreadable`/`meta_warning`.
-  - **#04 Offline store validation:** sync counts an index entry as present only when its
-    store file has a valid 32-hex+`.prp` name, exists, is non-empty, and matches the
-    entry's `bytes`; unhealthy entries are re-imported through the native importer
-    (`repaired` counter) and delete cleans up unhealthy entries too.
-  - **#12 Rename preserves exact seconds:** saving a name without changing the Date field
-    keeps the original `happened_at` instant exactly; edited dates still normalize.
-  - **#13 Cut clipboard safety:** cut erases text/selection only after clipboard transfer
-    fully succeeds; busy/unavailable clipboard keeps text and selection with a status note.
-  - **#14 Long-name caret geometry:** painting and click hit-testing share one
-    `compute_edit_field_geometry`/`edit_caret_from_click` calculation (insets, horizontal
-    scroll, end padding) so clicking a long scrolled name lands on the intended character.
-  - **#15 Small-text contrast:** `C_DIM` changed from `#77787c` to `#96979d`
-    (`theme::kDimRgb`), minimum WCAG 2.x contrast **4.71:1** across surfaces (old sidebar
-    3.91:1 / field 4.10:1); disabled-control ink remains intentionally dimmer.
-  - **#06 High-DPI window clamp:** startup and restored placement convert logical prefs to
-    physical pixels and clamp size/position to the nearest monitor work area;
-    `WM_GETMINMAXINFO` clamps the logical minimum 860x560 at 125–200% DPI to available
-    work area and `WM_DPICHANGED`/`WM_DISPLAYCHANGE` re-clamp.
-  - **#10 Custom-install config resolution:** launcher honors `<exe_dir>\config.json` when
-    no runtime-home env override is set (verified on a temp custom install with an
-    unversioned config: game path read, schema v2 migration in place, unknown key and
-    `config.json.v1.bak-*` backup preserved).
-  - **#05 Accessibility is not implemented** (known limitation/open item; see
-    Limitations).
-- **Engine/overlay (v1.4.2 rebuild)** — replay-time deterministic autofocus and film
-  grain, versioned overlay `settings.json`, separated Looks/view flags and safe Looks
-  persistence (QC2 #03); see `docs\OVERLAY.md` for schema, recovery, and measured
-  tolerances.
-- **Tests / builds (v1.4.2, CONFIRMED)** — launcher offline selftest **181/181 PASS** clean
-  (164 previous checks + 17 new QC2 checks; OpenWatch probe injection makes sync/delete
-  checks deterministic; isolated temp homes only). Engine permanent CTest suite
-  **13/13** in Release: `camera_test` 242/242, `adapter_test` 42/42, `v141_engine_test`
-  151, `world_runtime_test` 109, `dof_test` 81, `settings_test` 124,
-  `looks_persistence_test` 93, `ui_headless_test` 80, plus log-mode, looks round-trip,
-  influence, dolly completion and `ui_preview_test`. Release tooling: two clean builds
-  byte-identical, `verify_release.py` OK; temp-AppId custom install/upgrade/uninstall
-  verified (47 payload files match manifest, config placement checked).
-  - Reference local build (from `fingerprints.json`): `bin\iris.exe`
-    **2,137,088 bytes** SHA-256
-    `be0fa73b528c7272233466e2bdb580fe2d9301f1aebb102993e3c7702adb3928`;
-    `overlay\ow2_overlay.dll` **11,457,024 bytes** SHA-256
-    `ca5bc8121d09d8ead7db690b8b5c1585c424e8cbde1d4d1749167103e359b77d`.
-  - Payload: **47 files, 64,675,213 bytes**; `payload-manifest.json` 8,236 bytes
-    (`file_count` 48, total 64,683,449 bytes including the nested manifest). Local
-    deterministic artifacts: `iris-Portable-1.4.2.zip` 27,845,025 bytes SHA-256
-    `0b217f9ff2ac251846009a5b5aad753f61e775e50ac816e419f8a879928a0242`;
-    `iris-Setup-1.4.2.exe` 29,312,636 bytes SHA-256
-    `4a4175151c1ec79fc03321cd3e9264303bfeb3221fdbe405014f6fdf75e7c53c`;
-    `fingerprints.json` `189bc74e…`, `RELEASE_NOTES.md` `82e7fe12…`, `SHA256SUMS.txt`
-    `8da6b3bc…` (full hashes in `outputs\evidence\v1.4.2\fingerprints.json`). v1.4.2 artifacts
-    were built locally and are not published.
-- **Deferred/gated** — production seeking, timeline editing, keyframe controls and the
-  capture pipeline were not modified. QC round 2 demo-only items (#07 257-node limit,
-  #08 24 fps scheduler, #09 empty capture, #16 effective FPS echo) are carried to the
-  v1.6.0 isolated demonstrations. Accessibility (#05) is an open known limitation.
-
-## What's new in 1.4.1 (historical)
+## What's new in 1.4.1
 
 - **Export Bundle collision safety and atomic staging** — export preflights the destination
   after filename sanitization (existing folders/files, case-insensitive and
@@ -432,11 +212,9 @@ capture, harvest, overlay injection/attach, and conflict checks.
   - The overlay's **REPLAYS - Demo Library** iris selector (`[Iris] <name>`, `source =
     Iris`, optional **Iris Library** filter, `IRIS_LIBRARY_DIR` roots) is preserved
     unchanged from 1.3.3.
-- **Historical 1.4.0 build/test details** are superseded by later releases; current artifact sizes
-  and SHA-256 values are generated at build time into `release\dist\fingerprints.json` and
-  `RELEASE_NOTES.md` (v1.5.0 private snapshot values are summarized in "What's new in 1.5.0"
-  above; v1.4.2/v1.4.1 values are historical and superseded; authoritative final 1.5.0
-  fingerprints/notes are generated by the release build after the finalized 1.5.0 notes).
+- **Historical 1.4.0 build/test details** are superseded by 1.4.1; current artifact sizes and
+  SHA-256 values are generated at build time into `release\dist\fingerprints.json` and
+  `RELEASE_NOTES.md` (v1.4.1 values are summarized in "What's new in 1.4.1" above).
 
 ## What's new in 1.3.3 (historical)
 
@@ -608,7 +386,6 @@ independent of where `iris.exe` lives. Installed / portable runtime layout:
   logs\openwatch-prep.log        first-run preparation log (written by the GUI)
   logs\overlay-inject.log        overlay injection log (auto after Play Offline / manual full-suite / --inject-overlay; risk=accepted for live full-suite)
   logs\library-offline-sync.log  library → offline OpenWatch store auto-sync summary (written when demos are added or an entry fails)
-  logs\config.log                config load/migration/corrupt-backup notes (v1.4.2)
   logs\migration.log             overlay legacy looks.json copy-migration note (overlay home layout; see docs\OVERLAY.md)
 ```
 
@@ -638,8 +415,6 @@ src\launcher\build.bat
 
 Calls VS 2022 Build Tools `vcvars64.bat`, then compiles
 `util.cpp sha256.cpp zstdraw.cpp json.cpp prp.cpp http.cpp memory.cpp capture.cpp
-preferences.cpp activity_log.cpp jobs.cpp library_view.cpp map_names.cpp bulk_ops.cpp
-staged_import.cpp undo_stack.cpp shortcuts.cpp theme.cpp text_layout.cpp window_layout.cpp
 replaymeta.cpp editdraft.cpp library.cpp live.cpp harvest.cpp overlay.cpp import.cpp
 selftest.cpp gui.cpp main.cpp` with
 `cl /nologo /std:c++17 /O2 /MT /EHsc /Brepro /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /utf-8 /W3 /Gy`
@@ -649,68 +424,36 @@ and links `/SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /INCREMENTAL:NO user32.lib gdi32
 it with a different runner toolchain; OpenWatch is built with the pinned Go 1.27.5
 (`GOTOOLCHAIN=local`) — see `release\README.md`.
 
-Source modules: `util` (runtime home/paths including `<exe_dir>\config.json` precedence,
-atomic writes, env block including child `IRIS_HOME`/`IRIS_HOME`/`IRIS_LIBRARY_DIR`,
-CLI output), `sha256`, `zstdraw` (raw-block zstd frame decoder), `json`, `prp` (0xa9
-header, record-stream validator, assembler, consolidated map/mode decode), `http` (WinHTTP
-GET + retry), `memory` (read-only game process + snapshot source), `capture` (capture
-pipeline, export listing; config definitions moved to `preferences`), `preferences`
-(versioned `config.json` schema 2 + `ui` preferences load/validate/clamp/atomic save,
-unknown-key preservation, migration/corrupt backup), `activity_log` (bounded in-memory
-activity ring buffer), `jobs` (`JobRunner`/`JobContext` worker slot, progress/cancel,
-per-item completion notification queue), `library_view` (pure replay-library
-row/search/filter/sort/selection/reconciliation model used by the v1.5 toolbar),
-`map_names` (game map/mode catalog with embedded fallback), `bulk_ops` (batch
-rename/date/metadata previews and apply helpers), `staged_import` (staged import
-preflight/commit), `undo_stack` (session-only byte-snapshot undo/redo with conflict
-refusal), `shortcuts` (pure guarded shortcut mapping), `theme`/`text_layout`/
-`window_layout` (pure color/contrast, edit-field caret geometry, DPI/work-area window
-clamp helpers), `replaymeta` (Replay Library metadata `meta.json` / `meta.partial.json`,
-lazy defaults, malformed/unreadable preservation + explicit repair, date normalization,
-listing sorting, live_origin, optional creator metadata `user_tags`/`notes`/`rating`/
-`collection`, folder-aware delete, reversible map/mode migration),
-`editdraft` (key-bound Name/Date edit draft model; rename-only keeps exact seconds),
-`library` (Add Demo, Export Bundle collision preflight/staging/atomic commit, offline-store
-add/remove with store-file health validation/re-import, stale admin marker
-detection/recovery, Check Live, per-demo folder layout, legacy flat migration +
-`migration.log`, availability tags, test-only OpenWatch probe seam), `live` (Live Game
-read-only memory hint scan, HTTP manifest verification, strict all-or-nothing harvest +
-cleanup), `harvest` (headless local replay-store export + sidecars + meta init), `overlay`
-(overlay DLL resolution, remote-thread injection, injection log), `import` (native
-importer, OpenWatch path resolution, first-run bootstrap, command builders), `selftest`,
-`gui`, `main`.
+Source modules: `util` (runtime home/paths, atomic writes, env block including child
+`IRIS_HOME`/`IRIS_HOME`/`IRIS_LIBRARY_DIR`, CLI output), `sha256`, `zstdraw`
+(raw-block zstd frame decoder), `json`, `prp` (0xa9 header, record-stream validator,
+assembler, consolidated map/mode decode), `http` (WinHTTP GET + retry), `memory` (read-only
+game process + snapshot source), `capture` (config, capture pipeline, export listing),
+`replaymeta` (Replay Library metadata `meta.json` / `meta.partial.json`, lazy defaults,
+date normalization, listing sorting, live_origin, folder-aware delete, reversible map/mode
+migration), `editdraft` (key-bound Name/Date edit draft model), `library` (Add Demo, Export
+Bundle collision preflight/staging/atomic commit, offline-store add/remove, stale admin
+marker detection/recovery, Check Live, per-demo folder layout, legacy flat migration +
+`migration.log`, availability tags), `live` (Live Game read-only memory hint scan, HTTP
+manifest verification, strict all-or-nothing harvest + cleanup), `harvest` (headless
+local replay-store export + sidecars + meta init), `overlay` (overlay DLL
+resolution, remote-thread injection, injection log), `import` (native importer, OpenWatch
+path resolution, first-run bootstrap, command builders), `selftest`, `gui`, `main`.
 
 ## Configuration (`config.json`)
 
-Created with defaults if missing (schema `2` since v1.4.2). An older/unversioned or v1
-valid file is migrated to schema `2` in place after validation: all existing keys are kept
-with their values, a dev-repo OpenWatch default is normalized to empty (auto), out-of-range
-numbers clamp/fall back to defaults, and wrong-type values use safe defaults. Unknown
-top-level keys and unknown keys inside `openwatch_ports` and `ui`/`window` are **preserved**
-across load/save. The original migrated file is copied to
-`config.json.v1.bak-<unix>[-n]` before rewriting; a second load is a byte-stable no-op.
-Writes are atomic (same-directory temp + flush + replace) and keep the original untouched
-on failure. A malformed/truncated/non-object file is copied byte-for-byte to
-`config.json.corrupt-<unix>[-n]`, the error plus backup name is logged to
-`logs\config.log`, defaults are used in memory, and a fresh valid schema-2 file is written;
-if the backup copy cannot be made, the loader refuses to overwrite the original. The GUI
-footer shows `config error (defaults used)` and `--status` reports `config_error` until the
-next clean run. UTF-8 BOM is accepted. Runtime home resolution is `IRIS_HOME` →
-`IRIS_HOME` → `<exe_dir>\config.json` when it exists (portable/custom install, including
-installer `/GAMEEXE=`) → `%USERPROFILE%\Documents\Overwatch\iris` default.
-
-Schema `2` adds `"schema_version": 2` and a `ui` block (all optional; missing values use
-defaults): `window {positioned, x, y, w, h, maximized}` clamped to the work area and
-minimum 860x560, `last_tab` 0..2, `replays_subtab` 0..1, and canonical `library_search` /
-`library_sort` / `library_filter` / `library_split_ratio` / `library_metadata_line` plus
-`last_export_dir` / `last_import_dir` keys, all persisted and applied by the v1.5.0
-toolbar/search/filter/sort/splitter/Date-line UI. Transient/busy/progress/error fields are
-never persisted.
+Created with defaults if missing; an older/minimal file is rewritten in place when standard
+keys are missing (auto-upgrade adds missing keys with defaults, including
+`live_harvest_timeout_s: 0` from 1.1.0). 1.2.0/1.2.1/1.3.3/1.4.0/1.4.1 add no new required config keys; the
+replay library uses the existing `export_dir` default `data\replays`. Existing values are kept; a dev-repo OpenWatch
+default is normalized to empty (auto). Unknown keys are ignored and dropped when the file is
+rewritten; missing keys use defaults; out-of-range numbers fall back/clamp; a malformed file
+is reported
+(`config_error` in `--status`, footer `config error (defaults used)` in the GUI) and defaults
+are used without overwriting it. UTF-8 BOM is accepted.
 
 | key | default | meaning |
 |---|---|---|
-| `schema_version` | `2` | Config schema version (v1.4.2). Unversioned/v1 files migrate with a `config.json.v1.bak-<unix>` backup; unknown keys are preserved. |
-| `ui` | defaults (all optional) | Launcher UI preferences: `window {positioned,x,y,w,h,maximized}`, `last_tab` (0..2), `replays_subtab` (0..1), `library_search`, `library_filter`, `library_sort` (7 modes + default), `library_split_ratio` (clamped 0.20–0.75; min list 220 / Details 240), `library_metadata_line` (Date line), `last_export_dir`, `last_import_dir`. Window values validated/clamped to monitor work area and min 860x560; old configs without new keys load defaults; invalid ratio clamps. |
 | `game_path` | `""` (empty = auto-detect; detected path persisted) | Path to the Overwatch 1.74 game executable (`mygame.exe`, `Overwatch.exe`, or any compatible client executable name), used for OpenWatch play/prepare, status, capture, attach, and conflict checks. Empty triggers auto-detection; see "Game executable resolution" below. |
 | `account` | `Player` | `--account` for OpenWatch play and the importer |
 | `replay_root` | `http://127.0.0.1:13728/` | replay server root (trailing `/` added); requests `r/<match>/manifest.json` and `r/<match>/<sha256>` |
@@ -803,25 +546,17 @@ write the log file). Missing OpenWatch binary fails with a clear reinstall messa
 
 ## GUI (no arguments)
 
-In 1.5.0 the GUI is the same custom-drawn 900x600 (96 DPI, DPI-aware) dark
+In 1.4.1 the GUI is the same custom-drawn 900x600 (96 DPI, DPI-aware) dark
 OpenWatch-launcher-inspired layout: dark custom title bar (drag-to-move,
 minimize/maximize/close; resizable frame; best-effort Windows 11 dark frame + rounded
-corners), 176 px sidebar with brand `iris` · v1.5.0, cards/rows, a **purple** accent
+corners), 176 px sidebar with brand `iris` · v1.4.1, cards/rows, a **purple** accent
 (`#a78bfa`), and custom-drawn rounded buttons/cards/selectable lists/checkboxes. Window
 title/class: `iris` / `IrisMainWindow`. Sidebar tabs: **Play**, **Live Game**, **Replays**
-(Replay Library with **Library** / **Settings** sub-tabs) and an **Activity** sidebar
-button (entry count; opens right-side history drawer). Ctrl+F search, F2 rename, Delete
-request, F5 refresh, Ctrl+A select visible, Esc close/cancel/clear, Ctrl+Z/Y undo/redo,
-Tab/Enter/Space focus and row navigation are supported with the existing subtle 2px purple
-focus cue (`focusVisible` set by Tab/Shift+Tab, cleared on mouse clicks). Window
-placement/size/maximized state, last tab, Replays subtab, search text, filter, sort,
-splitter ratio, Date line and last export/import dirs restore from `config.json` `ui`
-prefs, clamped to the nearest monitor work area and minimum 860x560; the logical minimum
-scales with DPI but is clamped to available work area (125–200% DPI tested at 1366x768-class
-work areas). Small informational text/placeholders use `C_DIM` `#96979d` (minimum 4.71:1
-WCAG contrast; disabled control ink stays dimmer). Launcher binaries/strings use neutral
-`iris` naming and runtime paths/env values (no developer paths; see the Overlay section of
-`docs\OVERLAY.md` for the overlay home layout).
+(Replay Library with **Library** / **Settings** sub-tabs). Keyboard navigation works with
+Tab/Enter; 1.4.1 restores a subtle 2px purple focus cue on the focused control (`focusVisible`
+is set by Tab/Shift+Tab and cleared on mouse clicks), without the old white outline strokes.
+Launcher binaries/strings use neutral `iris` naming and runtime paths/env values (no
+developer paths; see the Overlay section of `docs\OVERLAY.md` for the overlay home layout).
 
 - **Play tab** -- offline OpenWatch launcher:
   - Heading `Play Offline`, a one-line distinction: `Offline client — iris runs its own
@@ -909,66 +644,43 @@ WCAG contrast; disabled control ink stays dimmer). Launcher binaries/strings use
     the button.
 - **Replays tab** -- Replay Library with two sub-tabs: **Library** and **Settings** (full
   details in `docs\LIBRARY.md`):
-  - **Library sub-tab** (v1.5.0 workflow):
-    - Title/Replays + **Library** / **Settings** sub-tabs + toolbar row A: search field
-      (focus ring, caret/selection, clear `×`, **Ctrl+F**), Undo/Redo buttons, **Sort**
-      dropdown (Default, Date newest/oldest, Name A-Z/Z-A, Duration, Size, Recently
-      modified), **Add Demo…**, then filter chips with live counts (**All**, **Live**,
-      **Imported**, **Live+Imported**, **Partial**, **Expired**) and the bulk action bar
-      when rows are selected (`N selected`: **Export…**, **Rename…**, **Date…**,
-      **Metadata…**, **Delete…**, **Check Live**, **Clear**; hidden-selection notice
-      included).
-    - Search is case-insensitive ALL-token across display name, match id
-      (hyphenated/compact), map/mode names + numeric ids, source, collection, tags, notes,
-      rating (`rating:5`/`5star`), stable key and `happened_at`; empty search/filter shows
-      "No replays match your search or filter" with **Clear Filters**; Details shows
-      "N replay(s) selected (hidden by search/filter)" when the primary row is filtered
-      out. Map/mode display uses `MapModeCatalog` (`game_maplist_174.json` from repo/exe/
-      base dirs, file overrides embedded fallback): `Temple of Anubis (91) · Mode: Assault
-      (20)`, unknown `Map 9999`, missing `—`.
+  - **Library sub-tab** (decluttered in 1.3.3; tags renamed in 1.4.0):
+    - Title/Replays + **Library** / **Settings** sub-tabs + right-aligned **Add Demo…**
+      button (drag/drop of `.prp` files or folders onto the window does the same) + clean
+      list/details. There is **no helper line, no filter/sort chips, and no
+      filter-empty-state text** — the list always shows all rows (library + verified
+      live-only rows).
     - **Library list** (left): merges library entries from `data\replays\<match-id>\`
-      with verified live-only rows from the current Live Game scan; sorted by the chosen
-      sort mode (Default = legacy `happened_at` descending then name). List cards show
-      display name + tag pills, and an optional **Date line** (`ui.library_metadata_line`)
-      adds date/duration and compact `#tag` chips. Resizable splitter between list and
-      Details (drag region, clamped ratio 0.20–0.75 / min 220 px list / 240 px Details).
-      Pills: primary `LIVE` (**purple**) / `IMPORTED` (**green**) / `LIVE + IMPORTED`
-      (split purple + green) plus warning/red `PARTIAL` / `EXPIRED`; CLI `--list-replays`
-      uses the same tag names. Legacy flat files auto-migrate on first scan (idempotent,
-      conflicts logged to `<export_dir>\migration.log`). Double-click reveals the demo
-      file in Explorer (live-only rows open the library folder).
+      with **verified live-only rows from the current Live Game scan** (virtual rows
+      tagged `LIVE`; nothing is written to disk until harvested). Sorted by `happened_at`
+      descending (fallback mtime), then name. **Each list card shows only the display
+      name + tag pills** (no date/duration/size/match-id/metadata sub-line). Pills:
+      primary `LIVE` (**purple** = live server only) / `IMPORTED` (**green** = saved
+      locally in your iris library, usable offline) / `LIVE + IMPORTED` (split purple
+      `LIVE` + green `IMPORTED` = both), plus warning/red pills `PARTIAL` / `EXPIRED`.
+      `LIVE` and `IMPORTED` are the 1.4.0 tag names (`OFFLINE` → `IMPORTED`,
+      `LIVE + OFFLINE` → `LIVE + IMPORTED`); CLI `--list-replays` tags/JSON use the same
+      names. Legacy flat `data\replays\<match>.prp` /
+      `.manifest.json` / `.meta.json` + raw `<match>\` files auto-migrate on first library
+      scan (idempotent, no data loss, display name preserved; conflicts left in place and
+      logged to `<export_dir>\migration.log`). Double-click reveals the demo file in
+      Explorer (live-only rows open the library folder).
   - **Settings sub-tab**: **Automation & Capture** — **Auto-harvest local replays**
     (`harvest_local_auto`, default `true`), **Auto-monitor live capture** (`auto_monitor`,
     default `false`), **Capture Replay** (becomes **Capturing…** with **Cancel**; enabled
     while the game runs), **Harvest Local** (becomes **Harvesting…** with **Cancel**);
-    **Paths & Tools** — Game path field + **Browse Game…**/**Verify** (`Verify Game: OK —
-    … (mygame.exe)`), Editor path + **Browse Editor…**/**Verify** (`not configured`
-    warning or OK), **Open Replays Folder** (`ShellExecute open <export_dir>`), **Play in
-    Editor**, **Sync Library to Offline Game Now** (runs the library → offline store sync
-    immediately; disabled/refused while Play Offline/`openwatch.exe` is running with
-    `Sync skipped: Play Offline/OpenWatch is running - close it first.`). Native Windows
-    open-file dialogs; cancel leaves config unchanged; chosen paths persist and log
-    activity. Sync note (`Library demos sync automatically into Play Offline → Career →
-    Replays.`); **Status & Log** (harvest/capture/sync status lines, sync-active/deferred
-    line, overlay log tail, `logs\library-offline-sync.log` · `logs\overlay-inject.log`).
-    When `state\local\admin.json` is stale (no launcher child and no `openwatch.exe`),
-    Settings shows a warning and **Clear Stale Marker…**, which moves it aside to
+    **Play & Tools** — **Open Replays Folder** (`ShellExecute open <export_dir>`), **Play
+    in Editor**, **Sync Library to Offline Game Now** (runs the library → offline store
+    sync immediately; disabled/refused while Play Offline/`openwatch.exe` is running with
+    `Sync skipped: Play Offline/OpenWatch is running - close it first.`); sync note
+    (`Library demos sync automatically into Play Offline → Career → Replays.`); **Status
+    & Log** (harvest/capture/sync status lines, sync-active/deferred line, overlay log
+    tail, `logs\library-offline-sync.log` · `logs\overlay-inject.log`). When
+    `state\local\admin.json` is stale (no launcher child and no `openwatch.exe`), Settings
+    shows a warning and **Clear Stale Marker…**, which moves it aside to
     `admin.json.stale-<unix>` and auto-retries sync; an active session is never disturbed.
     All launcher runtime paths (config/logs/data/state/replays/export/screenshots/temp)
     resolve under the runtime base (`runtime_paths`).
-  - **Activity drawer** — sidebar **Activity** button (with ring entry count, hidden when
-    0) opens a right-side drawer over a backdrop: newest-first entries (UTC time,
-    severity, operation, message, detail), scroll, **Copy All**, **Open Logs**, **Clear**
-    ("No activity yet."); **Close**/backdrop/Esc. Entries logged for jobs (import/export/
-    delete/sync/metadata/refresh/stage-import/check-live), undo/redo and config/path
-    updates with success/warning/error colors; clicks consume actions and do not fall
-    through.
-  - **Undo/redo** — byte-snapshot `UndoStack` (capacity 50, session-only) records
-    batch rename/date, single/batch metadata, repair metadata and inline Name/Date
-    commits; toolbar **Undo**/**Redo** or Ctrl+Z/Ctrl+Y; all-or-nothing external-change
-    conflict check aborts safely and leaves stack/files untouched; undo/redo restore
-    exact bytes then coalesce refresh. Delete (permanent), export, staged import and
-    settings/path changes are not undoable.
   - **Details pane** (right, for the selected entry): all metadata lives here —
     **Name**, **Date**, source, duration, size, partial flag, library path, offline
     status, and live origin; live-only rows show their duration/chunks in the details
@@ -986,37 +698,13 @@ WCAG contrast; disabled control ink stays dimmer). Launcher binaries/strings use
       the draft is bound to the replay row key, survives background refreshes (keeps
       text/caret/selection/validation errors) and on conflict (original disappears) is
       retained with an explanation rather than written to another replay; Esc/revert
-      discards the draft and reloads the original state. Rename-only saves preserve the
-      original `happened_at` seconds exactly; edited dates normalize. Loose native-reel
-      entries without a known duration display `duration unknown`. Painting and click
-      hit-testing share caret geometry (insets, horizontal scroll) for long names, and
-      cut keeps text/selection if clipboard transfer fails.
-      If `meta.json` is unreadable or malformed, its bytes are never overwritten by
-      defaults: the Library bottom bar and Details show an orange warning, Name/Date
-      editing is disabled for that row, and the action row shows **Repair Metadata…**
-      instead of **Save Details** (only for broken rows). Repair copies the original bytes
-      to `meta.json.corrupt-<unix>[-n]` beside it, then writes valid defaults from
-      manifest/mtime; backups are skipped by library migration and stay in place.
-    - **Creator metadata and actions:** optional `user_tags`, `notes`, `rating` (0–5),
-      `collection` fields appear in Details (`Tags: … · Rating: N/5 · Collection: …`,
-      `Notes: …` with newlines preserved in file/modal and shown as spaces in summary)
-      and in list `#tag` chips. **Metadata…** opens the editor modal (prefills from the
-      primary selected replay; with multi-selection only fields changed from prefill are
-      applied to all selected; clearing a field removes it). Details actions and the
-      right-click context menu offer **Reveal** (Explorer), **Copy Name**, **Copy Path**,
-      **Editor** (Play in Editor), **Metadata…**, **Export Bundle…**, **Delete**, **Clear**.
-      Copy Name/Path and Activity Copy All are verified against CF_UNICODETEXT; an unset
-      editor reports `Play in Editor: no editor configured. Set "editor_exe" in config.json.`
-    - **Delete Library Copy** (partials: **Delete Partial**; confirmation modal). The modal
-      captures the replay identity (key, match id, name, partial flag) at open; all modals
-      block drag/drop imports and background reselection. Confirming re-resolves the
-      captured target against a fresh library scan and cancels safely (explaining why,
-      deleting nothing) if it is missing or changed; it never falls back to the current
-      selected row. Delete Library Copy removes the library folder **and** the matching
-      offline-store entry + unreferenced store `.prp` copy when
-      Play Offline/`openwatch.exe` is stopped; if the server is running it refuses and
-      asks you to close Play Offline first. Delete Partial removes only the partial files
-      and keeps the complete sibling.
+      discards the draft and reloads the original state. Loose native-reel entries without
+      a known duration display `duration unknown`.
+    - **Delete Library Copy** (partials: **Delete Partial**; confirmation modal). Delete
+      Library Copy removes the library folder **and** the matching offline-store entry +
+      unreferenced store `.prp` copy when Play Offline/`openwatch.exe` is stopped; if the
+      server is running it refuses and asks you to close Play Offline first. Delete
+      Partial removes only the partial files and keeps the complete sibling.
     - **Export Bundle…** (complete library replays only; disabled/refused for live-only
       and partial rows): opens a modern Windows Explorer-style Common Item Dialog folder
       picker (`IFileOpenDialog` + `FOS_PICKFOLDERS`, `Choose folder to export bundle
@@ -1042,48 +730,32 @@ WCAG contrast; disabled control ink stays dimmer). Launcher binaries/strings use
       `meta.json` with `live_origin`; temp/partial files removed on failure/cancel;
       strict cleanup and adaptive timeouts unchanged from 1.1.0). For a library entry it
       uses the recorded `live_origin.root`.
-  - **Add Demo… / staged import review** (v1.5.0): opens the **Add Demo to Library**
-    modal (**Add .prp Files…**, **Add Demo Folder…**, **Cancel**; note `Library demos
-    sync automatically into Play Offline when the server is stopped.`)
-    with modern Windows Explorer-style Common Item Dialogs (`IFileOpenDialog` /
-    `IFileDialog`): multi-select `.prp` files (`Choose replay .prp files`) and folder
-    picker (`FOS_PICKFOLDERS`, `Choose demo folder`), plus **Include subfolders
-    (recursive scan)** checkbox (default off; drag/drop uses its current in-memory value).
-    Drag/drop `.prp` files/folders onto the window does the same. Instead of importing
-    immediately, staging runs asynchronously and opens **Add Demo — Review staged
-    imports**.
-    - **Preflight statuses (advisory/read-only over sources):** each row shows source
-      detail, date (local), short match id, map/duration and status: **Ready**,
-      **In library (skip)** (identical content; default excluded, can be included to
-      update metadata), **Batch duplicate** (later duplicate of an earlier row;
-      excluding/removing the first re-stages it Ready), **Conflict** (same match id,
-      different content; blocked), **Partial** (blocked), **Invalid** (blocked). Dropping a
-      folder with no immediate `.prp` shows blocked Invalid "No .prp replay found in
-      folder" so recursion expectations are visible.
-    - **Review controls:** per-row include checkbox, row selection, editable Name and
-      Date (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, blank/unchanged keeps source timestamp;
-      invalid date rejected with modal error), **Select All** (includes all non-blocked),
-      **Remove** (removes row and re-stages remaining duplicates/conflicts), **Add
-      Selected (N)** (disabled at 0), Cancel/Esc logs cancellation and leaves library
-      unchanged; recursive scan count appended to modal subtitle when enabled.
-    - **Commit:** itemized launcher job; strict `add_demo_to_library` validation runs
-      again at commit; per item Imported / Already in library / Metadata updated / error;
-      completion `Import complete: X ok, Y skipped, Z failed, W cancelled`; activity log,
-      auto-sync only after clean completion, coalesced refresh, **Retry Failed** for
-      missing/changed sources. Sources are never modified; name/date overrides apply only
-      to the copied library replay.
-    - Accepted inputs/name/match-id/date resolution and strict `.prp` validation are
-      unchanged: loose `.prp` or demo folder (`replay.prp` + meta/manifest, `<Name>.prp` +
-      `<Name>.meta.json`, or exported bundle); display name override → meta → folder →
-      filename stem → `Replay <id8>`; match id meta/manifest → header `instance_id` →
-      filename → deterministic SHA-256 local id for zero-ID native files; date override →
-      meta → manifest generated → file mtime; partial/invalid rejected without copying.
-      Copies into `data\replays\<match-id>\` (`replay.prp`, `meta.json`, `manifest.json`
-      if present; stale partials removed), `source: "manual"`, tagged `IMPORTED`; complete
-      demos auto-sync when server stopped. Duplicates: identical content not recopied
-      (name/date override applies to existing meta, `live_origin` preserved); different
-      content for same match id refused without overwriting. A complete replay is never
-      clobbered by partial/invalid input.
+  - **Add Demo…** (unchanged in 1.3.3/1.4.0): opens the **Add Demo to Library** modal (**Add .prp
+    Files…**, **Add Demo Folder…**, **Cancel**; note `Library demos sync automatically
+    into Play Offline when the server is stopped.`) and uses modern Windows
+    Explorer-style Common Item Dialogs (`IFileOpenDialog` / `IFileDialog`): multi-select
+    `.prp` files (`Choose replay .prp files`) and a folder picker (`FOS_PICKFOLDERS`,
+    `Choose demo folder`) for **Add Demo Folder…**, instead of the legacy tree-only
+    pickers; dragging `.prp` files/folders onto the window does the same. There is no
+    separate add-to-offline-store checkbox in the UI — complete library demos auto-sync
+    into the offline store (see **Sync Library to Offline Game Now**).
+    Accepts a loose `.prp` or a demo folder (`replay.prp` + `meta.json`/`manifest.json`,
+    `<Name>.prp` + `<Name>.meta.json`, or an exported bundle; without `replay.prp` it
+    prefers `<foldername>.prp`, else a single `.prp`). Display-name defaults: override →
+    meta → folder name → `.prp` filename stem → `Replay <id8>`. Match-id resolution:
+    meta/manifest → `.prp` header `instance_id` → filename (if a match id) → deterministic
+    local id for zero-ID native files (SHA-256 of content, first 16 bytes as
+    `<16hex>-<16hex>`). Date: override → meta → manifest generated → file mtime. Strict
+    `.prp` validation (header + native reel or terminated record stream) rejects partial
+    (`*.partial.prp`, `replay.partial.prp` folders) and invalid/corrupt files without
+    copying; sources are never modified. Copies into `data\replays\<match-id>\`
+    (`replay.prp`, `meta.json`, `manifest.json` if present; stale partial files in that
+    folder removed), `source: "manual"`, tagged `IMPORTED`; complete demos are then
+    imported into the offline store automatically when the server is stopped.
+    Duplicates: identical content is not copied again (explicit name/date override
+    applies to the existing meta, `live_origin` preserved); different content for the
+    same match id is refused without overwriting the existing demo. A complete replay is
+    never clobbered by a partial/invalid input.
   - **Harvest Local** (Settings → Automation & Capture) -- headless export of finished
     matches from the OpenWatch local replay store (`state\local\replays\index.json` +
     finished `.prp` files) into `data\replays\<match-id>\` (`replay.prp` + `manifest.json`
@@ -1104,7 +776,7 @@ WCAG contrast; disabled control ink stays dimmer). Launcher binaries/strings use
     `replay.partial.prp` — partials never clobber the complete replay); `--capture-once`
     keeps the partial-capture behavior. Status box shows `Capture: COMPLETE ...` /
     `Capture: PARTIAL ...` / `Capture: FAILED ...`.
-  - **Sync Library to Offline Game Now** (Settings → Paths & Tools) -- runs the automatic
+  - **Sync Library to Offline Game Now** (Settings → Play & Tools) -- runs the automatic
     library → offline OpenWatch store sync immediately (complete library demos imported
     into `state\local\replays\index.json`; partials skipped; existing store entries not
     in the library preserved). Requires Play Offline/`openwatch.exe` stopped; otherwise
@@ -1140,10 +812,6 @@ first library scan (display name preserved). Schema (written atomically, UTF-8 J
 | `updated_utc` | Last write time (UTC). |
 | `live_origin` | v1.2.0, for replays sourced from live HTTP: `{root, match_id, last_seen_utc, status}` — normalized server replay root URL (trailing `/`), live match id, last verification/harvest time (UTC), and live status: `live` (HTTP 200 / verified / harvested) or `expired` (HTTP 404 on **Check Live**/scan sync). Probe/network errors return an error and leave the last known status unchanged (legacy aliases `reachable`/`verified`/`ok` = live, `404`/`not_found`/`gone` = expired are read). |
 | `legacy_map`, `legacy_mode` | v1.4.1, only on migrated records: original raw tagged map/mode values (64-bit) preserved for `--migrate-replay-meta --revert`; `map_mode_migrated_utc` records when the correction ran. Untagged 32-bit ids are never rewritten. |
-| `user_tags` | v1.5.0 optional string array, absent by default; trimmed, deduped case-insensitively preserving first casing; written only when set. |
-| `notes` | v1.5.0 optional string, absent by default; multiline preserved; summary shows newlines as spaces. |
-| `rating` | v1.5.0 optional integer 0–5; 0/blank means unset (field removed); invalid CLI rating exits 2 without writing. |
-| `collection` | v1.5.0 optional trimmed string, absent by default. |
 
 - **Folder layout:** `<match-id>\replay.prp`, `manifest.json` (when available),
   `meta.json`, optional `raw\` chunks; partials are `replay.partial.prp` +
@@ -1156,21 +824,6 @@ first library scan (display name preserved). Schema (written atomically, UTF-8 J
   `generated` (or the embedded manifest/sidecar wall clock), falling back to the `.prp`
   file mtime; bare exports default to `Replay <first8>`, `source: unknown`,
   `duration_s: 0`.
-- **Creator metadata (v1.5.0):** optional `user_tags`, `notes`, `rating`, `collection`
-  are absent by default and only written when set; they round-trip through `meta.json`,
-  GUI Details/Metadata modal, batch Metadata apply, CLI `--set-replay-meta` and
-  `--list-replays --json`, migration and Export Bundles; unknown fields are preserved;
-  legacy clean metadata stays clean. Inline Name/Date remains the single authoritative
-  name/date editor; batch rename/date and staged-import name/date edits update the same
-  fields and Undo/Redo covers metadata/rename/date/repair/inline commits (session-only).
-- **Malformed/unreadable preservation (v1.4.2):** an existing unreadable or invalid
-  `meta.json` is never treated as missing and never overwritten by defaults; its bytes are
-  preserved, load/save/migration refuse it, and `--list-replays` reports
-  `meta_invalid`/`meta_unreadable` + `meta_warning` (plain text includes
-  `meta_warning=...`). Repair is explicit only: GUI **Repair Metadata…** or CLI
-  `--repair-replay-meta MATCH [--out DIR] [--json]` copies the original bytes to
-  `meta.json.corrupt-<unix>[-n]` and writes valid defaults from manifest/mtime. Only a
-  confirmed missing file auto-creates defaults.
 - **Never clobbers edits:** capture, local harvest, strict live harvest, and Add Demo
   duplicate handling create/update metadata without clobbering a user-edited `name` /
   `happened_at`. Re-harvesting/capturing the same match atomically replaces the replay
@@ -1179,20 +832,16 @@ first library scan (display name preserved). Schema (written atomically, UTF-8 J
   (fallback file mtime), then name.
 - **Editing:** inline Name + Date fields in the Replays tab (Date = local time, stored
   as `happened_at` UTC; partial captures are read-only: "Partial capture — editing
-  disabled.") or `--set-replay-meta`. Writes are atomic (`write_file_atomic`); saving a
-  name with an unchanged Date field preserves the exact original `happened_at` instant
-  (seconds/timezone preserved); malformed/unreadable metadata refuses edits until repaired.
+  disabled.") or `--set-replay-meta`. Writes are atomic (`write_file_atomic`).
 - **Deletion:** **Delete Library Copy** / `--delete-replay` removes the library folder for
   the match: `replay.prp`, `manifest.json`, `meta.json`, and `raw\` if present; deleting a
   partial removes `replay.partial.prp` + `meta.partial.json` (+ its partial sidecar) only
-  — the complete replay, metadata, and offline-store copy stay. The GUI confirmation is
-  bound to the identity captured when the modal opened and cancels safely if that replay
-  disappeared or changed before confirmation. For a complete library entry, deletion also
-  removes the matching Offline Game store entry (including unhealthy/raw index entries) +
-  unreferenced store `.prp` copy (`state\local\replays\<32hex>.prp` + `index.json` entry)
-  when Play Offline/`openwatch.exe` is stopped; if the server is running it refuses and
-  asks you to close Play Offline first. The automatic sync recreates store entries for
-  library demos before Play Offline starts and validates/re-imports unhealthy entries.
+  — the complete replay, metadata, and offline-store copy stay. For a complete library
+  entry, deletion also removes the matching Offline Game store entry + unreferenced
+  store `.prp` copy (`state\local\replays\<32hex>.prp` + `index.json` entry) when Play
+  Offline/`openwatch.exe` is stopped; if the server is running it refuses and asks you to
+  close Play Offline first. The automatic sync recreates store entries for library demos
+  before Play Offline starts.
 - **Export Bundle...:** writes `<dest>\<Sanitized Name>\<Sanitized Name>.prp` +
   `meta.json`; readable names appear only in bundles.
 
@@ -1208,17 +857,16 @@ and its alias `--server-stopped` are accepted by `--add-demo` (with `--import`),
 
 | command | behaviour |
 |---|---|
-| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME`/`IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade), strict-harvest checks (auto deadline, memory hints, complete/replace/404/hash/decode/cancel/deadline cleanup), metadata checks (lazy meta defaults, rename/date validation, sorting, delete complete/partial), v1.2.0 Replay Library checks (folder layout + legacy flat migration + `migration.log` + idempotence, availability tags, Add Demo defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove + `admin.json` refusal, Check Live 200/404/timeout), auto-sync, delete-demo, 1.3.3 pill-color/list/overlay-selector checks, 1.4.0 `IMPORTED` / `LIVE + IMPORTED` tag checks, 1.4.1 checks (export collision reasons/Keep Both/Replace/Cancel/atomic staging-failure/batch per-item outcomes, edit-draft refresh/disappearance/restore/save/conflict/Esc, tagged/untagged/short map-mode headers + add-demo decode + migration twice/corrupt/untagged/revert/scan auto, runtime paths/child env, stale marker detect/refuse/clear→sync+delete), 1.4.2 checks (OpenWatch probe-injection stopped/active doubles; `library_view` default order/filters/search/all sorts/keys/selection/reconcile; `jobs` busy/kind/progress/per-item/drain/cancel/hold-ack/exception; `activity_log` fields/ring eviction/queries/clear/seq; preferences 12 checks incl. schema 2 migration/corrupt/atomic/precedence; QC2 17 checks incl. delete identity, malformed meta preservation/repair, offline store health validation/re-import, rename seconds, clipboard cut, caret geometry, contrast, DPI clamp, home resolution), and **1.5.0 checks** (16 new: map/mode embedded+parsed catalog; tag CSV/normalize/dedupe + MetaPatch clamp/trim; batch rename preview/collisions/invalid; batch date exact-seconds/SetLocal/shift parser; library view metadata search + filter counts; multi-select filtered Ctrl/Shift/select-all/retain/splitter clamp; staged import recursive preflight statuses/meta; within-batch duplicate remove/restage + name/date edit validation + commit override + source untouched; temp cleanup; jobs itemized progress/outcomes/payload/retry only failed; jobs cancel remaining/custom task/exception; retryable failure survives auto refresh/sync/stage, retry only failed, new user job clears; undo/redo bytes/conflict refusal/capacity; prefs persist/old defaults/ratio clamp; shortcut mapping + focus/modal guards; metadata roundtrip tags/notes multiline/rating/collection/unknown + export bundle fields + legacy clean meta). **197 checks** total; v1.5.0 `bin\iris.exe` passed **197/197** clean in isolated temp homes (probe doubles mean no dependency on host `openwatch.exe`; still run with an isolated home/fixture and Play Offline/OpenWatch stopped). Exit 0 iff all checks pass. |
-| `--status [--pid N]` | JSON status: tool/version, base_dir, config (current keys), config_created/config_error (includes a corrupt-recovery warning when applicable), resolved `openwatch_exe`/`openwatch_dir`/`openwatch_present`, editor presence, game (`running`, `pid`, `process_count`, `base`, `build`, `source`), scan stats, controller (`found`, `address`, `kind`, `active`, `source`, `match_id`, `duration_s`, `clock_s`, chunks, warnings), exports (name, size, partial). The config file is schema 2 with a `ui` block (v1.5.0 adds library search/filter/sort/splitter/Date line/last export-import dirs); corrupt configs are backed up to `config.json.corrupt-*` with a note in `logs\config.log`. Accepts global `--game PATH`. |
+| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME`/`IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade), strict-harvest checks (auto deadline, memory hints, complete/replace/404/hash/decode/cancel/deadline cleanup), metadata checks (lazy meta defaults, rename/date validation, sorting, delete complete/partial), v1.2.0 Replay Library checks (folder layout + legacy flat migration + `migration.log` + idempotence, availability tags, Add Demo defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove + `admin.json` refusal, Check Live 200/404/timeout), auto-sync, delete-demo, 1.3.3 pill-color/list/overlay-selector checks, 1.4.0 `IMPORTED` / `LIVE + IMPORTED` tag checks, and **1.4.1 checks** (export collision reasons/Keep Both/Replace/Cancel/atomic staging-failure/batch per-item outcomes, edit-draft refresh/disappearance/restore/save/conflict/Esc, tagged/untagged/short map-mode headers + add-demo decode + migration twice/corrupt/untagged/revert/scan auto, runtime paths/child env, stale marker detect/refuse/clear→sync+delete). **135 checks** total; v1.4.1 `bin\iris.exe` passed **135/135** clean (no OpenWatch running; the 8 sync/delete checks are process-gated on Play Offline/OpenWatch stopped). Run with Play Offline/OpenWatch stopped for the full pass. Exit 0 iff all checks pass. |
+| `--status [--pid N]` | JSON status: tool/version, base_dir, config (current keys), config_created/config_error, resolved `openwatch_exe`/`openwatch_dir`/`openwatch_present`, editor presence, game (`running`, `pid`, `process_count`, `base`, `build`, `source`), scan stats, controller (`found`, `address`, `kind`, `active`, `source`, `match_id`, `duration_s`, `clock_s`, chunks, warnings), exports (name, size, partial). Accepts global `--game PATH`. |
 | `--capture-once [--pid N] [--root URL] [--out DIR] [--retries N] [--retry-delay S] [--timeout S]` | one fresh read-only attach + scan + poll against the resolved game process; streamed replay -> capture pipeline; local-file/idle -> clean report. Exit 0 report/capture ok, 2 attach/no controller, 3 capture failed. Accepts global `--game PATH`. |
 | `--fetch-match <match> [--root URL] [--out DIR] [--manifest PATH] [--retries N] [--retry-delay S] [--timeout S] [--deadline S]` | no game; strict fetch: manifest (`--manifest` local file or `GET <root>r/<match>/manifest.json`) + **all** chunks from `<root>`, verify size/SHA-256, decode raw-block zstd, validate record stream, store into the library folder `<out>\<match>\replay.prp` + `manifest.json` + `meta.json` with `live_origin` (`<out>` is the library root, default `<base>\data\replays`; strict sidecar; no partial files; `.partial.prp`/temp removed on failure/cancel). `--timeout` per-request/chunk seconds (1..300, default 10), `--retries` attempts (1..10, default 2), `--retry-delay` seconds (default 0.5), `--deadline` overall seconds (default `live_harvest_timeout_s`, 0 = auto). Prints `[capture]` + `[harvest] ok` lines. Exit 0 only on complete `.prp`, 3 on failure, 2 bad args/manifest. |
 | `--harvest-local [--state-dir DIR] [--out DIR] [--force]` | no game / no viewer / no memory scan: read the OpenWatch local replay store (`<state>\local\replays\index.json` + finished `.prp` files; default state `<base>\state`) and export each finished match into the library folder `<out>\<match-id>\replay.prp` + `manifest.json` + `meta.json` (default out `<base>\data\replays`; legacy flat outputs auto-migrate on first library scan). Validates size/header/record stream; same-content outputs are skipped unless `--force`; never writes to the state dir; `incoming\*.part` is never read. Prints `[harvest]` progress/results. Exit 0 if the harvest ran with no failed entries, 1 otherwise. |
 | `--harvest-match <matchid> [--root URL] [--out DIR] [--manifest FILE] [--retries N] [--retry-delay S] [--timeout S] [--deadline S]` | strict headless HTTP harvest alias for `--fetch-match`: no game; fetch manifest (unless `--manifest FILE` given) + **all** chunks from `<root>` (default `replay_root`) over HTTP, verify/decode/assemble into `<out>\<match-id>\replay.prp` + `manifest.json` + `meta.json` (`live_origin`; `<out>` = library root); same options/defaults as `--fetch-match`. Any failed/missing/invalid chunk, incomplete stream, or cancel aborts and removes temp/partial outputs (including `.partial.prp`). Exit 0 only when the complete `.prp` was assembled, 3 otherwise, 2 bad args/manifest. |
 | `--scan-live [--pid N] [--game PATH] [--root URL] [--json]` | read-only live scan of the running game (accepts `--pid` or resolved game executable / `--game PATH`; `--root URL` overrides the config extra root): searches committed readable memory for `r/<16hex>-<16hex>/` row strings (and `r/<...>/manifest.json` references) and replay root URLs (e.g. `http://<server>:13728/`), probes roots in order (memory replay-port roots, config/`--root`, loopback 13728/23728 fallbacks, other observed roots up to 12), and verifies manifests over HTTP (3 s probe; `header.instance_id` must match). Prints `[scan-live]` roots/matches (or JSON with `--json`: `pid`, `game_exe`, `base`, `regions`, `mb_scanned`, `scan_sec`, `roots`, `roots_observed`, `matches` with `match_id`/`verified`/`status`/`root`/`chunks`/`wire_bytes`/`duration_s`/`build`/`map`/`mode`/`memory_hits`/`manifest_ref`, `verified`). Exit 0 when the scan itself succeeded (even with 0 matches), 2 attach/pid error. User-triggered one-shot; no background scan. |
 | `--harvest-live [--match ID] [--root URL] [--pid N] [--game PATH] [--out DIR] [--timeout S]` | scan the running game + strict headless harvest for official/remote server replays: requires a running game/pid (`--pid` or resolved game executable / `--game PATH`); runs the same read-only scan first, then stores the first verified match (or `--match ID`, must be verified by the scan unless `--root` is given; `--root URL` overrides the root). With both `--match` and `--root`, a failed scan is tolerated and the direct fetch proceeds. Fetches manifest + **all** chunks over HTTP, verifies size/SHA-256, decodes raw-block zstd, validates, and stores into `<out>\<match-id>\replay.prp` + `manifest.json` + `meta.json` (`live_origin`; `<out>` = library root, default `<base>\data\replays`). Per-request/per-chunk timeout 10 s, 2 attempts/0.5 s; overall timeout `--timeout` or `live_harvest_timeout_s` (0 = auto). Any 404, timeout, hash/decode error, incomplete stream, or cancel aborts, deletes temp/partial files (including `.partial.prp`), and exits non-zero with a clear `[harvest-live] FAILED ... Harvest failed: ...` error. Exit 0 ok, 2 scan/args/not-verified, 3 harvest failed; never leaves a partial live export. |
-| `--list-replays [--out DIR] [--state-dir DIR] [--json]` | scans/migrates the library (legacy flat → `data\replays\<match-id>\`; lazily creating default `meta.json` only when confirmed missing; runs the guarded map/mode migration, storing `legacy_map`/`legacy_mode`; malformed/unreadable `meta.json` bytes are preserved and skipped by migration with a warning) and lists entries sorted by `happened_at` descending then name. `--state-dir` overrides `<base>\state` for the offline-store presence check, which validates the store file name/existence/non-empty/size match (v1.4.2). Text lines include `tags=[...]`, `live_origin=<status>`, `duration unknown` when unknown, and `meta_warning="..."` for broken metadata; `--json` fields: `out_dir`, `count`, `replays[]` with 1.1.0 metadata (`match_id`, `name`, `happened_at`, `happened_local`, `source`, `duration_s`, `map?`, `mode?`, `updated_utc`, `size`, `partial`) plus `duration_known`, `meta_exists`, `meta_invalid`, `meta_unreadable`, `meta_warning`, `user_tags`, `notes`, `rating`, `collection`, `file`, `prp_path`, `library_dir`, `manifest_path`, `meta`, `offline_ready`, `tags[]` (primary `LIVE`/`IMPORTED`/`LIVE + IMPORTED` + `PARTIAL`/`EXPIRED` only; no store badges), `primary_tag`, `availability {live, imported, offline (legacy alias of imported), partial, expired, offline_ready, offline_present, live_only}`, `live_origin` (object or `null`). Text lines include `tags=[...]` using the same 1.4.0 tag names. Exit 0. |
-| `--set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--tags a,b] [--notes TEXT] [--rating 0..5] [--collection NAME] [--clear-tags\|--clear-notes\|--clear-rating\|--clear-collection] [--json]` | folder-aware: accepts a match id, demo folder/relative path, or file name (`<match>.prp`/`.partial.prp`; complete preferred) and sets `--name NAME` (trimmed, non-empty), `--date DATE` (local `YYYY-MM-DD` or `"YYYY-MM-DD HH:MM"`, stored UTC ISO; other ISO forms with `T`/seconds/offset/Z accepted), and v1.5.0 creator metadata `--tags` (comma-separated; trimmed, deduped case-insensitively preserving first casing), `--notes TEXT` (multiline preserved), `--rating 0..5` (integer; 0/blank unsets), `--collection NAME`, plus `--clear-tags/--clear-notes/--clear-rating/--clear-collection`. Partial updates preserve other fields/unknown JSON; invalid rating exits 2 without writing. Rename-only (Date omitted/unchanged) preserves original `happened_at` seconds. Refuses malformed/unreadable `meta.json` without modifying bytes (exit 1; use `--repair-replay-meta` first). Saves atomically (`updated_utc` refreshed), prints `[set-replay-meta] ok ...` or entry JSON with `--json`. Exit 0 ok, 2 bad args/not found/invalid name/date/rating, 1 load/save failure. |
-| `--repair-replay-meta <match> [--out DIR] [--json]` | v1.4.2: explicit recovery for a malformed/unreadable `meta.json` (or partial meta) of a library entry. Copies the original bytes to `meta.json.corrupt-<unix>[-n]` beside it (unique suffix on collision; refuses if backup fails), then atomically writes valid defaults rebuilt from the manifest/file mtime and clears the broken flags. Backups are skipped by later library migration/refresh. Prints `[repair-replay-meta] ok ...` / JSON with `--json`; exit 0 on success and non-zero if not found, bad args, or backup/write fails. |
+| `--list-replays [--out DIR] [--state-dir DIR] [--json]` | scans/migrates the library (legacy flat → `data\replays\<match-id>\`; lazily creating default `meta.json` when missing; v1.4.1 also runs the guarded map/mode migration, storing `legacy_map`/`legacy_mode`) and lists entries sorted by `happened_at` descending then name. `--state-dir` overrides `<base>\state` for the offline-store presence check. Text lines include `tags=[...]` and `live_origin=<status>` (and `duration unknown` when duration is unknown); `--json` fields: `out_dir`, `count`, `replays[]` with 1.1.0 metadata (`match_id`, `name`, `happened_at`, `happened_local`, `source`, `duration_s`, `map?`, `mode?`, `updated_utc`, `size`, `partial`) plus `duration_known`, `file`, `prp_path`, `library_dir`, `manifest_path`, `meta`, `meta_exists`, `offline_ready`, `tags[]` (primary `LIVE`/`IMPORTED`/`LIVE + IMPORTED` + `PARTIAL`/`EXPIRED` only; no store badges), `primary_tag`, `availability {live, imported, offline (legacy alias of imported), partial, expired, offline_ready, offline_present, live_only}`, `live_origin` (object or `null`). Text lines include `tags=[...]` using the same 1.4.0 tag names. Exit 0. |
+| `--set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]` | folder-aware: accepts a match id, demo folder/relative path, or file name (`<match>.prp`/`.partial.prp`; complete preferred) and sets `--name NAME` (trimmed, non-empty) and/or `--date DATE` (local `YYYY-MM-DD` or `"YYYY-MM-DD HH:MM"`, stored as UTC ISO; other ISO forms with `T`/seconds/offset/Z accepted). Saves atomically (`updated_utc` refreshed), prints `[set-replay-meta] ok ...` or the entry JSON with `--json`. Exit 0 ok, 2 bad args/not found/invalid name or date, 1 load/save failure. |
 | `--delete-replay <match> [--out DIR] [--state-dir DIR] [--allow-running]` | folder-aware **Delete Library Copy**: removes the library folder for the match (`replay.prp`, `manifest.json`, `meta.json`, `raw\`); deleting a partial removes `replay.partial.prp` + `meta.partial.json` (+ `manifest.partial.json`) only and keeps the complete replay; deleting a complete library entry also removes its Offline Game store entry + unreferenced store `.prp` copy when the server is stopped (refused with exit 3 while a server appears running, unless `--allow-running`/`--server-stopped` for a known-stale `admin.json`; `--state-dir` overrides `<base>\state`). Refusal/skipped messages identify a stale marker; recover with `--clear-stale-marker` (or Settings → Clear Stale Marker…) when no session is active. Prints `[delete-replay] ok ... offline_store_removed=N ...` or `[delete-replay] error=...`. Exit 0 ok, 2 not found/bad args, 3 server running refused, 1 delete error. |
 | `--add-demo <file.prp\|folder> [--out DIR] [--name NAME] [--date DATE] [--import] [--account NAME] [--state-dir DIR] [--allow-running] [--json]` | v1.2.0 manual add: accepts a loose `.prp` or a demo folder (`replay.prp` + `meta.json`/`manifest.json`, `<Name>.prp` + `<Name>.meta.json`, or an exported bundle; without `replay.prp` prefers `<foldername>.prp`, else a single `.prp`); strict validation rejects partial/corrupt/truncated files without copying; name override → meta → folder → filename stem → `Replay <id8>`; match id meta/manifest → header `instance_id` → filename (if a match id) → deterministic SHA-256 local id for zero-ID native files; date override → meta → manifest `generated` → file mtime; copies into `data\replays\<match-id>\` (`replay.prp`, `meta.json`, `manifest.json` if present; stale partials removed), `source: "manual"`, tagged `IMPORTED`; complete library demos auto-sync into the offline store before Play Offline / after add while stopped. Identical duplicate is not recopied (name/date override updates existing meta, `live_origin` preserved); different content for an existing match id is refused without overwriting. `--import` (alias `--allow-running`/`--server-stopped` for the import path) runs the native offline importer explicitly (requires `openwatch.exe` stopped; if library add succeeded but import failed, exit 4). Exit 0 ok (incl. identical duplicate), 2 invalid/partial/duplicate conflict/bad args, 1 I/O, 4 import failed. Prints `[add-demo] ok ...` / JSON with `--json`. |
 | `--export-bundle <match> --dest DIR [--out DIR] [--on-collision keep-both\|replace\|cancel] [--replace] [--json]` | v1.4.1: preflights collisions after sanitization (existing/case-insensitive/sanitized-identical), then stages/validates and atomically commits a readable bundle `<dest>\<Sanitized Name>\<Sanitized Name>.prp` + `meta.json` for a complete library entry (readable names only in bundles; bundle meta clears `live_origin`/`manifest_path`, sets `partial: false`; sanitizes invalid filename chars/reserved names/caps 120 chars). Default policy `keep-both` adds ` (2)`, ` (3)`… and never overwrites; `cancel` writes nothing and exits 4; `replace` (explicit `--replace` alias) replaces with rollback on failure. `--json` reports `outcome` (`success`/`keep-both`/`replaced`/`cancelled`/`error`), collision details, requested/final bundle dir, prp/meta paths. Partial refused (exit 1); not found/bad args/invalid policy exit 2. |
@@ -1608,29 +1256,10 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   `--accept-injection-risk` (exit 2). `--inject-overlay` remains explicit automation with
   live use unsupported/risky. Auto-injection happens only after Play Offline.
 - **Replay Library metadata** (`meta.json` / `meta.partial.json`) is launcher-only
-  (OpenWatch ignores it); display name, happened time and optional creator metadata
-  (tags/notes/rating/collection) are editable, partial captures are read-only in the
-  details pane, and deleted library copies cannot be undone (the dark confirm modal warns
-  what will be removed). Undo/redo is session-only (metadata/rename/date/repair/inline
-  commits) and refuses when an external change is detected; delete, export, staged import
-  and settings/path changes are not undoable. CLI metadata edits do not enter the GUI undo
-  stack. Metadata modal prefills from the primary selected replay; mixed multi-selection
-  values are not labelled per-field, only fields changed from prefill apply to all
-  selected. Hidden selected rows stay selected and are included in batch counts/actions
-  and announced in Details. Staged recursive scan uses the Add Demo checkbox (default
-  off); non-recursive parent folder shows blocked Invalid "No .prp replay found in
-  folder"; review preflight is advisory and commit revalidates strictly. Practice
-  Range/training sync refusal is pre-existing offline-store policy (surfaced as warning).
-  Modal text fields focus with caret at end (arrow/Home/End/Ctrl+A work); inline Name/Date
-  supports click caret placement. Reveal/Open Logs shell windows were not opened in
-  automated tests; Copy Name/Path/Activity Copy All and native game/editor/folder pickers
-  were automated. Batch export/delete/import performance on real large `.prp` files scales
-  with file size/disk speed; measured 400-entry numbers use 189-byte synthetic replays as
-  relative UI-overhead evidence, not real capture-size throughput. `shortcuts.h/.cpp` is a
-  pure tested mapping module while the live GUI implements equivalent guards inline
-  (duplicate logic noted for a later refactor). No live game/OpenWatch/capture/overlay
-  integration test was performed for v1.5.0.
-- **Replay Library (1.2.1/1.3.3/1.4.0/1.4.1; v1.4.2 reliability)** — live-only entries are **virtual rows from verified
+  (OpenWatch ignores it); only display name and happened time are editable, partial
+  captures are read-only in the details pane, and deleted library copies cannot be undone
+  (the dark confirm modal warns what will be removed).
+- **Replay Library (1.2.1/1.3.3/1.4.0/1.4.1)** — live-only entries are **virtual rows from verified
   matches in the current Live Game scan**; they are not written to disk until **Harvest
   Replay** succeeds, and there is no remote disk cache (the server/game keep streams in
   memory only). `EXPIRED` reflects a 404 manifest probe at the last **Check Live**/scan
@@ -1667,30 +1296,7 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   conflict explanation, reversible idempotent map/mode migration (`legacy_map`/
   `legacy_mode` + `--migrate-replay-meta [--revert]`, `duration unknown`/`duration_known`),
   and stale `admin.json` detection with **Clear Stale Marker…**/`--clear-stale-marker`.
-  v1.4.2 adds: delete confirmation identity capture + modal import blocking + target
-  verification; malformed/unreadable metadata byte preservation + warning + conditional
-  **Repair Metadata…** / `--repair-replay-meta`; offline store index health validation and
-  re-import (`repaired`); rename preserving exact seconds; cut clipboard-failure keep;
-  shared long-name caret geometry; `C_DIM` contrast 4.71:1 minimum; DPI work-area/min
-  clamp; custom-install `<exe_dir>\config.json` resolution; schema-2 `config.json` + `ui`
-  prefs (window placement/state, last tab/subtab, future sort/filter). v1.5.0 implements
-  the library search/filter/sort/map-mode catalog/splitter/date line/empty states,
-  multi-select and batch actions, `LauncherJobQueue` with retry, staged import review,
-  optional creator metadata, session-only undo/redo, activity drawer, Settings Paths &
-  Tools and shortcuts; the Replays list now has toolbar search/filter chips/sort and
-  optional Date line instead of the old "no filter chips/all rows only name+pills"
-  layout. Demo-only QC round 2 items (#07 257-node path limit, #08 24 fps scheduler, #09
-  empty capture, #16 effective FPS echo) were delivered as v1.6.0 isolated demos/gates
-  (still no production changes/approval).
-- **Known limitation — accessibility (#05, open item):** the launcher is a single
-  custom-drawn Win32 window with no per-control UI Automation or MSAA provider; a screen
-  reader cannot inspect individual painted controls (names/roles/values/checked states) or
-  the modal target. Keyboard navigation and the visible focus cue work, but semantic
-  accessibility is not implemented.
-- **Overlay 1.4.0/1.4.1/1.4.2/1.5.0** — 1.5.0 rebuilt the bundled DLL only for the
-  title/version `1.5.0` (behavior and tests unchanged: CTest 13/13; hash
-  `ebd063dc…`; see `docs\OVERLAY.md`); no overlay behavior changed in this launcher
-  workflow release. 1.4.0 added the FOV minimum 10° (top Camera
+- **Overlay 1.4.0/1.4.1** — 1.4.0 added the FOV minimum 10° (top Camera
   FOV slider and keyframe/node FOV clamps 10..180), the **H** hotkey hiding/showing the
   bottom seeking bar while transport hotkeys keep working (console `seekbar=0|1`),
   collapsible ReShade-style Visuals groups with always-clickable header checkboxes,
@@ -1706,18 +1312,10 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   Fog**, the WORLD header shows a short status, overlay paths/strings are centralized
   under `IRIS_HOME`/`app_paths` (legacy looks copied, `IRIS_*` env vars), non-reserved
   hotkeys are consumed without touching reserved seeking/timeline/keyframe/capture keys,
-  and an unavailable FOV/roll view hook shows a warning. v1.4.2 makes autofocus and film
-  grain replay-time deterministic (canonical 60 Hz grid, seeded, no wall clock; paused/
-  repeated frames freeze; 30/60/120 fps and 0.5/1/1.5/2x procedural match; jumps/restarts
-  reconstruct), adds versioned `<home>\settings.json` prefs (UI/sections/capture; WORLD map
-  values deliberately not persisted; validation/clamps/atomic/corrupt/future backup/legacy
-  copy-only migration), separates Looks/view flags, and makes `looks.json` load/save safe
-  with corrupt backups, Reload and explicit Backup & Reset recovery (QC2 #03). Capture
-  pipeline files were not changed (capture prefs are settings I/O only). No live
-  game/overlay session was run for v1.4.2 (or v1.5.0): verification used the permanent
-  CTest suite (13/13), isolated harnesses, fake-memory WORLD tests and `ui_preview`
-  screenshots; full overlay attach/apply in a live game remains not exercised. See
-  `docs\OVERLAY.md`.
+  and an unavailable FOV/roll view hook shows a warning. No live game/overlay session was
+  run for v1.4.1: verification used isolated harnesses, fake-memory WORLD tests and
+  `ui_preview` screenshots; full overlay attach/apply in a live game remains not exercised.
+  See `docs\OVERLAY.md`.
 - The bundled overlay requires Windows 10 x64+, Direct3D 11 / D3DCompiler_47 (present on
   Windows 10+), and the Microsoft Visual C++ 2015-2022 x64 runtime (normally present with
   the game). Overlay injection failures are logged to `logs\overlay-inject.log` and do
@@ -1728,7 +1326,7 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   is against the documented record-stream rules and byte-equality with the verified fixture.
 - Auto-monitor runs only in the GUI (CLI is one-shot).
 - Closing the launcher (or Stop) terminates the OpenWatch process tree it started; because
-  that is a hard termination, `state\local\admin.json` may remain stale. v1.4.1+ detects a
+  that is a hard termination, `state\local\admin.json` may remain stale. v1.4.1 detects a
   stale marker (no launcher child and no `openwatch.exe`) and offers Settings → **Clear
   Stale Marker…** / `--clear-stale-marker`, which moves it aside reversibly and refuses if
   a session is active. The GUI import passes `allow_running` only after verifying no
@@ -1740,41 +1338,28 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
 
 ## Verification Summary
 
-- **Tests / builds (v1.5.0, CONFIRMED local)** — launcher offline selftest **197/197
-  PASS** clean (`--selftest --fixture <ReplayArchive>` with isolated temp homes and
-  injected OpenWatch probe doubles; 181 prior preserved + 16 new v1.5 checks detailed in
-  the CLI table above); parallel engine CTest **13/13** (overlay title-only rebuild;
-  counts unchanged: `camera_test` 242/242, `adapter_test` 42/42, `v141_engine_test` 151,
-  `world_runtime_test` 109, `dof_test` 81, `settings_test` 124,
-  `looks_persistence_test` 93, `ui_headless_test` 80, `logmode_ui_test`,
-  `looks_roundtrip_test`, `influence_ui_test`, `dolly_completion_test`,
-  `ui_preview_test`). v1.5 GUI suites 1–3 PASS, keys inline test PASS, restart inline
-  test PASS, CLI smoke PASS; 400-entry synthetic library performance: startup ready
-  45.5 ms, F5 72.1 ms, search 13.5 ms, filter 12.8 ms, sort 12.2 ms, Ctrl+A 5.1 ms;
-  background export 400 bundles 4,479 ms (400/400 complete, UI pings avg 0.4 ms / max
-  8.3 ms / 0 timeouts); cancel ~0.10 s left 14 complete + 386 cancelled; Retry Failed
-  completed all 400 in 3,887 ms. 99 screenshots captured (`%TEMP%\opencode\iris_gui_v150_*.png`);
-  selected screenshots plus `V150_launcher.md`, `fingerprints.json`, `summary.txt` copied
-  to `outputs\evidence\v1.5.0\` by main. **Published v1.5.0 release (public `main`
-  `149c594`, 2027-01-01):** launcher `bin\iris.exe` **2,724,864 bytes** SHA-256
-  `60e4cfde32635e0b7bce376a945b0bb149c2e3985bbfc1593d334cd60a020198`; overlay
-  `overlay\ow2_overlay.dll` **11,457,024 bytes** SHA-256
-  `ebd063dc2548452e6ba9ddbb0f88c1b03b4fe993b64696cb1c87637ff8913001`; payload 47 files
-  65,265,023 bytes; `payload-manifest.json` 8,222 bytes (file_count 48 / 65,273,245 bytes
-  including nested); Portable 28,062,845 bytes SHA-256
-  `d66eb4356345cdb9bbe2b7ab86d3d3349db7ede74804c32a10e540d9a6b1d950`; Setup 29,503,347
-  bytes SHA-256 `7ab86b36cf760520380355eb44b6cbfc3e0debbbf9d7d3208384fdb11760f71a`;
-  `fingerprints.json` 1,595 bytes `23ebe5b4…`; `RELEASE_NOTES.md` 7,342 bytes
-  `9259a98f…`; `SHA256SUMS.txt` 432 bytes `0d92a6c6…`; dedicated test environment
-  upgraded to v1.5.0 (selftest 197/197). With a custom base, pass `--fixture` explicitly.
-- **Historical v1.4.2 build (superseded):** launcher 2,137,088 bytes SHA-256
-  `be0fa73b…`; overlay 11,457,024 bytes SHA-256 `ca5bc812…`; payload 47 files
-  64,675,213 bytes; selftest 181/181; CTest 13/13; local builds not published; evidence
-  under `outputs\evidence\v1.4.2\` — not current.
-- **Historical v1.4.1 build (superseded):** launcher 1,893,376 bytes SHA-256
-  `c5b72e48…`; overlay 11,385,344 bytes SHA-256 `eeb05302…`; payload 47 files
-  64,359,821 bytes; selftest 135/135 clean; local builds not published; evidence under
-  `outputs\evidence\v1.4.1\` — not current.
+- **Tests / builds (v1.4.1, CONFIRMED)** — launcher offline selftest **135/135 PASS** clean
+  (`--selftest --fixture <ReplayArchive>` with isolated temp home and no OpenWatch running;
+  prior 104 checks + 31 new 1.4.1 checks detailed in the CLI table above); engine
+  `camera_test` **242/242**, `adapter_test` **42/42**, `v141_engine_test` **151 passed / 0
+  failed** (resolver `IRIS_HOME`, alternate `USERPROFILE`, temp fallback, legacy looks copy
+  migration, editor defaults/Reset World preserving Visuals fog, short status, hotkey
+  policy), `world_runtime_test` **109 passed / 0 failed** (fake in-process LIGHTINGDATA/
+  render-option memory: WORLD bits 0..8 never touch fog while fog differs, fog toggles
+  persist across applies, enabled=false/restore_mask/restore_all, hide/exit detach +
+  re-attach/map change); temp-AppId installer install/upgrade/uninstall fixture
+  preservation passed; export guard/leak-scan tests passed; two clean local builds
+  byte-identical and `verify_release.py --dist` OK. Reference local build: launcher
+  `bin\iris.exe` 1,893,376 bytes SHA-256
+  `c5b72e487c39661f228bbe6a102302f955481dd379bc1b72597a979be7ae8b3e`; overlay
+  `overlay\ow2_overlay.dll` 11,385,344 bytes SHA-256
+  `eeb05302115f70c6315a27361e5d895dc791f3ead2748dc692d5ccaa14a53d1d`; payload 47 files
+  64,359,821 bytes; `payload-manifest.json` 8,236 bytes; overlay group 5 files 12,122,771
+  bytes; OpenWatch group 41 files 50,344,412 bytes; dist manifest 48 entries /
+  64,368,057 bytes. Local deterministic Setup 29,188,041 bytes SHA-256 `06502189…`,
+  Portable 27,706,029 bytes SHA-256 `bfc96fed…` (full hashes in
+  `outputs\evidence\v1.4.1\fingerprints.json`; v1.4.1 was built locally, not published).
+  With a custom base, pass `--fixture` explicitly.
 - **Tags renamed to IMPORTED + white focus outline (1.4.0, historical, see `docs\LIBRARY.md`)** —
   primary tags `LIVE` (purple = live server only), `IMPORTED` (green = saved locally in
   the iris library / usable offline), and `LIVE + IMPORTED` (split purple `LIVE` + green
@@ -1819,8 +1404,8 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   `adapter_test` 42/42, DOF/SSAO harness 67/67. Overlay **REPLAYS - Demo Library** iris
   selector (`[Iris] <name>`, `source = Iris`, optional **Iris Library** filter,
   `IRIS_LIBRARY_DIR` roots) preserved from 1.3.3. Historical 1.4.0 overlay hashes/sizes
-  were superseded; current v1.5.0 values are in "What's new in 1.5.0" above and in the
-  generated `fingerprints.json` / `RELEASE_NOTES.md` (private snapshot caveat applies).
+  were superseded; current v1.4.1 values are above and in `release\dist\fingerprints.json`
+  / `RELEASE_NOTES.md`.
 - **Replays declutter + pill colors + overlay iris selector (1.3.3, historical, see
   `docs\LIBRARY.md` and `docs\OVERLAY.md`)** — `OFFLINE` pills green (available/saved
   locally), `LIVE` pills purple (live server), `LIVE + OFFLINE` shows both purple `LIVE`
@@ -1839,7 +1424,7 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   `%USERPROFILE%\Documents\Overwatch\iris\data\replays` (fallback iris);
   read-only scan, partials/missing meta skipped gracefully, old
   `Documents\demos`/`ReplayArchive` scanning remains. Historical v1.3.3 overlay
-  hashes/sizes were superseded by later builds; see generated `fingerprints.json`.
+  hashes/sizes were superseded by v1.4.1; see `release\dist\fingerprints.json`.
 - **Replays simplification + auto-sync (1.2.1, historical, see `docs\LIBRARY.md`)** — primary tags
   `LIVE` / `OFFLINE` / `LIVE + OFFLINE` plus warnings `PARTIAL` / `EXPIRED`; filters
   **All · Live · Offline · Live + Offline**; sub-tabs **Library** and **Settings**;
@@ -1951,27 +1536,20 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   not covered by automated selftest.
 - Live full-suite injection into a real live/official session (experimental/unsupported;
   risky) — only the refusal/logging/refusal-without-flag behavior is deterministic.
-- Interactive v1.3.3/v1.4.0/v1.4.1/v1.4.2/v1.5.0 library UI click-through against a
-  real installed app (drag/drop Add Demo, Library/Settings sub-tabs, colored pills,
-  details-pane metadata, delete confirmation modal, Add Demo pickers, auto-sync before
-  Play Offline, Sync Library to Offline Game Now). v1.5.0 GUI automation used disposable
-  temp homes and 99 screenshots covering library/search/filter/sort/splitter/date line/
-  multi-select/batch export/rename/date/metadata/delete, staged import review,
-  undo/redo, activity drawer, Settings Paths & Tools, shortcuts, restart prefs and
-  400-entry performance; underlying operations are covered by `--selftest`/CLI checks
-  and isolated fixture tests. Native shell Reveal/Open Logs windows were not opened; a
-  real installed-app click-through was not run.
+- Interactive v1.3.3/v1.4.0/v1.4.1 library UI click-through against a real install
+  (drag/drop Add Demo, Library/Settings sub-tabs, colored pills, details-pane metadata,
+  delete confirmation modal, Add Demo pickers, auto-sync before Play Offline, Sync Library
+  to Offline Game Now). v1.4.1 GUI smoke used disposable temp homes and screenshots
+  (focus cue, stale Settings warning + Clear Stale Marker + auto-sync, duration unknown,
+  typed draft surviving background refresh + conflict message, collision modal Keep Both /
+  Replace confirmation / Cancel); the underlying migration, validation, tags, bundle
+  export, migration/stale-marker operations are covered by `--selftest`/CLI checks and
+  isolated fixture tests. A real installed-app click-through was not run.
 - Live game / live overlay session: no live `mygame.exe`/OpenWatch session was run for
-  v1.5.0 (or v1.4.2). Overlay/camera changes were verified with the permanent CTest suite and
-  isolated harnesses (`camera_test`, `adapter_test`, `dof_test`, `settings_test`,
-  `looks_persistence_test`, `ui_headless_test`, fake-memory WORLD runtime harness) and
-  `ui_preview` screenshots only; interactive in-game WORLD attach/apply/restore, fog
-  toggles, hotkey policy, deterministic autofocus/grain on a real replay and the FOV/roll
-  warning in a live session remain not exercised end-to-end. Real-monitor 125/150/200%
-  DPI move-between-monitors was verified by helper calculations and an off-screen-restore
-  GUI test, not by changing host display scaling; at 200% on a 1366x768-class display the
-  compressed layout can clip lower Details lines. Accessibility (#05) has no automated or
-  manual screen-reader test because no semantic provider is implemented.
+  v1.4.1. Overlay/camera fixes were verified with isolated harnesses (`camera_test`,
+  `adapter_test`, engine harness, fake-memory WORLD runtime harness) and `ui_preview`
+  screenshots only; interactive in-game WORLD attach/apply/restore, fog toggles, hotkey
+  policy and the FOV/roll warning in a live session remain not exercised end-to-end.
 - Production seeking, timeline editing, keyframe controls/UI/evaluation and the capture
   pipeline were intentionally not changed (approval-gated / deferred to their review
   gates); Dolly/keyframe live behavior is otherwise as documented in `docs\OVERLAY.md`.

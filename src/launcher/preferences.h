@@ -35,11 +35,6 @@ struct UiPrefs {
     int replays_subtab = 0;  // 0 Library, 1 Settings
     std::string library_sort = "default";
     std::string library_filter = "all";
-    std::wstring library_search;              // remembered live search text
-    double library_split_ratio = 0.46;        // list/details splitter ratio (clamped 0.20..0.75)
-    bool library_metadata_line = true;        // optional date/duration metadata line in list rows
-    std::wstring last_export_dir;             // remembered bundle destination root
-    std::wstring last_import_dir;             // remembered Add Demo source folder
 };
 
 struct PreferencesInfo {

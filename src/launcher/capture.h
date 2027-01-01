@@ -21,7 +21,7 @@
 namespace ct {
 
 constexpr const wchar_t* kToolName = L"iris";
-constexpr const wchar_t* kToolVersion = L"1.5.0";
+constexpr const wchar_t* kToolVersion = L"1.6.0";
 // Default candidate kept only to migrate older config.json files; detection is generic.
 constexpr const wchar_t* kDefaultGamePath = L"C:\\Overwatch\\_retail_\\mygame.exe";
 constexpr const wchar_t* kDefaultAccount = L"Player";
@@ -69,6 +69,9 @@ struct Config {
     bool overlay_enabled = true;
     std::wstring overlay_dll = L"overlay\\ow2_overlay.dll";  // relative to base/exe_dir/repo unless absolute
     int overlay_wait_ms = 60000;
+    // Play Offline only: launch the game in a windowed 21:9 window
+    // (--tank_NoFullScreen=1 + reversible Settings\ow1Settings.ini [Render.13] patch).
+    bool play_21_9 = false;
 };
 
 JValue config_to_json(const Config& cfg);

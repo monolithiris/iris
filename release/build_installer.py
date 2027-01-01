@@ -788,6 +788,30 @@ def write_manifest(payload: Path, dist: Path, version: str, numeric: str, root: 
 
 
 WHATS_NEW = {
+    "1.6.0": [
+        "- **Refined, simpler Replay Library** - iris returns to a focused three-tab launcher: "
+        "Play, Live Game, Replays. The library stays clean and fast: display name + availability "
+        "pills, all metadata and actions in Details, import/export/sync without extra toolbars, "
+        "batch-processing panels, staged-import review or metadata bloat.",
+        "- **One consistent replay inventory** - the launcher and in-game overlay now merge the "
+        "Iris library with the Play Offline (Career) store by match id. Store-only server "
+        "recordings appear as `RECORDED` rows with read-only details and **Extract to Library**; "
+        "library rows show `Offline: in Play Offline store` and `Career: visible` (or why a "
+        "recording is hidden, e.g. outside the newest 10 for the account).",
+        "- **Cleaner in-game replay library** - the overlay REPLAYS panel lists only the canonical "
+        "Iris library plus healthy store-only recordings (`[Recording] ... - Career only`), shows "
+        "`Offline ready` / `Not synced` status, and blocks loading recordings that are not "
+        "registered in the Play Offline store. Legacy `Documents\\demos` duplicate mirroring and "
+        "the old import/export buttons were removed; unique legacy recordings under "
+        "`Documents\\demos` are adopted safely into the library on launcher start.",
+        "- **Replay loading reliability** - fixed the mode-3 HTTP preflight inside `mygame.exe` "
+        "with a direct loopback fallback, so library replays load and seek through the local "
+        "OpenWatch manifest route instead of the black-on-seek direct file fallback. Local "
+        "Offline roots are no longer mislabelled `LIVE`, and live harvest no longer overwrites "
+        "differing library copies or pollutes identical ones.",
+        "- **Overwatch.exe support** - the launcher prefers `Overwatch.exe` on detection and the "
+        "overlay accepts both `Overwatch.exe` and `mygame.exe` as the game host module.",
+    ],
     "1.5.0": [
         "- **Replay Library workflow** - search (Ctrl+F) across display names, match ids, maps/modes, "
         "tags, notes, ratings and collections; filter chips with live counts; seven sort modes; "
@@ -927,9 +951,10 @@ def write_release_notes(dist: Path, version: str, numeric: str, root: Path,
     notes.append("- **Play Offline** plays offline; **Live Game** scans a running official/remote "
                  "OpenWatch session and harvests replays over HTTP, or opens the risk-warning modal for "
                  "manual live injection (experimental and risky - use on your own account at your own "
-                 "risk). **Replays** is the Replay Library (`LIVE` / `IMPORTED` / `LIVE + IMPORTED` tags "
-                 "plus `PARTIAL` / `EXPIRED` warnings; Save Details, Add Demo, Export Bundle, Check Live, "
-                 "Harvest Replay, Delete Library Copy / Delete Partial).")
+                 "risk). **Replays** is the Replay Library (`LIVE` / `IMPORTED` / `LIVE + IMPORTED` / "
+                 "`RECORDED` tags plus `PARTIAL` / `EXPIRED` warnings; Save Details, Add Demo, Export "
+                 "Bundle, Check Live, Harvest Replay, Extract to Library, Delete Library Copy / Delete Partial; "
+                 "clear Offline/Career availability in Details).")
     notes.append("- The portable zip is an alternative if you do not want an installer (unzip anywhere "
                  "and run `iris.exe`).")
     notes.append("- Building from source requires the repository plus Visual Studio 2022 C++ Build "

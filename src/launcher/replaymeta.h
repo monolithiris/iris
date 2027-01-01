@@ -49,11 +49,6 @@ struct ReplayMeta {
     long long map = 0;
     bool has_mode = false;
     long long mode = 0;
-    // v1.5 optional creator metadata (absent by default; unknown fields preserved).
-    std::vector<std::string> user_tags;
-    std::string notes;
-    int rating = 0;  // 0..5 (0 = unset)
-    std::string collection;
     std::string updated_utc;
     LiveOrigin live_origin;
 
@@ -80,8 +75,9 @@ struct ReplayEntry {
     ReplayMeta meta;
 };
 
-// Availability tags (v1.4.0): primary tags are LIVE (live server only),
-// IMPORTED (saved locally in the iris library), LIVE + IMPORTED (both);
+// Availability tags (v1.4.0, v1.6.0 adds RECORDED): primary tags are LIVE (live server only),
+// IMPORTED (saved locally in the iris library), LIVE + IMPORTED (both), or RECORDED
+// (recorded by OpenWatch in Play Offline / Career only, not extracted to the library);
 // warnings are PARTIAL and EXPIRED. Offline-store presence is kept only as a
 // separate boolean (offline_ready), never as a tag/badge.
 struct AvailabilityTags {
@@ -89,17 +85,24 @@ struct AvailabilityTags {
     bool offline = false;  // library file present (IMPORTED)
     bool partial = false;
     bool expired = false;  // live origin status expired/404
-    bool offline_ready = false;  // match exists in offline OpenWatch store index.json (not a tag)
-    std::string primary;   // "LIVE", "IMPORTED", "LIVE + IMPORTED" (may be empty)
+    bool offline_ready = false;  // healthy match copy in offline OpenWatch store (not a tag)
+    bool recorded = false;  // store-only recording (RECORDED primary tag)
+    std::string primary;   // "LIVE", "IMPORTED", "LIVE + IMPORTED", "RECORDED" (may be empty)
     std::vector<std::string> tags;  // primary (if any), PARTIAL, EXPIRED
 
     std::string joined(const char* sep = " · ") const;
 };
 
 // Tags for a library entry (offline=true) or live-only entry (offline=false).
-AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready);
+// recorded=true marks a store-only recording (Play Offline store, not in the library).
+AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready,
+                                      bool recorded = false);
 // Replays filter semantics: 0 All, 1 Live, 2 Imported (all library entries), 3 Live + Imported.
 bool availability_matches_filter(const AvailabilityTags& t, int filter);
+// Local Play Offline replay roots (loopback 127.0.0.1/localhost/::1 on port 23728 or
+// 13728) are store content, not a live game server; they are never LIVE or EXPIRED.
+bool is_local_offline_root(const std::string& root);
+bool is_live_origin_local(const LiveOrigin& lo);
 bool is_live_origin_live(const LiveOrigin& lo);
 bool is_live_origin_expired(const LiveOrigin& lo);
 

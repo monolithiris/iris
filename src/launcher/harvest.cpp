@@ -35,6 +35,13 @@ bool entry_u64(const JValue& v, uint64_t& out) {
     return false;
 }
 
+bool is_zero_match_id(const std::string& s) {
+    if (!is_match_id(s)) return false;
+    for (char c : s)
+        if (c != '0' && c != '-') return false;
+    return true;
+}
+
 bool safe_replay_filename(const std::string& f) {
     if (f.empty()) return false;
     if (f.find_first_of("\\/:") != std::string::npos) return false;
@@ -96,8 +103,11 @@ JValue build_sidecar(const HarvestItem& item, const JValue& entry, const PrpHead
 
 HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::wstring& out_dir, bool force,
                                      std::atomic<bool>* cancel,
-                                     const std::function<void(const std::wstring&)>& progress) {
+                                     const std::function<void(const std::wstring&)>& progress,
+                                     const std::string& only_match) {
     HarvestSummary sum;
+    (void)force;  // v1.6.0: existing library copies are never overwritten (identical skips, differing conflicts)
+    const std::string filter = lower_s(only_match);
     sum.state_dir = state_dir;
     sum.out_dir = out_dir;
     std::wstring replays_dir = join_path(join_path(state_dir, L"local"), L"replays");
@@ -147,11 +157,12 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             ++sum.failed;
             continue;
         }
-        ++sum.total;
         const JValue* match = entry.get("match");
         uint64_t m0 = 0, m1 = 0;
         if (!match || match->type != JValue::Array || match->arr.size() != 2 ||
             !entry_u64(match->arr[0], m0) || !entry_u64(match->arr[1], m1)) {
+            if (!filter.empty()) continue;
+            ++sum.total;
             item.status = "failed";
             item.error = "index entry has invalid match id (expected [u64, u64])";
             sum.items.push_back(std::move(item));
@@ -159,6 +170,8 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             continue;
         }
         item.match_id = fmt_match(m0, m1);
+        if (!filter.empty() && item.match_id != filter) continue;
+        ++sum.total;
         const JValue* fv = entry.get("file");
         if (!fv || fv->type != JValue::String || !safe_replay_filename(fv->s)) {
             item.status = "failed";
@@ -231,6 +244,15 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             ++sum.failed;
             continue;
         }
+        // Never extract a store file under the wrong match id (zero header ids stay allowed).
+        if (is_match_id(hdr_mid) && !is_zero_match_id(hdr_mid) && lower_s(hdr_mid) != item.match_id) {
+            item.status = "failed";
+            item.error = "conflict: index match id " + item.match_id + " does not match .prp header match id " +
+                         lower_s(hdr_mid) + "; not extracted";
+            sum.items.push_back(std::move(item));
+            ++sum.failed;
+            continue;
+        }
         // Local-store replays are native .prp reels (section + frame stream): validate the
         // body with the same read_reel parser used by the built-in importer. Capture-assembled
         // .prp files use the record-stream layout; accept that too if it parses cleanly.
@@ -255,35 +277,48 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
         std::wstring dst_path = join_path(out_dir, utf8_to_wide(item.dest_file));
         std::wstring sc_path = join_path(out_dir, utf8_to_wide(item.sidecar_file));
 
-        bool existed = file_exists(dst_path);
-        bool same = false;
-        if (existed) {
+        if (file_exists(dst_path)) {
             std::string old;
+            bool same = false;
             if (read_file(dst_path, old) && old.size() == data.size() && sha256_hex(old) == item.sha256) same = true;
-        }
-        bool need_write_prp = force || !existed || !same;
-        bool need_write_sidecar = true;
-        if (same && !force && file_exists(sc_path)) need_write_sidecar = false;
-
-        if (need_write_prp) {
-            note_progress(progress, L"Exporting " + utf8_to_wide(item.dest_file) + L" ...");
-            std::string werr;
-            if (!write_file_atomic(dst_path, data.data(), data.size(), &werr)) {
-                item.status = "failed";
-                item.error = "export write failed: " + werr;
+            if (same) {
+                // Identical library copy: skip completely (preserve existing sidecars/meta/raw).
+                item.status = "skipped";
                 sum.items.push_back(std::move(item));
-                ++sum.failed;
+                ++sum.skipped;
                 continue;
             }
-            item.status = existed ? "updated" : "exported";
-        } else {
-            item.status = "skipped";
+            // Different library content for the same match id: never overwrite.
+            item.status = "failed";
+            item.error = "conflict: library already has a different replay.prp for match id " + item.match_id +
+                         "; not overwritten (existing library copy kept)";
+            sum.items.push_back(std::move(item));
+            ++sum.failed;
+            continue;
         }
 
-        if (need_write_sidecar) {
+        // Newly extracted store-only recording: replay.prp + harvest manifest.json + default meta.json.
+        note_progress(progress, L"Exporting " + utf8_to_wide(item.dest_file) + L" ...");
+        std::string werr;
+        if (!ensure_dir(match_dir)) {
+            item.status = "failed";
+            item.error = "cannot create library folder: " + wide_to_utf8(match_dir);
+            sum.items.push_back(std::move(item));
+            ++sum.failed;
+            continue;
+        }
+        if (!write_file_atomic(dst_path, data.data(), data.size(), &werr)) {
+            item.status = "failed";
+            item.error = "export write failed: " + werr;
+            sum.items.push_back(std::move(item));
+            ++sum.failed;
+            continue;
+        }
+        item.status = "exported";
+
+        {
             JValue sc = build_sidecar(item, entry, hdr);
             std::string sc_str = json_dump(sc, 1) + "\n";
-            std::string werr;
             if (!write_file_atomic(sc_path, sc_str.data(), sc_str.size(), &werr)) {
                 item.status = "failed";
                 item.error = "sidecar write failed: " + werr;
@@ -305,14 +340,10 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             std::wstring lpm = join_path(out_dir, utf8_to_wide(item.match_id) + L".partial.meta.json");
             if (file_exists(lpm)) DeleteFileW(lpm.c_str());
         }
-        // Initialize <match>/meta.json when missing (keeps existing user-edited metadata).
+        // Initialize <match>/meta.json for the newly extracted recording (source local-store,
+        // happened_at from index start/end via the harvest sidecar).
         ensure_replay_meta(out_dir, utf8_to_wide(item.dest_file));
-        if (item.status == "exported")
-            ++sum.exported;
-        else if (item.status == "updated")
-            ++sum.updated;
-        else
-            ++sum.skipped;
+        ++sum.exported;
         sum.items.push_back(std::move(item));
     }
     return sum;

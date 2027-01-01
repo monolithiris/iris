@@ -110,14 +110,46 @@ bool is_canonical_demo_file(const std::wstring& name) {
 // ===========================================================================
 // Availability tags
 // ===========================================================================
+bool is_local_offline_root(const std::string& root) {
+    std::string s = lower_s(root);
+    size_t p = 0;
+    if (s.compare(0, 7, "http://") == 0) p = 7;
+    else if (s.compare(0, 8, "https://") == 0) p = 8;
+    size_t slash = s.find('/', p);
+    std::string authority = s.substr(p, slash == std::string::npos ? std::string::npos : slash - p);
+    if (authority.empty()) return false;
+    std::string host;
+    std::string port;
+    if (authority[0] == '[') {
+        size_t close = authority.find(']');
+        if (close == std::string::npos) return false;
+        host = authority.substr(1, close - 1);
+        if (close + 1 >= authority.size() || authority[close + 1] != ':') return false;
+        port = authority.substr(close + 2);
+    } else {
+        size_t colon = authority.rfind(':');
+        if (colon == std::string::npos) return false;
+        host = authority.substr(0, colon);
+        port = authority.substr(colon + 1);
+    }
+    if (host != "127.0.0.1" && host != "localhost" && host != "::1") return false;
+    return port == "23728" || port == "13728";
+}
+
+bool is_live_origin_local(const LiveOrigin& lo) {
+    return lo.present && is_local_offline_root(lo.root);
+}
+
 bool is_live_origin_live(const LiveOrigin& lo) {
     if (!lo.present) return false;
+    if (is_local_offline_root(lo.root)) return false;
     std::string s = lower_s(lo.status);
     return s == "live" || s == "reachable" || s == "verified" || s == "ok";
 }
 
 bool is_live_origin_expired(const LiveOrigin& lo) {
     if (!lo.present) return false;
+    if (is_local_offline_root(lo.root)) return false;
     std::string s = lower_s(lo.status);
     return s == "expired" || s == "404" || s == "not_found" || s == "gone";
 }
@@ -131,14 +163,17 @@ std::string AvailabilityTags::joined(const char* sep) const {
     return s;
 }
 
-AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready) {
+AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready,
+                                      bool recorded) {
     AvailabilityTags t;
     t.offline = offline;
     t.partial = partial;
     t.live = is_live_origin_live(live_origin);
     t.expired = is_live_origin_expired(live_origin);
     t.offline_ready = offline_ready;
-    if (t.live && t.offline) t.primary = "LIVE + IMPORTED";
+    t.recorded = recorded;
+    if (t.recorded) t.primary = "RECORDED";
+    else if (t.live && t.offline) t.primary = "LIVE + IMPORTED";
     else if (t.live) t.primary = "LIVE";
     else if (t.offline) t.primary = "IMPORTED";
     if (!t.primary.empty()) t.tags.push_back(t.primary);
@@ -152,6 +187,8 @@ bool availability_matches_filter(const AvailabilityTags& t, int filter) {
         case 1: return t.live;
         case 2: return t.offline;
         case 3: return t.live && t.offline;
+        case 4:
+        case 6: return t.recorded;
         default: return true;
     }
 }
@@ -933,27 +970,6 @@ bool save_replay_meta(const ReplayMeta& m, std::string* err) {
     }
     if (m.has_map) j.set("map", JValue::integer(m.map));
     if (m.has_mode) j.set("mode", JValue::integer(m.mode));
-    // Optional creator metadata: absent by default, preserved/roundtripped when set.
-    if (!m.user_tags.empty()) {
-        JValue arr = JValue::make_array();
-        for (const auto& tag : m.user_tags)
-            if (!tag.empty()) arr.arr.push_back(JValue::string(tag));
-        if (!arr.arr.empty()) j.set("user_tags", std::move(arr));
-        else erase_key(j, "user_tags");
-    } else {
-        erase_key(j, "user_tags");
-    }
-    if (!m.notes.empty()) j.set("notes", JValue::string(m.notes));
-    else erase_key(j, "notes");
-    if (m.rating > 0) {
-        int r = m.rating > 5 ? 5 : (m.rating < 0 ? 0 : m.rating);
-        if (r > 0) j.set("rating", JValue::integer(r));
-        else erase_key(j, "rating");
-    } else {
-        erase_key(j, "rating");
-    }
-    if (!m.collection.empty()) j.set("collection", JValue::string(m.collection));
-    else erase_key(j, "collection");
     j.set("updated_utc", JValue::string(m.updated_utc.empty() ? now_iso() : m.updated_utc));
     if (m.partial) j.set("partial", JValue::boolean(true));
     else erase_key(j, "partial");
@@ -1035,39 +1051,6 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
             }
         }
         if (const JValue* v = j.get("updated_utc"); v && v->type == JValue::String) out.updated_utc = v->s;
-        if (const JValue* tags = j.get("user_tags"); tags && tags->type == JValue::Array) {
-            for (const auto& t : tags->arr) {
-                if (t.type != JValue::String) continue;
-                std::string s = t.s;
-                // trim ASCII whitespace; skip empty; dedupe preserving order; cap 64 tags.
-                size_t a = 0, b = s.size();
-                while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
-                while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
-                s = s.substr(a, b - a);
-                if (s.empty()) continue;
-                bool dup = false;
-                for (const auto& ex : out.user_tags)
-                    if (lower_s(ex) == lower_s(s)) {
-                        dup = true;
-                        break;
-                    }
-                if (!dup && out.user_tags.size() < 64) out.user_tags.push_back(s);
-            }
-        }
-        if (const JValue* v = j.get("notes"); v && v->type == JValue::String) out.notes = v->s;
-        if (const JValue* v = j.get("rating"); v && (v->type == JValue::Int || v->type == JValue::UInt || v->type == JValue::Double)) {
-            long long n = v->i64_or(0);
-            if (n < 0) n = 0;
-            if (n > 5) n = 5;
-            out.rating = (int)n;
-        }
-        if (const JValue* v = j.get("collection"); v && v->type == JValue::String) {
-            std::string s = v->s;
-            size_t a = 0, b = s.size();
-            while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
-            while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
-            out.collection = s.substr(a, b - a);
-        }
         if (const JValue* lo = j.get("live_origin"); lo && lo->type == JValue::Object) {
             LiveOrigin l;
             l.present = true;

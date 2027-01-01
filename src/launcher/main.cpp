@@ -13,7 +13,6 @@
 #include <string>
 #include <vector>
 
-#include "bulk_ops.h"
 #include "capture.h"
 #include "gui.h"
 #include "harvest.h"
@@ -258,13 +257,11 @@ void print_usage() {
         L"  iris.exe --harvest-live [--match ID] [--root URL] [--pid N] [--game PATH] [--out DIR]\n"
         L"                                  [--timeout S]\n"
         L"                                      scan live game + strict headless harvest (selected/first verified)\n"
-        L"  iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]\n"
-        L"                                      export finished local OpenWatch replays (no game/server needed)\n"
+        L"  iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force] [--match ID]\n"
+        L"                                      export NEW finished local OpenWatch replays (never overwrites library copies)\n"
         L"  iris.exe --list-replays [--out DIR] [--state-dir DIR] [--json]\n"
-        L"                                      migrate/list library folders + tags/availability (creates meta.json when missing)\n"
-        L"  iris.exe --set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE]\n"
-        L"                                  [--tags a,b] [--notes TEXT] [--rating 0..5] [--collection NAME]\n"
-        L"                                  [--clear-tags] [--clear-notes] [--clear-rating] [--clear-collection] [--json]\n"
+        L"                                      migrate/list library + store recordings, tags/career visibility (creates meta.json when missing)\n"
+        L"  iris.exe --set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]\n"
         L"                                      set display name and/or happened date (YYYY-MM-DD or \"YYYY-MM-DD HH:MM\", local)\n"
         L"  iris.exe --delete-replay <match> [--out DIR] [--state-dir DIR] [--allow-running]\n"
         L"                                      delete a library replay folder (and its Play Offline copy when stopped; partial keeps complete)\n"
@@ -721,8 +718,14 @@ int cli_scan_live(const CliArgs& a) {
         cli_err(L"[scan-live] error: " + utf8_to_wide(r.error) + L"\n");
         return 2;
     }
+    // Local Play Offline store roots are not a live game server: exclude such matches/tags.
+    std::vector<LiveMatch> live_matches;
+    for (const auto& m : r.matches) {
+        if (m.verified && is_local_offline_root(m.root)) continue;
+        live_matches.push_back(m);
+    }
     size_t verified = 0;
-    for (const auto& m : r.matches)
+    for (const auto& m : live_matches)
         if (m.verified) ++verified;
     // Library + offline-store presence for the same tags as the GUI.
     std::set<std::string> lib_matches;
@@ -767,7 +770,7 @@ int cli_scan_live(const CliArgs& a) {
         for (const auto& s : r.roots_observed) robs.arr.push_back(JValue::string(s));
         j.set("roots_observed", std::move(robs));
         JValue matches = JValue::make_array();
-        for (const auto& m : r.matches) {
+        for (const auto& m : live_matches) {
             JValue o = JValue::make_object();
             o.set("match_id", JValue::string(m.match_id));
             o.set("verified", JValue::boolean(m.verified));
@@ -808,7 +811,7 @@ int cli_scan_live(const CliArgs& a) {
         line += L")\n";
         cli_out(line);
     }
-    for (const auto& m : r.matches) {
+    for (const auto& m : live_matches) {
         std::wstring line = L"[scan-live] match " + utf8_to_wide(m.match_id) + L" " + utf8_to_wide(m.status);
         line += L" tags=[" + utf8_to_wide(scan_tags(m).joined()) + L"]";
         if (m.verified) {
@@ -821,7 +824,7 @@ int cli_scan_live(const CliArgs& a) {
         line += L" hits=" + std::to_wstring(m.memory_hits) + L"\n";
         cli_out(line);
     }
-    cli_out(L"[scan-live] total matches=" + std::to_wstring(r.matches.size()) + L" verified=" + std::to_wstring(verified) +
+    cli_out(L"[scan-live] total matches=" + std::to_wstring(live_matches.size()) + L" verified=" + std::to_wstring(verified) +
             L" roots=" + std::to_wstring(r.roots.size()) + L"\n");
     return 0;
 }
@@ -943,8 +946,14 @@ int cli_harvest_local(const CliArgs& a) {
     std::wstring out_arg = a.value(L"--out");
     std::wstring out = out_arg.empty() ? effective_export_dir(base, cfg) : resolve_path(base, out_arg);
     bool force = a.has(L"--force");
-    HarvestSummary hs =
-        harvest_local_replays(state, out, force, nullptr, [](const std::wstring& s) { cli_out(L"[harvest] " + s + L"\n"); });
+    std::string only_match = lower_s(wide_to_utf8(lower_w(a.value(L"--match"))));
+    if (!only_match.empty() && !is_match_id(only_match)) {
+        cli_err(L"[harvest] invalid --match id (expected 16hex-16hex): " + a.value(L"--match") + L"\n");
+        return 2;
+    }
+    HarvestSummary hs = harvest_local_replays(state, out, force, nullptr,
+                                              [](const std::wstring& s) { cli_out(L"[harvest] " + s + L"\n"); },
+                                              only_match);
     cli_out(L"[harvest] state_dir=" + hs.state_dir + L"\n");
     cli_out(L"[harvest] out_dir=" + hs.out_dir + L"\n");
     if (!hs.ok && !hs.error.empty()) cli_err(L"[harvest] error: " + utf8_to_wide(hs.error) + L"\n");
@@ -1023,8 +1032,25 @@ std::set<std::string> cli_offline_matches(const CliArgs& a, const std::wstring& 
     return set;
 }
 
-JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const std::set<std::string>& offline) {
+JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const std::set<std::string>& offline,
+                            const OfflineStoreInventory* store = nullptr, uint64_t account_id = 0) {
     bool offline_present = offline.count(lower_s(e.meta.match_id)) != 0;
+    const OfflineStoreEntry* sentry = nullptr;
+    if (store) {
+        std::string want = lower_s(e.meta.match_id);
+        for (const auto& se : store->entries) {
+            if (lower_s(se.match_id) != want) continue;
+            if (!sentry || (!sentry->healthy && se.healthy)) sentry = &se;
+        }
+    }
+    bool store_index_present = sentry != nullptr;
+    bool store_healthy = sentry && sentry->healthy;
+    if (!store && offline_present) {
+        store_index_present = true;
+        store_healthy = true;
+    }
+    CareerVisibility cv;
+    if (sentry && store) cv = compute_career_visibility(*sentry, store->entries, account_id);
     AvailabilityTags t = compute_availability(true, e.file.partial, e.meta.live_origin, offline_present);
     JValue o = JValue::make_object();
     o.set("match_id", JValue::string(e.meta.match_id));
@@ -1045,20 +1071,19 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
     o.set("manifest_path", JValue::string(wide_to_utf8(replay_manifest_path_for_entry(dir, e.file))));
     o.set("meta", JValue::string(wide_to_utf8(e.meta.meta_path)));
     o.set("meta_exists", JValue::boolean(e.meta.has_meta_file));
-    {
-        JValue tags = JValue::make_array();
-        for (const auto& t : e.meta.user_tags) tags.arr.push_back(JValue::string(t));
-        o.set("user_tags", std::move(tags));
-        o.set("notes", JValue::string(e.meta.notes));
-        o.set("rating", JValue::integer(e.meta.rating));
-        o.set("collection", JValue::string(e.meta.collection));
-    }
     if (e.meta.meta_invalid || e.meta.meta_unreadable) {
         o.set("meta_invalid", JValue::boolean(e.meta.meta_invalid));
         o.set("meta_unreadable", JValue::boolean(e.meta.meta_unreadable));
         o.set("meta_warning", JValue::string(e.meta.meta_error + " (original preserved; Repair Metadata required)"));
     }
     o.set("offline_ready", JValue::boolean(offline_present));
+    o.set("recorded", JValue::boolean(false));
+    o.set("in_library", JValue::boolean(true));
+    o.set("store_index_present", JValue::boolean(store_index_present));
+    o.set("store_healthy", JValue::boolean(store_healthy));
+    o.set("offline_healthy", JValue::boolean(store_healthy));
+    o.set("career_visible", JValue::boolean(cv.visible));
+    o.set("career_hidden_reason", JValue::string(cv.reason));
     o.set("tags", string_array(t.tags));
     o.set("primary_tag", JValue::string(t.primary));
     JValue av = JValue::make_object();
@@ -1067,8 +1092,12 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
     av.set("imported", JValue::boolean(t.offline));
     av.set("partial", JValue::boolean(t.partial));
     av.set("expired", JValue::boolean(t.expired));
+    av.set("recorded", JValue::boolean(t.recorded));
     av.set("offline_ready", JValue::boolean(t.offline_ready));
     av.set("offline_present", JValue::boolean(offline_present));
+    av.set("offline_healthy", JValue::boolean(store_healthy));
+    av.set("store_healthy", JValue::boolean(store_healthy));
+    av.set("career_visible", JValue::boolean(cv.visible));
     av.set("live_only", JValue::boolean(false));
     o.set("availability", std::move(av));
     if (e.meta.live_origin.present) {
@@ -1077,10 +1106,58 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
         lo.set("match_id", JValue::string(e.meta.live_origin.match_id));
         lo.set("last_seen_utc", JValue::string(e.meta.live_origin.last_seen_utc));
         lo.set("status", JValue::string(e.meta.live_origin.status));
+        lo.set("local", JValue::boolean(is_local_offline_root(e.meta.live_origin.root)));
         o.set("live_origin", std::move(lo));
+        o.set("live_origin_local", JValue::boolean(is_local_offline_root(e.meta.live_origin.root)));
     } else {
         o.set("live_origin", JValue::make_null());
+        o.set("live_origin_local", JValue::boolean(false));
     }
+    return o;
+}
+
+JValue store_recording_to_json(const OfflineStoreEntry& se, const OfflineStoreInventory& inv, uint64_t account_id) {
+    CareerVisibility cv = compute_career_visibility(se, inv.entries, account_id);
+    JValue o = JValue::make_object();
+    o.set("match_id", JValue::string(se.match_id));
+    std::string nm = "Recording " + (se.match_id.size() >= 8 ? se.match_id.substr(0, 8) : se.match_id);
+    o.set("name", JValue::string(nm));
+    o.set("file", JValue::string(se.file));
+    o.set("bytes", JValue::uinteger(se.bytes));
+    o.set("healthy", JValue::boolean(se.healthy));
+    o.set("start", JValue::string(se.start));
+    o.set("end", JValue::string(se.end));
+    o.set("seconds", JValue::real(se.seconds));
+    o.set("map", JValue::uinteger(se.map));
+    o.set("mode", JValue::uinteger(se.mode));
+    o.set("winner", JValue::integer(se.winner));
+    o.set("training", JValue::boolean(se.training));
+    o.set("source", JValue::string("recorded"));
+    o.set("recorded", JValue::boolean(true));
+    o.set("store_only", JValue::boolean(true));
+    o.set("in_library", JValue::boolean(false));
+    o.set("store_index_present", JValue::boolean(true));
+    o.set("store_healthy", JValue::boolean(se.healthy));
+    bool linked = false;
+    if (account_id != 0) {
+        for (const auto& p : se.players)
+            if (!p.bot && p.account == account_id) linked = true;
+    }
+    o.set("account_linked", JValue::boolean(linked));
+    JValue players = JValue::make_array();
+    for (const auto& p : se.players) {
+        JValue pj = JValue::make_object();
+        pj.set("account", JValue::uinteger(p.account));
+        pj.set("bot", JValue::boolean(p.bot));
+        players.arr.push_back(std::move(pj));
+    }
+    o.set("players", std::move(players));
+    o.set("pinned", JValue::boolean(cv.pinned));
+    JValue pins = JValue::make_array();
+    for (uint64_t a : se.pinned_by) pins.arr.push_back(JValue::uinteger(a));
+    o.set("pinned_by", std::move(pins));
+    o.set("career_visible", JValue::boolean(cv.visible));
+    o.set("career_hidden_reason", JValue::string(cv.reason));
     return o;
 }
 
@@ -1095,16 +1172,45 @@ int cli_list_replays(const CliArgs& a) {
         cli_err(L"[config] " + utf8_to_wide(cfg_err) + L" (using defaults)\n");
     }
     std::wstring dir = cli_export_dir(a, base, cfg);
+    if (a.value(L"--out").empty()) adopt_legacy_demo_imports(base, cfg, dir);
     auto entries = list_replay_entries(dir, true);
-    std::set<std::string> offline = cli_offline_matches(a, base);
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    OfflineStoreInventory store = read_offline_store(state);
+    std::set<std::string> offline;
+    for (const auto& se : store.entries)
+        if (se.healthy) offline.insert(lower_s(se.match_id));
+    const uint64_t account_id = account_id_from_name(cfg.account);
+    std::set<std::string> lib_ids;
+    for (const auto& e : entries) lib_ids.insert(lower_s(e.meta.match_id));
+    std::vector<const OfflineStoreEntry*> store_only;
+    {
+        std::set<std::string> seen;
+        for (const auto& se : store.entries) {
+            if (!se.healthy) continue;
+            std::string id = lower_s(se.match_id);
+            if (lib_ids.count(id) || seen.count(id)) continue;
+            seen.insert(id);
+            store_only.push_back(&se);
+        }
+    }
     bool json_out = a.has(L"--json");
     if (json_out) {
         JValue j = JValue::make_object();
         j.set("out_dir", JValue::string(wide_to_utf8(dir)));
         j.set("count", JValue::uinteger(entries.size()));
+        j.set("account", JValue::string(wide_to_utf8(cfg.account)));
+        j.set("account_id", JValue::uinteger(account_id));
+        j.set("store_index_exists", JValue::boolean(store.index_exists));
+        j.set("store_index_parsed", JValue::boolean(store.index_parsed));
         JValue arr = JValue::make_array();
-        for (const auto& e : entries) arr.arr.push_back(replay_entry_to_json(dir, e, offline));
+        for (const auto& e : entries)
+            arr.arr.push_back(replay_entry_to_json(dir, e, offline, &store, account_id));
         j.set("replays", std::move(arr));
+        JValue sr = JValue::make_array();
+        for (const OfflineStoreEntry* se : store_only)
+            sr.arr.push_back(store_recording_to_json(*se, store, account_id));
+        j.set("store_recordings", std::move(sr));
         cli_out_utf8(json_dump(j, 1) + "\n");
         return 0;
     }
@@ -1122,6 +1228,18 @@ int cli_list_replays(const CliArgs& a) {
         if (e.meta.live_origin.present) line += L" live_origin=" + utf8_to_wide(e.meta.live_origin.status);
         if (e.meta.meta_invalid || e.meta.meta_unreadable)
             line += L" meta_warning=\"" + utf8_to_wide(e.meta.meta_error) + L" (preserved)\"";
+        cli_out(line + L"\n");
+    }
+    cli_out(L"[replays] store_recordings count=" + std::to_wstring(store_only.size()) + L"\n");
+    for (const OfflineStoreEntry* se : store_only) {
+        CareerVisibility cv = compute_career_visibility(*se, store.entries, account_id);
+        std::string nm = "Recording " + (se->match_id.size() >= 8 ? se->match_id.substr(0, 8) : se->match_id);
+        std::wstring line = L"[replays] recorded match=" + utf8_to_wide(se->match_id) + L" name=\"" +
+                            utf8_to_wide(nm) + L"\" tags=[RECORDED] file=" + utf8_to_wide(se->file) + L" start=" +
+                            utf8_to_wide(se->start) + L" end=" + utf8_to_wide(se->end) +
+                            wfmt(L" seconds=%.3f", se->seconds) + L" bytes=" + std::to_wstring(se->bytes) +
+                            L" career=" + (cv.visible ? std::wstring(L"visible")
+                                                       : (L"hidden:" + utf8_to_wide(cv.reason)));
         cli_out(line + L"\n");
     }
     return 0;
@@ -1178,45 +1296,6 @@ int cli_set_replay_meta(const CliArgs& a) {
         if (parse_datetime_to_epoch(iso, false, ep, perr)) m.happened_epoch = ep;
         changed = true;
     }
-    if (a.has(L"--tags")) {
-        m.user_tags = split_tags_csv(a.value(L"--tags"));
-        changed = true;
-    }
-    if (a.has(L"--clear-tags")) {
-        m.user_tags.clear();
-        changed = true;
-    }
-    if (a.has(L"--notes")) {
-        m.notes = wide_to_utf8(a.value(L"--notes"));
-        changed = true;
-    }
-    if (a.has(L"--clear-notes")) {
-        m.notes.clear();
-        changed = true;
-    }
-    if (a.has(L"--rating")) {
-        std::wstring rv = trim_w(a.value(L"--rating"));
-        wchar_t* end = nullptr;
-        long n = rv.empty() ? -1 : wcstol(rv.c_str(), &end, 10);
-        if (rv.empty() || end == rv.c_str() || *end != 0 || n < 0 || n > 5) {
-            cli_err(L"[set-replay-meta] --rating must be an integer 0..5\n");
-            return 2;
-        }
-        m.rating = (int)n;
-        changed = true;
-    }
-    if (a.has(L"--clear-rating")) {
-        m.rating = 0;
-        changed = true;
-    }
-    if (a.has(L"--collection")) {
-        m.collection = wide_to_utf8(a.value(L"--collection"));
-        changed = true;
-    }
-    if (a.has(L"--clear-collection")) {
-        m.collection.clear();
-        changed = true;
-    }
     if (changed || !m.has_meta_file) {
         m.updated_utc = now_iso();
         if (!save_replay_meta(m, &err)) {
@@ -1229,8 +1308,14 @@ int cli_set_replay_meta(const CliArgs& a) {
     re.file = ef;
     re.meta = m;
     if (a.has(L"--json")) {
-        std::set<std::string> offline = cli_offline_matches(a, base);
-        cli_out_utf8(json_dump(replay_entry_to_json(dir, re, offline), 1) + "\n");
+        std::wstring state_arg = a.value(L"--state-dir");
+        std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+        OfflineStoreInventory store = read_offline_store(state);
+        std::set<std::string> offline;
+        for (const auto& se : store.entries)
+            if (se.healthy) offline.insert(lower_s(se.match_id));
+        uint64_t account_id = account_id_from_name(cfg.account);
+        cli_out_utf8(json_dump(replay_entry_to_json(dir, re, offline, &store, account_id), 1) + "\n");
     } else {
         cli_out(L"[set-replay-meta] ok match=" + utf8_to_wide(m.match_id) + L" name=\"" + m.display_name +
                 L"\" happened_at=" + m.happened_at + L" local=\"" + local_display_from_iso(m.happened_at) + L"\" meta=" +
@@ -1911,6 +1996,15 @@ int cli_print_play_command(const CliArgs& a) {
     ports.set("replays", JValue::integer(po.replays));
     ports.set("ingest", JValue::integer(po.ingest));
     root.set("openwatch_ports", std::move(ports));
+    root.set("play_21_9", JValue::boolean(cfg.play_21_9));
+    root.set("play_21_9_settings_ini", JValue::string(wide_to_utf8(overwatch_settings_ini_path())));
+    {
+        RenderScaleCheck rscale = check_render_scale_100();
+        root.set("render_scale_100", JValue::boolean(rscale.ok));
+        root.set("render_scale_value", JValue::real(rscale.value));
+        root.set("render_scale_check", JValue::string(rscale.ok ? std::string("ok (100% render scale)")
+                                                               : wide_to_utf8(rscale.error)));
+    }
     root.set("play_command", JValue::string(wide_to_utf8(build_play_command(base, cfg))));
     JValue owp = JValue::make_array();
     for (DWORD p : find_processes(L"openwatch.exe")) owp.arr.push_back(JValue::uinteger(p));

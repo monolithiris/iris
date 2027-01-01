@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <map>
 #include <mutex>
 
@@ -581,6 +582,61 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
     return res;
 }
 
+LegacyAdoptResult adopt_legacy_demo_imports(const std::wstring& base, const Config& cfg, const std::wstring& lib_dir) {
+    LegacyAdoptResult res;
+    // Legacy overlay library lived in <Documents>\demos (imported/, root, custom
+    // folders). Skip downloaded/ (auto-mirrored ReplayArchive copies) and
+    // exported/ (duplicate copies) so consolidation does not resurrect duplicates.
+    // Only resolve the sibling Documents\demos for the standard
+    // <Documents>\Overwatch\<home> layout; custom home roots never scan elsewhere.
+    namespace fs = std::filesystem;
+    const fs::path base_path(base);
+    const fs::path parent = base_path.parent_path();
+    if (lower_w(parent.filename().wstring()) != L"overwatch") return res;
+    const fs::path docs_path = parent.parent_path();
+    if (docs_path.empty()) return res;
+    const fs::path demos_path = docs_path / L"demos";
+    if (!dir_exists(demos_path.wstring())) return res;
+    res.legacy_dir = demos_path.wstring();
+    res.dir_present = true;
+    std::vector<std::wstring> files;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(demos_path, fs::directory_options::skip_permission_denied, ec),
+         end; !ec && it != end; it.increment(ec)) {
+        std::error_code fec;
+        if (!it->is_regular_file(fec)) continue;
+        const std::wstring p = it->path().wstring();
+        const std::wstring fn = it->path().filename().wstring();
+        if (!ends_with_icase_w(fn, L".prp")) continue;
+        if (lower_w(fn).find(L".partial") != std::wstring::npos) continue;
+        std::error_code rec;
+        const fs::path rel = fs::relative(it->path(), demos_path, rec);
+        if (!rec && !rel.empty()) {
+            const std::wstring top = lower_w(rel.begin()->wstring());
+            if (top == L"downloaded" || top == L"exported") continue;
+        }
+        files.push_back(p);
+    }
+    std::sort(files.begin(), files.end(), [](const std::wstring& a, const std::wstring& b) {
+        return lower_w(a) < lower_w(b);
+    });
+    for (const auto& p : files) {
+        ++res.scanned;
+        AddDemoOptions opt;  // defaults: name/date derived from file + .prp header
+        AddDemoResult r = add_demo_to_library(lib_dir, p, opt, base, cfg);
+        if (r.ok && r.duplicate_identical) {
+            ++res.existed;
+        } else if (r.ok) {
+            ++res.imported;
+            res.imported_paths.push_back(r.prp_path);
+        } else {
+            ++res.skipped;
+            if (res.error.empty()) res.error = r.error.empty() ? std::string("skipped") : r.error;
+        }
+    }
+    return res;
+}
+
 // ===========================================================================
 // Export Bundle
 // ===========================================================================
@@ -1036,36 +1092,165 @@ bool offline_entry_file_healthy(const std::wstring& replays_dir, const JValue& e
     return true;
 }
 
+std::string offline_json_string(const JValue& e, const char* key) {
+    const JValue* v = e.get(key);
+    if (v && v->type == JValue::String) return v->s;
+    return std::string();
+}
+
+int offline_json_int(const JValue& e, const char* key, int fallback = 0) {
+    const JValue* v = e.get(key);
+    if (!v) return fallback;
+    if (v->type == JValue::Int) return (int)v->i;
+    if (v->type == JValue::UInt) return (int)v->u;
+    return fallback;
+}
+
+OfflineStoreInventory read_store_inventory(const std::wstring& state_dir) {
+    OfflineStoreInventory inv;
+    std::wstring replays_dir = join_path(join_path(state_dir, L"local"), L"replays");
+    inv.index_path = join_path(replays_dir, L"index.json");
+    inv.index_exists = file_exists(inv.index_path);
+    if (!inv.index_exists) return inv;
+    std::string raw;
+    if (!read_file(inv.index_path, raw)) {
+        inv.error = "cannot read " + wide_to_utf8(inv.index_path);
+        return inv;
+    }
+    raw = strip_bom_copy(raw);
+    JValue j;
+    std::string perr;
+    if (!json_parse(raw, j, perr) || j.type != JValue::Object) {
+        inv.error = "index.json is not valid JSON" + (perr.empty() ? std::string() : ": " + perr);
+        return inv;
+    }
+    const JValue* replays = j.get("replays");
+    if (!replays || replays->type != JValue::Array) {
+        inv.error = "index.json 'replays' is not a list";
+        return inv;
+    }
+    inv.index_parsed = true;
+    inv.total_entries = replays->arr.size();
+    for (const auto& e : replays->arr) {
+        if (e.type != JValue::Object) continue;
+        std::string mid;
+        if (!entry_match_id(e, mid)) continue;
+        OfflineStoreEntry ent;
+        ent.match_id = mid;
+        ent.file = offline_json_string(e, "file");
+        if (const JValue* b = e.get("bytes")) u64_of(b, ent.bytes);
+        ent.healthy = offline_entry_file_healthy(replays_dir, e);
+        ent.start = offline_json_string(e, "start");
+        ent.end = offline_json_string(e, "end");
+        if (!ent.start.empty()) parse_datetime_to_epoch(utf8_to_wide(ent.start), true, ent.start_epoch, perr);
+        if (!ent.end.empty()) parse_datetime_to_epoch(utf8_to_wide(ent.end), true, ent.end_epoch, perr);
+        if (const JValue* s = e.get("seconds")) ent.seconds = s->dbl_or(0.0);
+        if (const JValue* m = e.get("map")) u64_of(m, ent.map);
+        if (const JValue* m = e.get("mode")) u64_of(m, ent.mode);
+        ent.winner = offline_json_int(e, "winner", 0);
+        ent.training = ent.mode == 0x0230000000000018ull || ent.mode == 0x0230000000000019ull;
+        if (const JValue* players = e.get("players"); players && players->type == JValue::Array) {
+            for (const auto& pv : players->arr) {
+                if (pv.type != JValue::Object) continue;
+                StorePlayerInfo pi;
+                if (const JValue* a = pv.get("account")) u64_of(a, pi.account);
+                if (const JValue* b = pv.get("bot"); b && b->type == JValue::Bool) pi.bot = b->b;
+                ent.players.push_back(pi);
+            }
+        }
+        if (const JValue* pins = e.get("pinned_by"); pins && pins->type == JValue::Array) {
+            for (const auto& pv : pins->arr) {
+                uint64_t id = 0;
+                if (u64_of(&pv, id)) ent.pinned_by.push_back(id);
+            }
+        }
+        inv.entries.push_back(std::move(ent));
+    }
+    return inv;
+}
+
 bool offline_index_ids(const std::wstring& state_dir, std::set<std::string>& all_ids, std::set<std::string>& healthy_ids,
                        bool* index_ok) {
     all_ids.clear();
     healthy_ids.clear();
-    std::wstring replays_dir = join_path(join_path(state_dir, L"local"), L"replays");
-    std::wstring index_path = join_path(replays_dir, L"index.json");
-    if (index_ok) *index_ok = false;
-    if (!file_exists(index_path)) {
-        if (index_ok) *index_ok = true;
-        return false;
-    }
-    std::string raw;
-    if (!read_file(index_path, raw)) return false;
-    raw = strip_bom_copy(raw);
-    JValue j;
-    std::string perr;
-    if (!json_parse(raw, j, perr) || j.type != JValue::Object) return false;
-    const JValue* replays = j.get("replays");
-    if (!replays || replays->type != JValue::Array) return false;
-    if (index_ok) *index_ok = true;
-    for (const auto& e : replays->arr) {
-        std::string mid;
-        if (!entry_match_id(e, mid)) continue;
-        all_ids.insert(mid);
-        if (offline_entry_file_healthy(replays_dir, e)) healthy_ids.insert(mid);
+    OfflineStoreInventory inv = read_store_inventory(state_dir);
+    if (index_ok) *index_ok = !inv.index_exists || inv.index_parsed;
+    bool ok = inv.index_exists && inv.index_parsed;
+    if (!ok) return false;
+    for (const auto& e : inv.entries) {
+        all_ids.insert(e.match_id);
+        if (e.healthy) healthy_ids.insert(e.match_id);
     }
     return true;
 }
 
 }  // namespace
+
+OfflineStoreInventory read_offline_store(const std::wstring& state_dir) {
+    return read_store_inventory(state_dir);
+}
+
+uint64_t account_id_from_name(const std::wstring& account_name) {
+    std::string s = wide_to_utf8(account_name);
+    size_t a = 0, b = s.size();
+    auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (a < b && ws(s[a])) ++a;
+    while (b > a && ws(s[b - 1])) --b;
+    if (a == b) return 0;
+    return openwatch_account_id(s.substr(a, b - a));
+}
+
+CareerVisibility compute_career_visibility(const OfflineStoreEntry& entry,
+                                           const std::vector<OfflineStoreEntry>& all_entries,
+                                           uint64_t account_id) {
+    CareerVisibility cv;
+    cv.training = entry.training;
+    auto has_account = [&](const OfflineStoreEntry& e) {
+        if (account_id == 0) return false;
+        for (const auto& p : e.players)
+            if (!p.bot && p.account == account_id) return true;
+        return false;
+    };
+    cv.pinned = account_id != 0 &&
+                std::find(entry.pinned_by.begin(), entry.pinned_by.end(), account_id) != entry.pinned_by.end();
+    cv.linked = has_account(entry);
+    if (!entry.healthy) {
+        cv.reason = "store copy is missing or damaged";
+        return cv;
+    }
+    if (cv.pinned) {
+        cv.visible = true;
+        return cv;
+    }
+    if (entry.training) {
+        cv.reason = "training mode is not listed in Career";
+        return cv;
+    }
+    if (account_id == 0) {
+        cv.reason = "no account configured";
+        return cv;
+    }
+    if (!cv.linked) {
+        cv.reason = "not linked to this account";
+        return cv;
+    }
+    // Newest 10 linked non-training healthy entries by end desc (file asc tiebreak),
+    // matching OpenWatch Store.Recent. Pinned entries were returned above.
+    int before = 0;
+    for (const auto& e : all_entries) {
+        if (!e.healthy || e.training) continue;
+        if (!has_account(e)) continue;
+        if (e.end_epoch > entry.end_epoch || (e.end_epoch == entry.end_epoch && e.file < entry.file)) ++before;
+    }
+    cv.recent_rank = before + 1;
+    if (cv.recent_rank <= 10) {
+        cv.visible = true;
+        cv.in_top10 = true;
+    } else {
+        cv.reason = "older than the 10 newest matches for this account";
+    }
+    return cv;
+}
 
 bool offline_store_matches(const std::wstring& state_dir, std::set<std::string>& out, bool* index_ok) {
     out.clear();
@@ -1322,9 +1507,7 @@ void append_sync_log(const std::wstring& base, const std::string& line) {
 
 SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const Config& cfg,
                                                 const std::wstring& state_dir, const std::wstring& lib_dir,
-                                                bool check_running, const std::wstring& account,
-                                                std::function<void(int, int, const std::wstring&)> progress,
-                                                std::function<bool()> cancel) {
+                                                bool check_running, const std::wstring& account) {
     SyncOfflineResult res;
     std::wstring state = state_dir.empty() ? runtime_paths(base).state_dir : state_dir;
     if (check_running && offline_store_server_running(state)) {
@@ -1340,20 +1523,13 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
         }
         return res;
     }
+    // Adopt any legacy overlay-imported recordings before syncing (originals are
+    // left untouched; identical existing entries are no-ops).
+    adopt_legacy_demo_imports(base, cfg, lib_dir);
     migrate_replay_library(lib_dir, nullptr, nullptr);
     auto entries = list_replay_entries(lib_dir, false);
     std::wstring acct = account.empty() ? cfg.account : account;
-    int sync_total = (int)entries.size();
-    int sync_done = 0;
     for (const auto& e : entries) {
-        if (cancel && cancel()) {
-            res.cancelled = true;
-            res.ok = false;
-            if (res.error.empty()) res.error = "sync cancelled";
-            break;
-        }
-        if (progress) progress(sync_done, sync_total, L"Syncing " + e.meta.display_name);
-        ++sync_done;
         if (e.file.partial) {
             ++res.skipped_partial;
             continue;
@@ -1406,9 +1582,8 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
             if (res.error.empty()) res.error = mid + ": " + (ar.error.empty() ? std::string("native import failed") : ar.error);
         }
     }
-    res.ok = (res.failed == 0) && !res.cancelled;
-    if (progress) progress(sync_done, sync_total, L"Sync finished");
-    if (res.added > 0 || res.failed > 0 || res.skipped_running || res.cancelled) {
+    res.ok = (res.failed == 0);
+    if (res.added > 0 || res.failed > 0 || res.skipped_running) {
         std::string line = "sync state=" + wide_to_utf8(state) + " lib=" + wide_to_utf8(lib_dir) +
                            " added=" + std::to_string(res.added) + " repaired=" + std::to_string(res.repaired) +
                            " already=" + std::to_string(res.already) +

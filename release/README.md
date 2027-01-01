@@ -95,7 +95,6 @@ no admin/drivers/services, `/GAMEEXE=` writes a minimal `config.json` only when 
 | `--game-exe PATH` | Bake `game_path` into the payload `config.json` (copied on fresh install; preserved by uninstall) |
 | `--payload-dir DIR` | Use an already assembled payload |
 | `--staging-dir DIR` / `--dist-dir DIR` | Override staging / output folders (`dist` is cleaned before each build) |
-| `--keep-staging` | Build/validate a fresh payload in a temp sibling, then preserve any existing `<staging>\payload` as `payload.keep`/`payload.keep-2` before installing the new payload; failed builds leave the old tree untouched |
 | `--no-portable` / `--no-installer` | Skip the portable zip / Inno Setup build (checksums/notes only list built assets) |
 | `--iscc PATH` / `--inno-dir DIR` | Explicit Inno Setup compiler or install directory |
 | `--ensure-inno` | Locate or install Inno Setup only (does not build artifacts) |
@@ -127,10 +126,7 @@ Dear ImGui MIT and MinHook BSD-2 notices and the Microsoft redistributable notic
 MSVC runtime DLLs `overlay\msvcp140.dll`, `overlay\vcruntime140.dll`, `overlay\vcruntime140_1.dll`).
 The overlay DLL and MSVC runtime DLLs are required: `prepare_payload.py` fails clearly if any is
 missing, records them in `payload-manifest.json`, and payload validation allows only `ow2_overlay.dll`,
-`NOTICE.txt`, `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` under `overlay\`.
-Assembled and external (`--payload-dir`) payloads are validated against the same required-file
-set (launcher, OpenWatch exe/dll/data schemas/licenses/CREDITS, and all five overlay files),
-so an incomplete external payload is rejected before packaging. No Python
+`NOTICE.txt`, `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` under `overlay\`. No Python
 runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was
 requested; a payload `config.json` is copied on fresh installs and preserved by uninstall) is
 bundled. Project code is covered by the repository `LICENSE`; OpenWatch and overlay third-party

@@ -552,41 +552,55 @@ LiveScanResult scan_live_replays(const LiveScanOptions& opt) {
         m.manifest_ref = mc.mref;
         bool saw_404 = false;
         std::string last_err;
+        bool verified_via_local = false;
         std::wstring wmid = utf8_to_wide(mc.id);
-        for (const auto& r : res.roots) {
-            if (cancelled()) break;
-            std::wstring url = r.url + L"r/" + wmid + L"/manifest.json";
-            int probe_ms = opt.probe_timeout_ms > 0 ? opt.probe_timeout_ms : 3000;
-            HttpGetOptions ho;
-            ho.timeout_ms = probe_ms;
-            ho.hard_deadline_tick = GetTickCount64() + (ULONGLONG)probe_ms;
-            ho.cancel = opt.cancel;
-            HttpResult hr = http_get_ex(url, ho);
-            if (hr.ok) {
-                ManifestInfo mi = parse_manifest_info(hr.body, mc.id);
-                if (mi.ok) {
-                    m.verified = true;
-                    m.status = "verified";
-                    m.root = wide_to_utf8(r.url);
-                    m.chunks = mi.chunks;
-                    m.wire_bytes = mi.wire_bytes;
-                    m.duration_s = mi.duration_s;
-                    m.build = mi.build;
-                    m.map = mi.map;
-                    m.mode = mi.mode;
-                    m.error.clear();
-                    break;
+        // Probe non-local roots first; local Play Offline roots are only probed to detect
+        // (and then exclude) store content, never reported as live matches.
+        for (int pass = 0; pass < 2 && !m.verified; ++pass) {
+            const bool local_pass = pass == 1;
+            for (const auto& r : res.roots) {
+                if (cancelled()) break;
+                const std::string root_utf8 = wide_to_utf8(r.url);
+                const bool is_local = is_local_offline_root(root_utf8);
+                if (is_local != local_pass) continue;
+                std::wstring url = r.url + L"r/" + wmid + L"/manifest.json";
+                int probe_ms = opt.probe_timeout_ms > 0 ? opt.probe_timeout_ms : 3000;
+                HttpGetOptions ho;
+                ho.timeout_ms = probe_ms;
+                ho.hard_deadline_tick = GetTickCount64() + (ULONGLONG)probe_ms;
+                ho.cancel = opt.cancel;
+                HttpResult hr = http_get_ex(url, ho);
+                if (hr.ok) {
+                    ManifestInfo mi = parse_manifest_info(hr.body, mc.id);
+                    if (mi.ok) {
+                        m.verified = true;
+                        m.status = "verified";
+                        m.root = root_utf8;
+                        m.chunks = mi.chunks;
+                        m.wire_bytes = mi.wire_bytes;
+                        m.duration_s = mi.duration_s;
+                        m.build = mi.build;
+                        m.map = mi.map;
+                        m.mode = mi.mode;
+                        m.error.clear();
+                        verified_via_local = is_local;
+                        break;
+                    }
+                    last_err = "invalid manifest: " + mi.error;
+                } else {
+                    if (hr.status == 404) saw_404 = true;
+                    last_err = hr.error.empty() ? ("HTTP " + std::to_string(hr.status)) : hr.error;
                 }
-                last_err = "invalid manifest: " + mi.error;
-            } else {
-                if (hr.status == 404) saw_404 = true;
-                last_err = hr.error.empty() ? ("HTTP " + std::to_string(hr.status)) : hr.error;
             }
         }
         if (cancelled()) {
             res.cancelled = true;
             res.error = "cancelled";
             return res;
+        }
+        if (verified_via_local) {
+            // Local Play Offline store recording (Career content), not a live server match.
+            continue;
         }
         if (!m.verified) {
             m.status = saw_404 ? "expired" : "unreachable";

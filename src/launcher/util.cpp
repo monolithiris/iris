@@ -200,6 +200,15 @@ std::wstring join_path(const std::wstring& a, const std::wstring& b) {
     return a + L"\\" + b;
 }
 
+std::wstring known_documents_dir() {
+    wchar_t docs[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs)) && docs[0]) return docs;
+    wchar_t up[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"USERPROFILE", up, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) return join_path(up, L"Documents");
+    return std::wstring();
+}
+
 bool is_abs_path(const std::wstring& p) {
     if (p.size() >= 3 && (p[0] == L'\\' || p[0] == L'/') && p[1] == p[0]) return true;
     if (p.size() >= 2 && p[1] == L':') return true;

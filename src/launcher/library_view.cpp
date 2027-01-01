@@ -14,6 +14,7 @@ const char* library_filter_name(LibraryFilter f) {
         case LibraryFilter::Partial: return "Partial";
         case LibraryFilter::Expired: return "Expired";
         case LibraryFilter::LiveImported: return "Live + Imported";
+        case LibraryFilter::Recorded: return "Recorded";
         case LibraryFilter::All:
         default: return "All";
     }
@@ -40,6 +41,7 @@ std::string library_filter_key(LibraryFilter f) {
         case LibraryFilter::Partial: return "partial";
         case LibraryFilter::Expired: return "expired";
         case LibraryFilter::LiveImported: return "live_imported";
+        case LibraryFilter::Recorded: return "recorded";
         case LibraryFilter::All:
         default: return "all";
     }
@@ -66,6 +68,7 @@ LibraryFilter library_filter_from_string(const std::string& s) {
     if (l == "partial") return LibraryFilter::Partial;
     if (l == "expired") return LibraryFilter::Expired;
     if (l == "live_imported" || l == "live+imported" || l == "live+imported") return LibraryFilter::LiveImported;
+    if (l == "recorded") return LibraryFilter::Recorded;
     return LibraryFilter::All;
 }
 
@@ -118,19 +121,11 @@ std::wstring item_haystack(const LibraryViewItem& it) {
         h += L" ";
         h += compact;
     }
-    if (it.has_map) {
-        h += L" map:" + std::to_wstring(it.map) + L" " + std::to_wstring(it.map);
-        if (!it.map_name.empty()) h += L" " + library_key_norm(it.map_name);
-    }
-    if (it.has_mode) {
-        h += L" mode:" + std::to_wstring(it.mode) + L" " + std::to_wstring(it.mode);
-        if (!it.mode_name.empty()) h += L" " + library_key_norm(it.mode_name);
-    }
+    if (it.has_map) h += L" map:" + std::to_wstring(it.map) + L" " + std::to_wstring(it.map);
+    if (it.has_mode) h += L" mode:" + std::to_wstring(it.mode) + L" " + std::to_wstring(it.mode);
+    if (it.recorded) h += L" recorded";
     if (!it.source.empty()) h += L" " + library_key_norm(utf8_to_wide(it.source));
-    if (!it.collection.empty()) h += L" " + library_key_norm(utf8_to_wide(it.collection));
-    for (const auto& tag : it.user_tags) h += L" " + library_key_norm(utf8_to_wide(tag));
-    if (!it.notes.empty()) h += L" " + library_key_norm(utf8_to_wide(it.notes));
-    if (it.rating > 0) h += L" rating:" + std::to_wstring(it.rating) + L" " + std::to_wstring(it.rating) + L"star";
+    if (!it.store_file.empty()) h += L" " + library_key_norm(utf8_to_wide(it.store_file));
     h += L" ";
     h += library_key_norm(it.key);
     h += L" ";
@@ -175,19 +170,9 @@ bool library_item_matches_filter(const LibraryViewItem& item, LibraryFilter filt
         case LibraryFilter::Partial: return item.partial;
         case LibraryFilter::Expired: return item.expired;
         case LibraryFilter::LiveImported: return item.live && item.imported;
+        case LibraryFilter::Recorded: return item.recorded;
         default: return true;
     }
-}
-
-std::vector<int> library_filter_counts(const std::vector<LibraryViewItem>& items, const std::wstring& search) {
-    std::vector<int> counts(6, 0);
-    for (const auto& it : items) {
-        if (!library_item_matches_search(it, search)) continue;
-        for (int f = 0; f <= 5; ++f) {
-            if (library_item_matches_filter(it, (LibraryFilter)f)) counts[(size_t)f]++;
-        }
-    }
-    return counts;
 }
 
 std::vector<size_t> library_view_filter(const std::vector<LibraryViewItem>& items, const std::wstring& search,
@@ -273,24 +258,6 @@ void LibrarySelectionState::select_single(const std::wstring& key) {
     if (!key.empty()) selected_keys.insert(library_key_norm(key));
 }
 
-void LibrarySelectionState::toggle(const std::wstring& key) {
-    if (key.empty()) return;
-    std::wstring norm = library_key_norm(key);
-    if (selected_keys.count(norm)) {
-        selected_keys.erase(norm);
-        if (library_key_norm(selected_key) == norm) selected_key.clear();
-    } else {
-        selected_keys.insert(norm);
-        selected_key = key;
-    }
-}
-
-void LibrarySelectionState::add(const std::wstring& key) {
-    if (key.empty()) return;
-    selected_keys.insert(library_key_norm(key));
-    if (selected_key.empty() || !selected_keys.count(library_key_norm(selected_key))) selected_key = key;
-}
-
 void LibrarySelectionState::clear() {
     selected_key.clear();
     selected_keys.clear();
@@ -298,92 +265,6 @@ void LibrarySelectionState::clear() {
 
 bool LibrarySelectionState::is_selected(const std::wstring& key) const {
     return selected_keys.count(library_key_norm(key)) != 0;
-}
-
-void library_selection_click(LibrarySelectionState& sel, const std::wstring& key,
-                             const std::vector<std::wstring>& visible_keys, bool ctrl, bool shift,
-                             std::wstring& anchor_key) {
-    if (key.empty()) return;
-    if (shift && !visible_keys.empty()) {
-        int anchor_idx = -1, click_idx = -1;
-        std::wstring want_anchor = library_key_norm(!anchor_key.empty() ? anchor_key : sel.selected_key);
-        std::wstring want_click = library_key_norm(key);
-        for (size_t i = 0; i < visible_keys.size(); ++i) {
-            std::wstring k = library_key_norm(visible_keys[i]);
-            if (!want_anchor.empty() && k == want_anchor) anchor_idx = (int)i;
-            if (k == want_click) click_idx = (int)i;
-        }
-        if (click_idx < 0) return;
-        if (anchor_idx < 0) anchor_idx = click_idx;
-        int lo = std::min(anchor_idx, click_idx), hi = std::max(anchor_idx, click_idx);
-        if (!ctrl) sel.selected_keys.clear();
-        for (int i = lo; i <= hi; ++i) sel.selected_keys.insert(library_key_norm(visible_keys[(size_t)i]));
-        sel.selected_key = key;
-        if (anchor_key.empty()) anchor_key = visible_keys[(size_t)anchor_idx];
-        return;
-    }
-    if (ctrl) {
-        bool was_selected = sel.is_selected(key);
-        sel.toggle(key);
-        if (!was_selected) {
-            sel.selected_key = key;
-            anchor_key = key;
-        } else if (sel.selected_key.empty() && !sel.selected_keys.empty()) {
-            sel.selected_key = key;
-        }
-        return;
-    }
-    sel.select_single(key);
-    anchor_key = key;
-}
-
-void library_selection_select_all_visible(LibrarySelectionState& sel, const std::vector<std::wstring>& visible_keys) {
-    for (const auto& k : visible_keys)
-        if (!k.empty()) sel.selected_keys.insert(library_key_norm(k));
-    if (sel.selected_key.empty() || !sel.selected_keys.count(library_key_norm(sel.selected_key))) {
-        for (const auto& k : visible_keys)
-            if (sel.selected_keys.count(library_key_norm(k))) {
-                sel.selected_key = k;
-                break;
-            }
-    }
-}
-
-double clamp_library_split_ratio(double ratio, double content_width) {
-    double w = content_width > 1.0 ? content_width : 1.0;
-    double base = w - 10.0;  // gap between list and details
-    if (!(ratio > 0.0)) ratio = 0.46;
-    double left = ratio * base;
-    double max_left = base - 240.0;  // min details width
-    double min_left = 220.0;         // min list width
-    if (max_left < min_left) {
-        // Very narrow content: split evenly if min sizes cannot both be honored.
-        double clamped = 0.5;
-        return clamped;
-    }
-    if (left < min_left) left = min_left;
-    if (left > max_left) left = max_left;
-    double r = left / base;
-    if (r < 0.20) r = 0.20;
-    if (r > 0.75) r = 0.75;
-    return r;
-}
-
-double library_split_left_width(double content_width, double ratio) {
-    double w = content_width > 1.0 ? content_width : 1.0;
-    double base = w - 10.0;
-    if (base <= 0.0) return std::max(1.0, w * 0.46);
-    double r = clamp_library_split_ratio(ratio, content_width);
-    double left = r * base;
-    double max_left = base - 240.0;
-    double min_left = 220.0;
-    if (max_left >= min_left) {
-        if (left < min_left) left = min_left;
-        if (left > max_left) left = max_left;
-    } else {
-        left = base * 0.5;
-    }
-    return left;
 }
 
 void LibrarySelectionState::prune(const std::vector<std::wstring>& visible_keys) {

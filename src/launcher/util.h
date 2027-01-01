@@ -36,6 +36,7 @@ std::wstring resolve_runtime_home(const std::wstring& exe_dir_path, const std::w
                                   const std::wstring& env_iris, const std::wstring& default_home);
 std::wstring repo_dir();  // source/build repo: IRIS_REPO, exe dir / its parent if bin, or C:\iris
 std::wstring join_path(const std::wstring& a, const std::wstring& b);
+std::wstring known_documents_dir();  // CSIDL_PERSONAL fallback USERPROFILE\Documents
 std::wstring parent_dir(const std::wstring& path);
 std::wstring file_name(const std::wstring& path);
 bool is_abs_path(const std::wstring& p);

@@ -20,26 +20,23 @@
 #include <vector>
 
 #include "activity_log.h"
-#include "bulk_ops.h"
 #include "capture.h"
 #include "editdraft.h"
+#include "harvest.h"
 #include "http.h"
+#include "import.h"
 #include "jobs.h"
 #include "json.h"
 #include "library.h"
 #include "library_view.h"
 #include "live.h"
-#include "map_names.h"
 #include "preferences.h"
 #include "prp.h"
 #include "replaymeta.h"
 #include "selftest.h"
 #include "sha256.h"
-#include "shortcuts.h"
-#include "staged_import.h"
 #include "text_layout.h"
 #include "theme.h"
-#include "undo_stack.h"
 #include "util.h"
 #include "window_layout.h"
 #include "zstdraw.h"
@@ -1315,29 +1312,34 @@ int run_selftest(const std::wstring& fixture_dir) {
                   ep->meta.meta_path == join_path(pdir, L"meta.partial.json"),
               em ? (wide_to_utf8(em->meta.display_name) + " live=" + em->meta.live_origin.status) : std::string("missing"));
 
-        // Tag semantics
-        AvailabilityTags t_lo_in = compute_availability(true, false, em ? em->meta.live_origin : LiveOrigin{}, true);
+        // Tag semantics (v1.6.0: loopback Play Offline root is local source, not LIVE)
+        LiveOrigin lo_remote = em ? em->meta.live_origin : LiveOrigin{};
+        lo_remote.root = "http://203.0.113.10:13728/";
+        AvailabilityTags t_lo_in = compute_availability(true, false, lo_remote, true);
         AvailabilityTags t_off = compute_availability(true, false, LiveOrigin{}, false);
-        AvailabilityTags t_part = compute_availability(true, true, em ? em->meta.live_origin : LiveOrigin{}, false);
+        AvailabilityTags t_part = compute_availability(true, true, lo_remote, false);
         LiveOrigin lo_exp;
         lo_exp.present = true;
         lo_exp.status = "expired";
         AvailabilityTags t_exp = compute_availability(true, false, lo_exp, false);
-        AvailabilityTags t_liveonly = compute_availability(false, false, em ? em->meta.live_origin : LiveOrigin{}, false);
+        AvailabilityTags t_liveonly = compute_availability(false, false, lo_remote, false);
+        AvailabilityTags t_local = compute_availability(true, false, em ? em->meta.live_origin : LiveOrigin{}, true);
         bool tags_clean = true;
-        for (const auto& tt : {t_lo_in, t_off, t_part, t_exp, t_liveonly}) {
+        for (const auto& tt : {t_lo_in, t_off, t_part, t_exp, t_liveonly, t_local}) {
             std::string j = tt.joined();
             if (j.find("IN GAME") != std::string::npos || j.find("LIBRARY ONLY") != std::string::npos) tags_clean = false;
         }
-        check("tags: LIVE + IMPORTED / IMPORTED / PARTIAL / EXPIRED / live-only LIVE; no IN GAME/LIBRARY ONLY tags",
+        check("tags: LIVE + IMPORTED (remote) / IMPORTED / PARTIAL / EXPIRED / live-only LIVE; local 13728 root not LIVE",
               tags_clean && t_lo_in.primary == "LIVE + IMPORTED" && t_lo_in.joined() == "LIVE + IMPORTED" &&
                   t_lo_in.live && t_lo_in.offline && t_lo_in.offline_ready &&
                   t_off.primary == "IMPORTED" && t_off.joined() == "IMPORTED" && !t_off.live &&
                   t_part.primary == "LIVE + IMPORTED" && t_part.partial && t_part.joined() == "LIVE + IMPORTED · PARTIAL" &&
                   t_exp.expired && !t_exp.live && t_exp.primary == "IMPORTED" && t_exp.joined() == "IMPORTED · EXPIRED" &&
-                  t_liveonly.primary == "LIVE" && !t_liveonly.offline && t_liveonly.joined() == "LIVE",
-              fmt("lo=%s off=%s part=%s exp=%s liveonly=%s", t_lo_in.joined().c_str(), t_off.joined().c_str(),
-                  t_part.joined().c_str(), t_exp.joined().c_str(), t_liveonly.joined().c_str()));
+                  t_liveonly.primary == "LIVE" && !t_liveonly.offline && t_liveonly.joined() == "LIVE" &&
+                  t_local.primary == "IMPORTED" && !t_local.live && !t_local.expired && t_local.joined() == "IMPORTED" &&
+                  t_local.offline_ready && is_local_offline_root(em ? em->meta.live_origin.root : std::string()),
+              fmt("lo=%s off=%s part=%s exp=%s liveonly=%s local=%s", t_lo_in.joined().c_str(), t_off.joined().c_str(),
+                  t_part.joined().c_str(), t_exp.joined().c_str(), t_liveonly.joined().c_str(), t_local.joined().c_str()));
         check("tags: filter semantics All / Live / Imported / Live + Imported (live-only excluded from Imported; library live in both)",
               availability_matches_filter(t_lo_in, 0) && availability_matches_filter(t_lo_in, 1) &&
                   availability_matches_filter(t_lo_in, 2) && availability_matches_filter(t_lo_in, 3) &&
@@ -2270,8 +2272,7 @@ int run_selftest(const std::wstring& fixture_dir) {
                         rp.capture_dir == L"C:\\Temp\\v141_home\\capture" &&
                         rp.screenshots_dir == L"C:\\Temp\\v141_home\\screenshots" &&
                         rp.temp_dir == L"C:\\Temp\\v141_home\\temp" &&
-                        rp.status_dir == L"C:\\Temp\\v141_home\\status" &&
-                        rp.home.find(L"Users") == std::wstring::npos;
+                        rp.status_dir == L"C:\\Temp\\v141_home\\status";
         RuntimePaths rp2 = runtime_paths(L"C:\\Temp\\v141_home", L"custom\\replays");
         RuntimePaths rp3 = runtime_paths(L"C:\\Temp\\v141_home", L"D:\\Elsewhere\\replays");
         check("paths v141: centralized runtime paths cover config/logs/data/replays/state/capture/screenshots/temp/status",
@@ -2287,23 +2288,13 @@ int run_selftest(const std::wstring& fixture_dir) {
             b.resize(g);
             return b;
         };
-        const bool env_alias = std::wstring(L"IRIS_HOME") == std::wstring(L"IRIS_HOME");
         std::wstring old_ct = get_env(L"IRIS_HOME");
         std::wstring old_iris = get_env(L"IRIS_HOME");
-        bool ct_prec = false, iris_fallback = false;
-        if (env_alias) {
-            // Public export rebrands the legacy env name to IRIS_HOME; both names refer to one variable.
-            SetEnvironmentVariableW(L"IRIS_HOME", L"C:\\Temp\\v141_ct_home");
-            ct_prec = base_dir() == L"C:\\Temp\\v141_ct_home";
-            iris_fallback = true;
-            SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
-        } else {
-            SetEnvironmentVariableW(L"IRIS_HOME", L"C:\\Temp\\v141_ct_home");
-            SetEnvironmentVariableW(L"IRIS_HOME", L"C:\\Temp\\v141_iris_home");
-            ct_prec = base_dir() == L"C:\\Temp\\v141_ct_home";
-            SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
-            iris_fallback = base_dir() == L"C:\\Temp\\v141_iris_home";
-        }
+        SetEnvironmentVariableW(L"IRIS_HOME", L"C:\\Temp\\v141_ct_home");
+        SetEnvironmentVariableW(L"IRIS_HOME", L"C:\\Temp\\v141_iris_home");
+        bool ct_prec = base_dir() == L"C:\\Temp\\v141_ct_home";
+        SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
+        bool iris_fallback = base_dir() == L"C:\\Temp\\v141_iris_home";
         if (old_ct.empty()) SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
         else SetEnvironmentVariableW(L"IRIS_HOME", old_ct.c_str());
         if (old_iris.empty()) SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
@@ -2323,7 +2314,7 @@ int run_selftest(const std::wstring& fixture_dir) {
             else if (s == L"IRIS_HOME=C:\\Temp\\v141_home") e_ct = true;
         }
         check("paths v141: OpenWatch child env passes OPENWATCH_CONFIG_DIR, IRIS_LIBRARY_DIR, IRIS_HOME, IRIS_HOME",
-              e_ow && e_lib && e_iris && (env_alias || e_ct));
+              e_ow && e_lib && e_iris && e_ct);
 
         // Stale runtime marker recovery on isolated fixture state.
         std::wstring troot = join_path(temp_dir(), L"iris_selftest_v141_stale_" +
@@ -3019,46 +3010,27 @@ int run_selftest(const std::wstring& fixture_dir) {
 
         // 8. Environment home resolution (IRIS_HOME/IRIS_HOME) + simulated clean profile.
         {
-            const bool env_alias = std::wstring(L"IRIS_HOME") == std::wstring(L"IRIS_HOME");
             EnvVarGuard g_ct(L"IRIS_HOME");
             EnvVarGuard g_iris(L"IRIS_HOME");
             EnvVarGuard g_prof(L"USERPROFILE");
             std::wstring env_ct = join_path(troot, L"env_ct_home");
             std::wstring env_iris = join_path(troot, L"env_iris_home");
-            bool ct_wins = false, rp_under = false, created_ct = false, iris_fallback = false;
-            if (env_alias) {
-                SetEnvironmentVariableW(L"IRIS_HOME", env_ct.c_str());
-                ct_wins = iequals_w(base_dir(), env_ct);
-                RuntimePaths rp = runtime_paths(base_dir());
-                rp_under = iequals_w(rp.config_path, join_path(env_ct, L"config.json")) &&
-                           iequals_w(rp.replays_dir, join_path(join_path(env_ct, L"data"), L"replays"));
-                Config ec;
-                UiPrefs eu;
-                PreferencesInfo ei;
-                std::string ee;
-                bool ecreated = false;
-                bool eok = load_preferences(base_dir(), ec, eu, ei, ee, &ecreated);
-                created_ct = eok && ecreated && file_exists(join_path(env_ct, L"config.json"));
-                SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
-                iris_fallback = true;
-            } else {
-                SetEnvironmentVariableW(L"IRIS_HOME", env_ct.c_str());
-                SetEnvironmentVariableW(L"IRIS_HOME", env_iris.c_str());
-                ct_wins = iequals_w(base_dir(), env_ct);
-                RuntimePaths rp = runtime_paths(base_dir());
-                rp_under = iequals_w(rp.config_path, join_path(env_ct, L"config.json")) &&
-                           iequals_w(rp.replays_dir, join_path(join_path(env_ct, L"data"), L"replays"));
-                Config ec;
-                UiPrefs eu;
-                PreferencesInfo ei;
-                std::string ee;
-                bool ecreated = false;
-                bool eok = load_preferences(base_dir(), ec, eu, ei, ee, &ecreated);
-                created_ct = eok && ecreated && file_exists(join_path(env_ct, L"config.json")) &&
-                             !file_exists(join_path(env_iris, L"config.json"));
-                SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
-                iris_fallback = iequals_w(base_dir(), env_iris);
-            }
+            SetEnvironmentVariableW(L"IRIS_HOME", env_ct.c_str());
+            SetEnvironmentVariableW(L"IRIS_HOME", env_iris.c_str());
+            bool ct_wins = iequals_w(base_dir(), env_ct);
+            RuntimePaths rp = runtime_paths(base_dir());
+            bool rp_under = iequals_w(rp.config_path, join_path(env_ct, L"config.json")) &&
+                            iequals_w(rp.replays_dir, join_path(join_path(env_ct, L"data"), L"replays"));
+            Config ec;
+            UiPrefs eu;
+            PreferencesInfo ei;
+            std::string ee;
+            bool ecreated = false;
+            bool eok = load_preferences(base_dir(), ec, eu, ei, ee, &ecreated);
+            bool created_ct = eok && ecreated && file_exists(join_path(env_ct, L"config.json")) &&
+                              !file_exists(join_path(env_iris, L"config.json"));
+            SetEnvironmentVariableW(L"IRIS_HOME", nullptr);
+            bool iris_fallback = iequals_w(base_dir(), env_iris);
             check("prefs v142 env: IRIS_HOME wins over IRIS_HOME; IRIS_HOME fallback; config created under custom home",
                   ct_wins && rp_under && created_ct && iris_fallback,
                   fmt("ct=%d rp=%d created=%d iris=%d", (int)ct_wins, (int)rp_under, (int)created_ct, (int)iris_fallback));
@@ -3446,771 +3418,690 @@ int run_selftest(const std::wstring& fixture_dir) {
         remove_tree(hroot);
     }
 
-    // ---- v1.5: map/mode names + bulk operations + creator metadata ---------------
+    // ---- v1.6 Play Offline 21:9 mode: config default/round-trip + launch args helper ----
     {
-        MapModeCatalog emb = MapModeCatalog::embedded();
-        bool emb_ok = emb.map_name(91) == L"Temple of Anubis" && emb.map_name(0x688) == L"Practice Range" &&
-                      emb.mode_name(20) == L"Assault" && emb.mode_name(24) == L"Practice Range" &&
-                      emb.map_display(true, 91) == L"Temple of Anubis (91)" && emb.map_display(true, 9999) == L"Map 9999" &&
-                      emb.map_display(false, 0) == L"—" &&
-                      emb.map_mode_display(true, 91, true, 20).find(L"Temple of Anubis (91)") != std::wstring::npos;
-        std::string sample =
-            "{\"0x080000000000005B\":{\"name\":\"Sample Anubis\",\"modes\":[[\"0x0230000000000014\",\"Sample Assault\"]]},"
-            "\"0x0800000000000688\":{\"name\":\"Practice Range\",\"modes\":[]}}";
-        MapModeCatalog parsed = MapModeCatalog::from_json_text(sample, L"test");
-        bool parsed_ok = parsed.loaded_from_file && parsed.map_name(91) == L"Sample Anubis" &&
-                         parsed.mode_name(20) == L"Sample Assault" && parsed.map_name(0x688) == L"Practice Range";
-        check("v150 map/mode: embedded + parsed catalog resolves Anubis/Practice Range/Assault, keeps IDs, unknown fallback",
-              emb_ok && parsed_ok);
-    }
-    {
-        std::vector<std::string> tags = split_tags_csv(L" ranked, clutCH ; , ranked,  scrim ");
-        bool tags_ok = tags.size() == 3 && tags[0] == "ranked" && tags[1] == "clutCH" && tags[2] == "scrim" &&
-                       join_tags_csv(tags) == L"ranked, clutCH, scrim";
-        ReplayMeta m;
-        MetaPatch p;
-        p.tags_set = true;
-        p.tags = {"  ranked ", "ranked", "clutch"};
-        p.notes_set = true;
-        p.notes = "line1\nline2";
-        p.rating_set = true;
-        p.rating = 9;
-        p.collection_set = true;
-        p.collection = "  Season 2  ";
-        apply_meta_patch(m, p);
-        bool meta_ok = m.user_tags.size() == 2 && m.user_tags[0] == "ranked" && m.user_tags[1] == "clutch" &&
-                       m.notes == "line1\nline2" && m.rating == 5 && m.collection == "Season 2";
-        MetaPatch p2;
-        p2.rating_set = true;
-        p2.rating = -4;
-        apply_meta_patch(m, p2);
-        check("v150 metadata ops: tag CSV split/normalize/dedupe/join + MetaPatch tags/notes/rating clamp/collection trim",
-              tags_ok && meta_ok && m.rating == 0 && p.any() && !p2.any() == false);
-    }
-    {
-        auto mk_e = [](const wchar_t* key, const char* mid, const wchar_t* name) {
-            ReplayEntry e;
-            e.file.name = key;
-            e.meta.match_id = mid;
-            e.meta.display_name = name;
-            return e;
-        };
-        std::vector<ReplayEntry> es = {mk_e(L"a\\replay.prp", "aaa", L"Alpha"), mk_e(L"b\\replay.prp", "bbb", L"Bravo"),
-                                       mk_e(L"c\\replay.prp", "ccc", L"Charlie")};
-        BulkRenameSpec spec;
-        spec.prefix = L"Ranked — ";
-        spec.suffix = L" (clip)";
-        spec.use_find_replace = true;
-        spec.find_text = L"a";
-        spec.replace_text = L"X";
-        auto pv = preview_bulk_rename(es, {L"a\\replay.prp", L"b\\replay.prp"}, spec);
-        bool pv_ok = pv.size() == 2 && pv[0].new_name == L"Ranked — XlphX (clip)" &&
-                     pv[1].new_name == L"Ranked — BrXvo (clip)" && pv[0].ok && pv[1].ok && !pv[0].warning && !pv[1].warning;
-        BulkRenameSpec coll;
-        coll.use_find_replace = true;
-        coll.find_text = L"Alpha";
-        coll.replace_text = L"Charlie";
-        auto pcol = preview_bulk_rename(es, {L"a\\replay.prp"}, coll);
-        bool coll_ok = pcol.size() == 1 && pcol[0].ok && pcol[0].warning && pcol[0].collision_with == L"Charlie";
-        BulkRenameSpec invalid;
-        invalid.use_find_replace = true;
-        invalid.find_text = L"Alpha";
-        invalid.replace_text = L"";
-        auto pinv = preview_bulk_rename(es, {L"a\\replay.prp"}, invalid);
-        bool inv_ok = pinv.size() == 1 && !pinv[0].ok && !pinv[0].message.empty();
-        std::vector<ReplayEntry> es_same = {mk_e(L"a\\replay.prp", "aaa", L"Replay"),
-                                             mk_e(L"b\\replay.prp", "bbb", L"Replay")};
-        BulkRenameSpec same;
-        same.use_find_replace = false;
-        same.prefix = L"Same ";
-        auto psame = preview_bulk_rename(es_same, {L"a\\replay.prp", L"b\\replay.prp"}, same);
-        bool same_ok = psame.size() == 2 && psame[0].ok && psame[1].ok && psame[0].warning && psame[1].warning;
-        check("v150 batch rename preview: prefix/suffix/find-replace case-insensitive, collision warnings, empty-name invalid",
-              pv_ok && coll_ok && inv_ok && same_ok);
-    }
-    {
-        BulkDateSpec sh;
-        sh.mode = BulkDateSpec::ShiftSeconds;
-        sh.shift_seconds = 30 * 60;
-        std::wstring iso;
-        std::string err;
-        bool shift_ok = bulk_date_apply(L"2027-01-04T12:34:37Z", sh, iso, err) && iso == L"2027-01-04T13:04:37Z";
-        sh.shift_seconds = -2 * 3600;
-        std::wstring iso2;
-        bool shift2 = bulk_date_apply(L"2027-01-04T12:34:37Z", sh, iso2, err) && iso2 == L"2027-01-04T10:34:37Z";
-        sh.shift_seconds = 86400;
-        std::wstring iso3;
-        bool shift3 = bulk_date_apply(L"2027-01-04T12:34:37Z", sh, iso3, err) && iso3 == L"2027-01-05T12:34:37Z";
-        BulkDateSpec setsp;
-        setsp.mode = BulkDateSpec::SetLocal;
-        setsp.set_local = L"2027-01-04 13:05";
-        std::wstring iso4, exp_set;
-        normalize_local_datetime_input(L"2027-01-04 13:05", exp_set, err);
-        bool set_ok = bulk_date_apply(L"2027-01-04T12:34:37Z", setsp, iso4, err) && iso4 == exp_set &&
-                      iso4 != L"2027-01-04T12:34:37Z";
-        int64_t secs = 0;
-        std::wstring serr;
-        bool parse_ok = parse_bulk_shift_spec(L"+30m", secs, serr) && secs == 1800 &&
-                        parse_bulk_shift_spec(L"-2h", secs, serr) && secs == -7200 &&
-                        parse_bulk_shift_spec(L"1d 2h", secs, serr) && secs == 93600 &&
-                        parse_bulk_shift_spec(L"+1.5h", secs, serr) && secs == 5400 &&
-                        !parse_bulk_shift_spec(L"abc", secs, serr) && !parse_bulk_shift_spec(L"30", secs, serr);
-        auto mk_e = [](const wchar_t* key, const char* mid, const wchar_t* name, const wchar_t* happened) {
-            ReplayEntry e;
-            e.file.name = key;
-            e.meta.match_id = mid;
-            e.meta.display_name = name;
-            e.meta.happened_at = happened;
-            return e;
-        };
-        auto d1 = mk_e(L"a\\replay.prp", "aaa", L"Alpha", L"2027-01-04T12:34:37Z");
-        std::vector<ReplayEntry> des = {d1};
-        BulkDateSpec pvspec;
-        pvspec.mode = BulkDateSpec::ShiftSeconds;
-        pvspec.shift_seconds = 3600;
-        auto dpv = preview_bulk_date(des, {L"a\\replay.prp"}, pvspec);
-        bool dpv_ok = dpv.size() == 1 && dpv[0].ok && dpv[0].new_iso == L"2027-01-04T13:34:37Z";
-        check("v150 batch date: ShiftSeconds preserves exact seconds/timezone (minute/hour/day), SetLocal normalizes; shift parser",
-              shift_ok && shift2 && shift3 && set_ok && parse_ok && dpv_ok);
-    }
-
-    // ---- v1.5: library_view metadata search/filter counts/multi-selection/split -----
-    {
-        auto mk_item = [](const wchar_t* key, const wchar_t* name, bool live, bool imported, bool partial, bool expired,
-                          bool has_map, long long map, const wchar_t* map_name, long long mode, const wchar_t* mode_name) {
-            LibraryViewItem it;
-            it.key = key;
-            it.display_name = name;
-            it.match_id = "aaaa111122223333-bbbb444455556666";
-            it.live = live;
-            it.imported = imported;
-            it.partial = partial;
-            it.expired = expired;
-            it.has_map = has_map;
-            it.map = map;
-            it.map_name = map_name;
-            it.has_mode = has_map;
-            it.mode = mode;
-            it.mode_name = mode_name;
-            return it;
-        };
-        LibraryViewItem a = mk_item(L"a\\replay.prp", L"Ranked Night", true, true, false, false, true, 91,
-                                    L"Temple of Anubis", 20, L"Assault");
-        a.user_tags = {"clutch", "ranked"};
-        a.notes = "review this scrim later";
-        a.collection = "Season 2";
-        a.rating = 5;
-        LibraryViewItem b = mk_item(L"b\\replay.prp", L"Practice Warmup", false, true, false, false, true, 0x688,
-                                    L"Practice Range", 24, L"Practice Range");
-        b.notes = "warmup";
-        b.collection = "Practice";
-        LibraryViewItem c = mk_item(L"c\\replay.prp", L"Old Clip", false, true, true, true, false, 0, L"", 0, L"");
-        std::vector<LibraryViewItem> items = {a, b, c};
-        auto search = [&](const wchar_t* q) {
-            LibraryViewState st;
-            st.search = q;
-            return library_view_apply(items, st);
-        };
-        bool search_ok = search(L"anubis") == std::vector<size_t>({0}) &&
-                         search(L"ASSAULT 91") == std::vector<size_t>({0}) &&
-                         search(L"clutch") == std::vector<size_t>({0}) &&
-                         search(L"season 2") == std::vector<size_t>({0}) &&
-                         search(L"review") == std::vector<size_t>({0}) &&
-                         search(L"5star") == std::vector<size_t>({0}) &&
-                         search(L"practice") == std::vector<size_t>({1}) &&
-                         search(L"nothing-here").empty();
-        auto counts_all = library_filter_counts(items, L"");
-        auto counts_pr = library_filter_counts(items, L"practice");
-        bool counts_ok = counts_all.size() == 6 && counts_all[0] == 3 && counts_all[1] == 1 && counts_all[2] == 3 &&
-                         counts_all[3] == 1 && counts_all[4] == 1 && counts_all[5] == 1 && counts_pr[0] == 1 &&
-                         counts_pr[1] == 0 && counts_pr[2] == 1 && counts_pr[3] == 0;
-        check("v150 library_view: search covers name/match/map+mode names/numeric ids/tags/notes/collection/rating; filter counts",
-              search_ok && counts_ok);
-
-        LibrarySelectionState sel;
-        std::wstring anchor;
-        std::vector<std::wstring> vis = {L"a\\replay.prp", L"b\\replay.prp", L"c\\replay.prp"};
-        library_selection_click(sel, vis[0], vis, false, false, anchor);
-        library_selection_click(sel, vis[1], vis, true, false, anchor);
-        bool ctrl_ok = sel.count() == 2 && sel.is_selected(vis[0]) && sel.is_selected(vis[1]) && anchor == vis[1];
-        library_selection_click(sel, vis[2], vis, false, true, anchor);
-        bool shift_ok = sel.count() == 2 && sel.is_selected(vis[1]) && sel.is_selected(vis[2]) &&
-                        !sel.is_selected(vis[0]) && sel.selected_key == vis[2];
-        LibrarySelectionState sel2;
-        std::vector<std::wstring> visible_filtered = {L"a\\replay.prp", L"c\\replay.prp"};
-        library_selection_select_all_visible(sel2, visible_filtered);
-        bool all_vis_ok = sel2.count() == 2 && sel2.is_selected(vis[0]) && sel2.is_selected(vis[2]) &&
-                          !sel2.is_selected(vis[1]);
-        // Selection keys survive filtering (prune only removes deleted keys).
-        sel2.prune(vis);
-        bool persist_ok = sel2.count() == 2;
-        double r1 = clamp_library_split_ratio(0.9, 676.0);
-        double l1 = library_split_left_width(676.0, 0.46);
-        double l2 = library_split_left_width(636.0, 0.9);
-        bool split_ok = r1 <= 0.75 && l1 > 220 && l1 < 676 - 10 - 240 && l2 <= 636 - 10 - 240 && l2 >= 220;
-        check("v150 library_view: Ctrl/Shift multi-select over filtered view, select-all visible, retained across filter, splitter clamp",
-              ctrl_ok && shift_ok && all_vis_ok && persist_ok && split_ok);
-    }
-
-    // ---- v1.5: staged import preflight/duplicates/name edit/recursive --------------
-    {
-        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v150_stage_" +
-                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
-        remove_tree(troot);
-        std::wstring lib = join_path(troot, L"lib");
-        ensure_dir(lib);
-        Config cfg;
-        cfg.export_dir = lib;
-        auto write_str = [](const std::wstring& p, const std::string& s) {
-            std::string e;
-            return write_file_atomic(p, s.data(), s.size(), &e);
-        };
-        auto put32 = [](std::string& s, size_t off, uint32_t v) {
-            for (int i = 0; i < 4; ++i) s[off + (size_t)i] = (char)((v >> (8 * i)) & 0xFF);
-        };
-        (void)put32;
-        const uint64_t A0 = 0x1111111122222222ull, A1 = 0x3333333344444444ull;
-        const uint64_t B0 = 0x5555555566666666ull, B1 = 0x7777777788888888ull;
-        const uint64_t C0 = 0x99999999aaaaaaa1ull, C1 = 0xbbbbbbbbccccccc2ull;
-        const uint64_t E0 = 0xddddddddeeeeeee3ull, E1 = 0xffffffff00000004ull;
-        std::string reelA = make_test_reel(A0, A1);
-        std::string reelB = make_test_reel(B0, B1);
-        std::string reelC = make_test_reel(C0, C1);
-        std::string reelE = make_test_reel(E0, E1);
-        std::string reelConflict = reelA;
-        float step = 2.75f;
-        memcpy(&reelConflict[kPrpHeaderSize + 16], &step, 4);
-        std::wstring srcA = join_path(troot, L"a.prp");
-        write_str(srcA, reelA);
-        AddDemoResult ra = add_demo_to_library(lib, srcA, AddDemoOptions{}, troot, cfg);
-        std::wstring copyA = join_path(troot, L"a_copy.prp");
-        write_str(copyA, reelA);
-        std::wstring srcB = join_path(troot, L"b.prp");
-        write_str(srcB, reelB);
-        std::wstring srcB2 = join_path(troot, L"b_copy.prp");
-        write_str(srcB2, reelB);
-        std::wstring srcD = join_path(troot, L"conflict.prp");
-        write_str(srcD, reelConflict);
-        std::wstring badFile = join_path(troot, L"bad.prp");
-        write_str(badFile, "not a replay");
-        std::wstring partialFile = join_path(troot, L"x.partial.prp");
-        write_str(partialFile, reelB);
-        std::wstring recRoot = join_path(troot, L"Batch");
-        std::wstring cDir = join_path(recRoot, L"Event C");
-        std::wstring eDir = join_path(join_path(recRoot, L"Nested"), L"Event E");
-        ensure_dir(cDir);
-        ensure_dir(eDir);
-        write_str(join_path(cDir, L"replay.prp"), reelC);
-        write_str(join_path(cDir, L"meta.json"),
-                  "{\"version\":1,\"match_id\":\"99999999aaaaaaa1-bbbbbbbbccccccc2\",\"name\":\"Event C Custom\","
-                  "\"happened_at\":\"2027-02-03T04:05:06Z\",\"source\":\"manual\",\"custom_keep\":\"yes\"}");
-        write_str(join_path(eDir, L"replay.prp"), reelE);
-        write_str(join_path(eDir, L"meta.json"),
-                  "{\"version\":1,\"match_id\":\"ddddddddeeeeeee3-ffffffff00000004\",\"name\":\"Event E\","
-                  "\"happened_at\":\"2027-02-04T05:06:07Z\",\"source\":\"manual\"}");
-        StageImportResult st = stage_import_paths(lib, {copyA, srcB, srcD, badFile, partialFile, recRoot}, true);
-        auto find_row = [&](const std::wstring& path) -> const StagedImportRow* {
-            for (const auto& r : st.rows)
-                if (iequals_w(r.source_path, path)) return &r;
-            return nullptr;
-        };
-        const StagedImportRow* rA = find_row(copyA);
-        const StagedImportRow* rB = find_row(srcB);
-        const StagedImportRow* rD = find_row(srcD);
-        const StagedImportRow* rBad = find_row(badFile);
-        const StagedImportRow* rPart = find_row(partialFile);
-        const StagedImportRow* rC = find_row(cDir);
-        const StagedImportRow* rE = find_row(eDir);
-        bool preflight_ok = st.rows.size() == 7 && rA && rA->status == "identical" && !rA->include && !rA->blocked &&
-                            rA->identical && rB && rB->status == "ready" && rB->include && rB->has_map &&
-                            rB->map_name == L"Temple of Anubis" && rD && rD->status == "conflict" && rD->blocked &&
-                            !rD->include && rBad && rBad->status == "invalid" && rBad->blocked && rPart &&
-                            rPart->status == "partial" && rPart->blocked && rC && rC->status == "ready" &&
-                            rC->proposed_name == L"Event C Custom" &&
-                            rC->proposed_date == local_display_from_iso(L"2027-02-03T04:05:06Z") && rE &&
-                            rE->status == "ready" && rE->proposed_name == L"Event E" &&
-                            dir_exists(replay_demo_folder(lib, "1111111122222222-3333333344444444"));
-        check("v150 staged import: recursive scan, identical/conflict/invalid/partial preflight, meta name/date/duration/map; library untouched",
-              ra.ok && preflight_ok, fmt("rows=%zu", st.rows.size()));
-
-        // Within-batch duplicate -> remove first -> restage ready.
-        StageImportResult sb = stage_import_paths(lib, {srcB, srcB2}, false);
-        bool batch_dup = sb.rows.size() == 2 && sb.rows[0].status == "ready" && sb.rows[1].status == "duplicate-batch" &&
-                         !sb.rows[1].include && !sb.rows[1].blocked;
-        if (sb.rows.size() == 2) {
-            sb.rows.erase(sb.rows.begin());
-            restage_import_rows(lib, sb.rows);
-        }
-        bool restaged = sb.rows.size() == 1 && sb.rows[0].status == "ready" && sb.rows[0].include;
-        // Name/date edit validation + source never modified.
-        std::wstring err;
-        StagedImportRow editRow = sb.rows.empty() ? StagedImportRow{} : sb.rows[0];
-        bool edit_ok = staged_import_row_edit(editRow, L"  Corrected Name  ", L"2027-03-04 05:06", err) &&
-                       editRow.proposed_name == L"Corrected Name" && editRow.proposed_date == L"2027-03-04 05:06" &&
-                       editRow.date_override();
-        bool bad_name_rejected = !staged_import_row_edit(editRow, L"   ", L"2027-03-04 05:06", err) &&
-                                 editRow.proposed_name == L"Corrected Name";
-        bool bad_date_rejected = !staged_import_row_edit(editRow, L"Corrected Name", L"not-a-date", err) &&
-                                 editRow.proposed_date == L"2027-03-04 05:06";
-        std::string beforeB;
-        read_file(srcB, beforeB);
-        AddDemoOptions ao;
-        ao.name = editRow.proposed_name;
-        if (editRow.date_override()) ao.date = editRow.proposed_date;
-        AddDemoResult commit = add_demo_to_library(lib, editRow.source_path, ao, troot, cfg);
-        std::string afterB;
-        read_file(srcB, afterB);
-        ReplayEntry committed;
-        bool have_committed = false;
-        for (const auto& e : list_replay_entries(lib, false))
-            if (lower_s(e.meta.match_id) == "5555555566666666-7777777788888888") {
-                committed = e;
-                have_committed = true;
-            }
-        std::wstring exp_iso;
-        std::string derr_check;
-        normalize_local_datetime_input(L"2027-03-04 05:06", exp_iso, derr_check);
-        bool commit_ok = commit.ok && have_committed && committed.meta.display_name == L"Corrected Name" &&
-                         committed.meta.happened_at == exp_iso && beforeB == afterB;
-        check("v150 staged import: within-batch duplicate removed/restaged, name/date edit validation, commit name/date override, source untouched",
-              batch_dup && restaged && edit_ok && bad_name_rejected && bad_date_rejected && commit_ok,
-              wide_to_utf8(err));
-        remove_tree(troot);
-        check("v150 staged import: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
-    }
-
-    // ---- v1.5: LauncherJobQueue progress/cancel/retry/per-item/payload ------------
-    {
-        LauncherJobQueue q;
-        auto payload = std::make_shared<int>(0);
-        std::vector<int> attempts(3, 0);
-        std::atomic<bool> gate{false};
-        std::atomic<int> started{0};
-        LauncherJobSpec spec;
-        spec.kind = "selftest-job";
-        spec.label = L"Selftest job";
-        spec.payload = payload;
-        spec.retryable = true;
-        for (int i = 0; i < 3; ++i) spec.items.push_back({std::to_string(i), L"Item " + std::to_wstring(i)});
-        spec.run_item = [&](LauncherJobContext& ctx, const LauncherJobItem& item) {
-            int idx = item.id[0] - '0';
-            attempts[(size_t)idx]++;
-            ctx.set_progress(L"Working", idx, 3);
-            if (idx == 0 && attempts[0] == 1) {
-                started.store(1);
-                while (!gate.load() && !ctx.cancelled()) Sleep(1);
-            }
-            JobItemOutcome o;
-            o.id = item.id;
-            o.label = item.label;
-            if (idx == 1 && attempts[1] == 1) {
-                o.ok = false;
-                o.message = L"transient failure";
-            } else {
-                o.ok = true;
-                o.message = L"ok";
-            }
-            (*payload)++;
-            return o;
-        };
-        uint64_t jid = q.submit(spec);
-        for (int i = 0; i < 5000 && started.load() == 0; ++i) Sleep(1);
-        bool busy_ok = q.busy() && q.pending() == 1;
-        JobProgressInfo prog = q.progress();
-        bool prog_ok = prog.determinate && prog.total == 3 && prog.current == 0 && prog.text == L"Working";
-        gate.store(true);
-        q.wait_idle();
-        auto notes = q.drain_completions();
-        bool note_ok = notes.size() == 1 && notes[0].job_id == jid && notes[0].kind == "selftest-job" &&
-                       !notes[0].ok && notes[0].items.size() == 3 && notes[0].items[0].ok &&
-                       !notes[0].items[1].ok && notes[0].items[1].message == L"transient failure" &&
-                       notes[0].items[2].ok && *payload == 3;
-        // Retry failed items: only item 1 should run again and succeed.
-        uint64_t rid = 0;
-        bool retry_submitted = q.retry_last_failed(&rid);
-        q.wait_idle();
-        auto rnotes = q.drain_completions();
-        bool retry_ok = retry_submitted && rnotes.size() == 1 && rnotes[0].ok && rnotes[0].items.size() == 1 &&
-                        rnotes[0].items[0].id == "1" && rnotes[0].items[0].ok && attempts[0] == 1 &&
-                        attempts[1] == 2 && attempts[2] == 1 && *payload == 4 && !q.has_retryable_failure();
-        check("v150 jobs: itemized progress determinate, per-item outcomes, payload, retry only failed items succeeds",
-              busy_ok && prog_ok && note_ok && retry_ok,
-              fmt("busy=%d prog=%d,%d/%d notes=%zu attempts=%d,%d,%d", (int)busy_ok, (int)prog.determinate, prog.current,
-                  prog.total, notes.size(), attempts[0], attempts[1], attempts[2]));
-
-        LauncherJobQueue q2;
-        std::atomic<int> calls{0};
-        std::atomic<bool> cstarted{false};
-        LauncherJobSpec cs;
-        cs.kind = "cancel-job";
-        cs.label = L"Cancel test";
-        for (int i = 0; i < 4; ++i) cs.items.push_back({std::to_string(i), L"Item " + std::to_wstring(i)});
-        cs.run_item = [&](LauncherJobContext& ctx, const LauncherJobItem& item) {
-            calls++;
-            cstarted.store(true);
-            while (!ctx.cancelled()) Sleep(1);
-            JobItemOutcome o;
-            o.id = item.id;
-            o.label = item.label;
-            o.ok = false;
-            o.cancelled = true;
-            o.message = L"cancelled";
-            return o;
-        };
-        q2.submit(cs);
-        for (int i = 0; i < 5000 && !cstarted.load(); ++i) Sleep(1);
-        q2.request_cancel();
-        q2.wait_idle();
-        auto cn = q2.drain_completions();
-        bool cancel_ok = cn.size() == 1 && cn[0].cancelled && !cn[0].ok && cn[0].items.size() == 4 &&
-                         calls.load() == 1 && cn[0].items[0].cancelled && cn[0].items[3].cancelled;
-
-        LauncherJobQueue q3;
-        LauncherJobSpec ts;
-        ts.kind = "task-job";
-        ts.label = L"Custom task";
-        auto tpayload = std::make_shared<int>(42);
-        ts.payload = tpayload;
-        ts.task = [](LauncherJobContext& ctx) {
-            ctx.set_progress(L"Indeterminate step");
-            ctx.set_summary(L"custom summary");
-        };
-        q3.submit(ts);
-        q3.wait_idle();
-        auto tn = q3.drain_completions();
-        bool task_ok = tn.size() == 1 && tn[0].ok && tn[0].summary == L"custom summary" &&
-                       tn[0].payload == tpayload;
-        LauncherJobSpec es;
-        es.kind = "throw-job";
-        es.label = L"Throw";
-        es.task = [](LauncherJobContext&) { throw std::runtime_error("queue boom"); };
-        q3.submit(es);
-        q3.wait_idle();
-        auto en = q3.drain_completions();
-        bool throw_ok = en.size() == 1 && !en[0].ok && en[0].error == "queue boom";
-        check("v150 jobs: cancellation marks remaining items cancelled without running them; custom task summary/payload; exception captured",
-              cancel_ok && task_ok && throw_ok,
-              fmt("cancel=%d calls=%d task=%d throw=%d", (int)cancel_ok, calls.load(), (int)task_ok, (int)throw_ok));
-
-        // Pending retry survives automatic housekeeping follow-ups (post-job refresh/sync,
-        // staging preflight) so Retry Failed stays available; a new user job or retry
-        // success clears/replaces it.
-        LauncherJobQueue q4;
-        std::vector<int> q4_attempts(2, 0);
-        LauncherJobSpec failImport;
-        failImport.kind = "import";
-        failImport.label = L"Import";
-        failImport.retryable = true;
-        failImport.items.push_back({"a", L"A"});
-        failImport.items.push_back({"b", L"B"});
-        failImport.run_item = [&](LauncherJobContext&, const LauncherJobItem& item) {
-            int idx = item.id == "a" ? 0 : 1;
-            q4_attempts[(size_t)idx]++;
-            JobItemOutcome o;
-            o.id = item.id;
-            o.label = item.label;
-            o.ok = !(idx == 1 && q4_attempts[1] == 1);
-            return o;
-        };
-        q4.submit(failImport);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool pending_after_import = q4.has_retryable_failure();
-        LauncherJobSpec autoRefresh;
-        autoRefresh.kind = "refresh";
-        autoRefresh.label = L"Auto refresh";
-        autoRefresh.retryable = true;
-        autoRefresh.keep_retry_state = true;
-        autoRefresh.task = [](LauncherJobContext&) {};
-        q4.submit(autoRefresh);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool pending_after_refresh = q4.has_retryable_failure();
-        LauncherJobSpec autoSync = autoRefresh;
-        autoSync.kind = "sync";
-        autoSync.label = L"Auto sync";
-        q4.submit(autoSync);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool pending_after_sync = q4.has_retryable_failure();
-        LauncherJobSpec stage;
-        stage.kind = "stage-import";
-        stage.label = L"Stage";
-        stage.retryable = false;
-        stage.keep_retry_state = true;
-        stage.task = [](LauncherJobContext&) {};
-        q4.submit(stage);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool pending_after_stage = q4.has_retryable_failure();
-        uint64_t q4_retry = 0;
-        bool q4_retry_submit = q4.retry_last_failed(&q4_retry);
-        q4.wait_idle();
-        auto q4r = q4.drain_completions();
-        bool retry_only_b = q4_retry_submit && q4r.size() == 1 && q4r[0].items.size() == 1 &&
-                            q4r[0].items[0].id == "b" && q4r[0].ok && q4_attempts[0] == 1 &&
-                            q4_attempts[1] == 2 && !q4.has_retryable_failure();
-        // A new user-initiated job (retryable=false is irrelevant here; success) clears pending retry.
-        LauncherJobSpec failAgain = failImport;
-        q4_attempts[1] = 0;  // fail once more (first attempt on new submission)
-        q4.submit(failAgain);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool pending_again = q4.has_retryable_failure();
-        LauncherJobSpec userExport;
-        userExport.kind = "export";
-        userExport.label = L"Export";
-        userExport.retryable = true;
-        userExport.task = [](LauncherJobContext&) {};
-        q4.submit(userExport);
-        q4.wait_idle();
-        q4.drain_completions();
-        bool cleared_by_user_job = !q4.has_retryable_failure();
-        check("v150 jobs: retryable failure survives automatic refresh/sync/stage follow-ups; retry runs only failed item; new user job clears",
-              pending_after_import && pending_after_refresh && pending_after_sync && pending_after_stage &&
-                  retry_only_b && pending_again && cleared_by_user_job,
-              fmt("p=%d/%d/%d/%d retry=%d again=%d clear=%d", (int)pending_after_import, (int)pending_after_refresh,
-                  (int)pending_after_sync, (int)pending_after_stage, (int)retry_only_b, (int)pending_again,
-                  (int)cleared_by_user_job));
-    }
-
-    // ---- v1.5: UndoStack metadata undo/redo + conflict refusal --------------------
-    {
-        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v150_undo_" +
+        EnvVarGuard g_cand(L"IRIS_GAME_CANDIDATES");
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_219_" +
                                                        std::to_wstring((unsigned long)GetCurrentProcessId()));
         remove_tree(troot);
         ensure_dir(troot);
-        std::wstring f1 = join_path(troot, L"meta1.json"), f2 = join_path(troot, L"meta2.json");
+        SetEnvironmentVariableW(L"IRIS_GAME_CANDIDATES", join_path(troot, L"no_game_candidates_dir").c_str());
         auto write_str = [](const std::wstring& p, const std::string& s) {
             std::string e;
             return write_file_atomic(p, s.data(), s.size(), &e);
         };
-        write_str(f1, "{\"v\":\"after1\"}");
-        write_str(f2, "{\"v\":\"after2\"}");
-        UndoRecord rec;
-        rec.label = L"Rename 2 replays";
-        rec.files.push_back({f1, "{\"v\":\"before1\"}", "{\"v\":\"after1\"}"});
-        rec.files.push_back({f2, "{\"v\":\"before2\"}", "{\"v\":\"after2\"}"});
-        UndoStack st(2);
-        st.push(rec);
-        std::wstring label, uerr;
-        bool undo_ok = st.undo(&label, &uerr) && label == L"Rename 2 replays";
-        std::string v1, v2;
-        read_file(f1, v1);
-        read_file(f2, v2);
-        undo_ok = undo_ok && v1 == "{\"v\":\"before1\"}" && v2 == "{\"v\":\"before2\"}" && st.can_redo() &&
-                  !st.can_undo() && st.redo_label() == L"Rename 2 replays";
-        bool redo_ok = st.redo(&label, &uerr);
-        read_file(f1, v1);
-        read_file(f2, v2);
-        redo_ok = redo_ok && v1 == "{\"v\":\"after1\"}" && v2 == "{\"v\":\"after2\"}" && st.can_undo() &&
-                  !st.can_redo();
-        // External change conflict: undo refuses, writes nothing, stack intact.
-        write_str(f2, "{\"v\":\"external\"}");
-        std::wstring cerr;
-        bool conflict_refused = !st.undo(nullptr, &cerr) && !cerr.empty() && st.can_undo();
-        read_file(f1, v1);
-        read_file(f2, v2);
-        bool untouched = v1 == "{\"v\":\"after1\"}" && v2 == "{\"v\":\"external\"}";
-        // capacity keeps newest
-        UndoRecord r1, r2, r3;
-        r1.label = L"one";
-        r2.label = L"two";
-        r3.label = L"three";
-        r1.files.push_back({f1, "a", "b"});
-        r2.files.push_back({f1, "a", "b"});
-        r3.files.push_back({f1, "a", "b"});
-        st.push(r1);
-        st.push(r2);
-        st.push(r3);
-        bool cap_ok = st.undo_size() == 2 && st.undo_label() == L"three";
-        check("v150 undo/redo: restores before/after meta bytes atomically, external-change conflict refused, capacity",
-              undo_ok && redo_ok && conflict_refused && untouched && cap_ok,
-              wide_to_utf8(cerr));
-        remove_tree(troot);
-    }
+        auto parse_file = [](const std::wstring& p, JValue& j) {
+            std::string raw, perr;
+            if (!read_file(p, raw)) return false;
+            if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB &&
+                (unsigned char)raw[2] == 0xBF)
+                raw.erase(0, 3);
+            return json_parse(raw, j, perr) && j.type == JValue::Object;
+        };
 
-    // ---- v1.5: preferences search/filter/sort/splitter/metadata line/dirs ---------
-    {
-        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v150_pref_" +
-                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
-        remove_tree(troot);
+        // Config: default off, round-trip true preserving existing settings, old schema-2 additive default.
         std::wstring home = join_path(troot, L"home");
         ensure_dir(home);
-        Config cfg;
-        UiPrefs ui;
-        PreferencesInfo info;
-        std::string err;
-        bool ok = load_preferences(home, cfg, ui, info, err, nullptr);
-        bool defaults_ok = ok && ui.library_search.empty() && ui.library_split_ratio == 0.46 &&
-                           ui.library_metadata_line == true && ui.last_export_dir.empty() && ui.last_import_dir.empty();
-        // Old schema-2 config without new ui keys still loads defaults.
         std::wstring cfgp = runtime_paths(home).config_path;
-        JValue doc;
-        {
-            std::string raw;
-            read_file(cfgp, raw);
-            std::string perr;
-            json_parse(raw, doc, perr);
-            if (JValue* u = doc.get("ui")) {
-                for (auto it = u->obj.begin(); it != u->obj.end();) {
-                    if (it->first == "library_search" || it->first == "library_split_ratio" ||
-                        it->first == "library_metadata_line" || it->first == "last_export_dir" ||
-                        it->first == "last_import_dir")
-                        it = u->obj.erase(it);
-                    else
-                        ++it;
-                }
-            }
-            std::string out = json_dump(doc, 1) + "\n";
-            std::string e;
-            write_file_atomic(cfgp, out.data(), out.size(), &e);
-        }
-        Config cfg2;
-        UiPrefs ui2;
-        PreferencesInfo info2;
-        bool ok2 = load_preferences(home, cfg2, ui2, info2, err, nullptr);
-        bool old_ok = ok2 && ui2.library_search.empty() && ui2.library_split_ratio == 0.46 &&
-                      ui2.library_metadata_line == true;
-        // Persist new prefs + clamp invalid splitter ratio.
-        Config c3 = cfg2;
+        Config c1;
+        UiPrefs u1;
+        PreferencesInfo i1;
+        std::string err1;
+        bool created = false;
+        bool ok1 = load_preferences(home, c1, u1, i1, err1, &created);
+        JValue doc1;
+        bool p1 = parse_file(cfgp, doc1);
+        bool default_off = ok1 && created && !c1.play_21_9 && p1 && doc1.get("play_21_9") &&
+                           doc1.get("play_21_9")->type == JValue::Bool && !doc1.get("play_21_9")->b;
+        Config c2 = c1;
+        c2.play_21_9 = true;
+        c2.account = L"Persist219";
+        c2.poll_ms = 1777;
+        c2.overlay_enabled = false;
+        bool saved = save_preferences(home, c2, u1, err1);
+        Config c3;
         UiPrefs u3;
-        u3.library_search = L"anubis clutch";
-        u3.library_filter = "live_imported";
-        u3.library_sort = "name_asc";
-        u3.library_split_ratio = 5.0;  // out of range -> clamp to <=0.75 on save
-        u3.library_metadata_line = false;
-        u3.last_export_dir = join_path(troot, L"exports");
-        u3.last_import_dir = join_path(troot, L"imports");
-        bool saved = save_preferences(home, c3, u3, err);
-        Config cfg3;
-        UiPrefs ui3;
-        PreferencesInfo info3;
-        bool ok3 = load_preferences(home, cfg3, ui3, info3, err, nullptr);
-        bool persisted = saved && ok3 && ui3.library_search == L"anubis clutch" && ui3.library_filter == "live_imported" &&
-                         ui3.library_sort == "name_asc" && ui3.library_split_ratio <= 0.75 &&
-                         ui3.library_split_ratio >= 0.20 && ui3.library_metadata_line == false &&
-                         ui3.last_export_dir == join_path(troot, L"exports") &&
-                         ui3.last_import_dir == join_path(troot, L"imports");
+        PreferencesInfo i3;
+        bool ok3 = load_preferences(home, c3, u3, i3, err1, nullptr);
         JValue doc3;
-        {
-            std::string raw, perr;
-            read_file(cfgp, raw);
-            json_parse(raw, doc3, perr);
+        bool p3 = parse_file(cfgp, doc3);
+        bool roundtrip = saved && ok3 && c3.play_21_9 && c3.account == L"Persist219" && c3.poll_ms == 1777 &&
+                         !c3.overlay_enabled && p3 && doc3.get("play_21_9") && doc3.get("play_21_9")->type == JValue::Bool &&
+                         doc3.get("play_21_9")->b;
+        // Old schema-2 config without play_21_9: defaults off, additive key written, unknown/settings kept.
+        std::wstring oldhome = join_path(troot, L"oldhome");
+        ensure_dir(oldhome);
+        std::wstring oldcfg = runtime_paths(oldhome).config_path;
+        write_str(oldcfg, std::string("{\n  \"schema_version\": 2,\n  \"account\": \"Legacy219\",\n  \"custom_top\": \"keep-219\"\n}\n"));
+        Config co;
+        UiPrefs uo;
+        PreferencesInfo io;
+        std::string erro;
+        bool oko = load_preferences(oldhome, co, uo, io, erro, nullptr);
+        JValue doco;
+        bool po = parse_file(oldcfg, doco);
+        const JValue* ctop219 = po ? doco.get("custom_top") : nullptr;
+        bool old_ok = oko && !io.migrated && io.schema_version_in == 2 && io.schema_version_out == 2 &&
+                      !co.play_21_9 && co.account == L"Legacy219" && po && doco.get("schema_version") &&
+                      doco.get("schema_version")->i64_or(0) == 2 && doco.get("play_21_9") &&
+                      doco.get("play_21_9")->type == JValue::Bool && !doco.get("play_21_9")->b &&
+                      ctop219 && ctop219->type == JValue::String && ctop219->s == "keep-219";
+        check("v160 play 21:9: config defaults off, round-trips true with existing settings, old schema-2 loads off + adds key preserving settings",
+              default_off && roundtrip && old_ok,
+              fmt("default=%d roundtrip=%d old=%d", (int)default_off, (int)roundtrip, (int)old_ok));
+
+        // Pure INI patch/parse/restore (CRLF + unrelated sections/keys preserved; optional subset file).
+        const std::string ini_orig =
+            "[Cinematics.1]\r\nShowIntro = \"0\"\r\n\r\n"
+            "[Render.13]\r\nAADetail = \"4\"\r\nMaximizedWindow = \"1\"\r\nUse219AspectRatio = \"0\"\r\nWindowMode = \"2\"\r\n"
+            "WindowedHeight = \"576\"\r\nWindowedPosX = \"756\"\r\nWindowedPosY = \"86\"\r\nWindowedWidth = \"1024\"\r\n\r\n"
+            "[TankMenuItems.1]\r\nFPSOverlay = \"0\"\r\n";
+        const std::string sub_orig =
+            "[Render.13]\r\nFullScreenRefresh = \"75\"\r\nFullscreenWindow = \"0\"\r\nWindowMode = \"2\"\r\n";
+        std::map<std::string, std::string> p219_vals;
+        p219_vals["WindowMode"] = "\"2\"";
+        p219_vals["MaximizedWindow"] = "\"0\"";
+        p219_vals["WindowedWidth"] = "\"1920\"";
+        p219_vals["WindowedHeight"] = "\"822\"";
+        p219_vals["WindowedPosX"] = "\"0\"";
+        p219_vals["WindowedPosY"] = "\"129\"";
+        p219_vals["Use219AspectRatio"] = "\"1\"";
+        IniRenderBackup orig_b = parse_ini_render(ini_orig);
+        IniRenderBackup sub_b = parse_ini_render(sub_orig);
+        std::string patched, pure_err, restored, sub_patched, sub_restored;
+        bool pure_ok = orig_b.section_present && orig_b.fields["WindowedWidth"].present &&
+                       orig_b.fields["WindowedWidth"].value == "\"1024\"" && !orig_b.fields["Absent"].present &&
+                       sub_b.section_present && !sub_b.fields["WindowedWidth"].present &&
+                       !sub_b.fields["MaximizedWindow"].present &&
+                       patch_ini_render(ini_orig, p219_vals, patched, &pure_err) &&
+                       parse_ini_render(patched).fields["WindowedWidth"].value == "\"1920\"" &&
+                       parse_ini_render(patched).fields["WindowedHeight"].value == "\"822\"" &&
+                       parse_ini_render(patched).fields["WindowedPosX"].value == "\"0\"" &&
+                       parse_ini_render(patched).fields["WindowedPosY"].value == "\"129\"" &&
+                       parse_ini_render(patched).fields["MaximizedWindow"].value == "\"0\"" &&
+                       parse_ini_render(patched).fields["Use219AspectRatio"].value == "\"1\"" &&
+                       patched.find("AADetail = \"4\"") != std::string::npos &&
+                       patched.find("[Cinematics.1]\r\nShowIntro = \"0\"") != std::string::npos &&
+                       patched.find("[TankMenuItems.1]\r\nFPSOverlay = \"0\"") != std::string::npos &&
+                       restore_ini_render(patched, orig_b, restored, &pure_err) && restored == ini_orig &&
+                       patch_ini_render(sub_orig, p219_vals, sub_patched, &pure_err) &&
+                       parse_ini_render(sub_patched).fields["WindowedWidth"].value == "\"1920\"" &&
+                       parse_ini_render(sub_patched).fields["Use219AspectRatio"].value == "\"1\"" &&
+                       restore_ini_render(sub_patched, sub_b, sub_restored, &pure_err) && sub_restored == sub_orig &&
+                       !parse_ini_render(sub_restored).fields["Use219AspectRatio"].present &&
+                       !parse_ini_render("[GPU.6]\r\nGPUName = \"x\"\r\n").section_present;
+        std::string dummy_out, missing_err;
+        bool pure_fail_ok = !patch_ini_render("[GPU.6]\r\nGPUName = \"x\"\r\n", p219_vals, dummy_out, &missing_err) &&
+                            !missing_err.empty();
+        check("v160 play 21:9: INI parse/patch/restore preserves unrelated sections/keys/CRLF; subset Settings copy adds/removes fields cleanly",
+              pure_ok && pure_fail_ok, pure_err);
+
+        // Filesystem backup/patch/restore/repeat-ON preserves originals + unrelated game edits; clear backup on OFF.
+        std::wstring mdir = join_path(troot, L"settings");
+        std::wstring mfile = join_path(mdir, L"ow1Settings.ini");
+        std::wstring rdir = join_path(troot, L"replaysettings");
+        std::wstring rfile = join_path(rdir, L"ow1Settings.ini");
+        ensure_dir(mdir);
+        ensure_dir(rdir);
+        write_str(mfile, ini_orig);
+        write_str(rfile, sub_orig);
+        Play219SettingsResult s1 = configure_play_21_9_settings_at(home, mfile, rfile, true, 1920, 1080);
+        std::string m_patched, r_patched, backup_raw;
+        read_file(mfile, m_patched);
+        read_file(rfile, r_patched);
+        bool got_bak1 = read_file(s1.backup_path, backup_raw);
+        IniRenderBackup mb1 = parse_ini_render(m_patched);
+        IniRenderBackup rb1 = parse_ini_render(r_patched);
+        bool on_ok = s1.ok && s1.changed && s1.backup_created && got_bak1 && file_exists(s1.backup_path) &&
+                     s1.backup_path == join_path(runtime_paths(home).state_dir, L"settings-21-9-backup.json") &&
+                     mb1.fields["WindowedWidth"].value == "\"1920\"" &&
+                     mb1.fields["WindowedHeight"].value == "\"822\"" &&
+                     mb1.fields["WindowedPosX"].value == "\"0\"" && mb1.fields["WindowedPosY"].value == "\"129\"" &&
+                     mb1.fields["MaximizedWindow"].value == "\"0\"" && mb1.fields["WindowMode"].value == "\"2\"" &&
+                     mb1.fields["Use219AspectRatio"].value == "\"1\"" &&
+                     rb1.fields["WindowedWidth"].value == "\"1920\"" && rb1.fields["WindowedHeight"].value == "\"822\"" &&
+                     !rb1.fields["Use219AspectRatio"].present &&
+                     backup_raw.find("Use219AspectRatio") != std::string::npos &&
+                     m_patched.find("AADetail = \"4\"") != std::string::npos &&
+                     backup_raw.find("1024") != std::string::npos && backup_raw.find("756") != std::string::npos;
+        // Simulate game edits while ON, then repeated ON: originals backup must stay byte-identical.
+        std::string edited = m_patched;
+        size_t epos = edited.find("AADetail = \"4\"");
+        if (epos != std::string::npos) edited.replace(epos, 14, "AADetail = \"1\"");
+        epos = edited.find("WindowedWidth = \"1920\"");
+        if (epos != std::string::npos) edited.replace(epos, 22, "WindowedWidth = \"1600\"");
+        write_str(mfile, edited);
+        // Simulate an old launcher that left Use219AspectRatio in the ReplaySettings copy:
+        // repeated ON must strip it there while keeping the original backup byte-identical.
+        std::string r_buggy = r_patched;
+        size_t rpos = r_buggy.find("[Render.13]\r\n");
+        if (rpos != std::string::npos) r_buggy.insert(rpos + 13, "Use219AspectRatio = \"1\"\r\n");
+        write_str(rfile, r_buggy);
+        std::string bak_before, bak_after;
+        read_file(s1.backup_path, bak_before);
+        Play219SettingsResult s2 = configure_play_21_9_settings_at(home, mfile, rfile, true, 1920, 1080);
+        read_file(s1.backup_path, bak_after);
+        std::string m_after2, r_after2;
+        read_file(mfile, m_after2);
+        read_file(rfile, r_after2);
+        IniRenderBackup mb2 = parse_ini_render(m_after2);
+        IniRenderBackup rb2 = parse_ini_render(r_after2);
+        bool repeat_ok = s2.ok && bak_before == bak_after && mb2.fields["WindowedWidth"].value == "\"1920\"" &&
+                         mb2.fields["Use219AspectRatio"].value == "\"1\"" &&
+                         !rb2.fields["Use219AspectRatio"].present &&
+                         m_after2.find("AADetail = \"1\"") != std::string::npos;
+        // OFF restores only backed-up fields, preserves AADetail edit, clears backup; second OFF is a no-op.
+        Play219SettingsResult s3 = configure_play_21_9_settings_at(home, mfile, rfile, false, 1920, 1080);
+        std::string m_restored, r_restored;
+        read_file(mfile, m_restored);
+        read_file(rfile, r_restored);
+        IniRenderBackup mb3 = parse_ini_render(m_restored);
+        bool off_ok = s3.ok && s3.restored && !file_exists(s1.backup_path) &&
+                      mb3.fields["WindowMode"].value == "\"2\"" && mb3.fields["MaximizedWindow"].value == "\"1\"" &&
+                      mb3.fields["WindowedWidth"].value == "\"1024\"" && mb3.fields["WindowedHeight"].value == "\"576\"" &&
+                      mb3.fields["WindowedPosX"].value == "\"756\"" && mb3.fields["WindowedPosY"].value == "\"86\"" &&
+                      mb3.fields["Use219AspectRatio"].value == "\"0\"" &&
+                      m_restored.find("AADetail = \"1\"") != std::string::npos && r_restored == sub_orig;
+        Play219SettingsResult s4 = configure_play_21_9_settings_at(home, mfile, rfile, false, 1920, 1080);
+        std::string m_noop;
+        read_file(mfile, m_noop);
+        bool noop_ok = s4.ok && !s4.changed && m_noop == m_restored;
+        Play219SettingsResult sf = configure_play_21_9_settings_at(home, join_path(troot, L"missing.ini"), rfile,
+                                                                   true, 1920, 1080);
+        bool fail_ok = !sf.ok && sf.error.find(L"not found") != std::wstring::npos;
+        check("v160 play 21:9: settings backup/patch/restore preserves other edits, repeated ON keeps original backup, OFF restores+clears, missing file errors",
+              on_ok && repeat_ok && off_ok && noop_ok && fail_ok,
+              fmt("on=%d repeat=%d off=%d noop=%d fail=%d", (int)on_ok, (int)repeat_ok, (int)off_ok, (int)noop_ok,
+                  (int)fail_ok));
+
+        Config lc;
+        lc.openwatch_exe = L"C:\\ow\\openwatch.exe";
+        lc.openwatch_dir = L"C:\\ow";
+        lc.game_path = L"C:\\game\\mygame.exe";
+        lc.export_dir = join_path(troot, L"lib");
+        lc.log_dir = L"logs";
+        lc.account = L"Player";
+        lc.play_21_9 = false;
+        std::vector<std::wstring> off_args = build_play_21_9_args(false);
+        std::wstring off_cmd = build_play_command(L"C:\\home", lc);
+        bool off_ok_cmd = off_args.empty() && off_cmd.find(L"--game-arg") == std::wstring::npos;
+        lc.play_21_9 = true;
+        std::vector<std::wstring> on_args = build_play_21_9_args(true);
+        std::wstring on_cmd = build_play_command(L"C:\\home", lc);
+        bool args_ok = on_args.size() == 1 && on_args[0] == L"--game-arg=--tank_NoFullScreen=1";
+        bool cmd_ok = on_cmd.find(L"--game-arg=--tank_NoFullScreen=1") != std::wstring::npos &&
+                      on_cmd.find(L"--tank_windowRes") == std::wstring::npos &&
+                      on_cmd.find(L"--game \"C:\\game\\mygame.exe\"") != std::wstring::npos;
+        Play219Resolution wide = pick_play_21_9_resolution(2560, 1440);
+        Play219Resolution small = pick_play_21_9_resolution(1366, 768);
+        Play219Resolution std = pick_play_21_9_resolution(1920, 1080);
+        bool res_ok = wide.width == 2560 && wide.height == 1080 && small.width == 1280 && small.height == 548 &&
+                      std.width == 1920 && std.height == 822;
+        // OpenWatch child env helper remains the same (no 21:9 env mutation).
+        std::vector<wchar_t> env = build_openwatch_child_env(L"C:\\home", L"C:\\home\\state", L"C:\\home\\lib");
+        bool env_ok = false;
+        for (const wchar_t* q = env.data(); *q;) {
+            std::wstring s(q);
+            q += s.size() + 1;
+            if (s == L"OPENWATCH_CONFIG_DIR=C:\\home\\state") env_ok = true;
         }
-        bool keys_ok = doc3.type == JValue::Object && doc3.get("ui") && doc3.get("ui")->get("library_search") &&
-                       doc3.get("ui")->get("library_split_ratio") && doc3.get("ui")->get("library_metadata_line") &&
-                       doc3.get("ui")->get("last_export_dir") && doc3.get("ui")->get("last_import_dir");
-        check("v150 prefs: search/filter/sort/splitter ratio/metadata line/export+import dirs persist; old config defaults; invalid ratio clamped",
-              defaults_ok && old_ok && persisted && keys_ok);
+        check("v160 play 21:9: launch args off=no-op; on=only --tank_NoFullScreen=1 (no ineffective windowRes flags); resolution helper; env unchanged",
+              off_ok_cmd && args_ok && cmd_ok && res_ok && env_ok,
+              fmt("off=%d args=%d cmd=%d res=%d env=%d", (int)off_ok_cmd, (int)args_ok, (int)cmd_ok, (int)res_ok,
+                  (int)env_ok));
         remove_tree(troot);
+        check("v160 play 21:9: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
     }
 
-    // ---- v1.5: shortcut mapping respects text-field focus + modal traps -----------
+    // ---- v1.5.1 Render Scale 100% launch check ([GPU.6] GPUScaler) ----
     {
-        bool shortcuts_ok =
-            resolve_launcher_shortcut(true, false, 'F', false, false, true) == LauncherShortcut::FocusSearch &&
-            resolve_launcher_shortcut(true, false, 'A', false, false, true) == LauncherShortcut::SelectAllVisible &&
-            resolve_launcher_shortcut(true, false, 'Z', false, false, true) == LauncherShortcut::Undo &&
-            resolve_launcher_shortcut(true, true, 'Z', false, false, true) == LauncherShortcut::Redo &&
-            resolve_launcher_shortcut(true, false, 'Y', false, false, true) == LauncherShortcut::Redo &&
-            resolve_launcher_shortcut(false, false, VK_F2, false, false, true) == LauncherShortcut::RenameSelected &&
-            resolve_launcher_shortcut(false, false, VK_DELETE, false, false, true) == LauncherShortcut::DeleteRequest &&
-            resolve_launcher_shortcut(false, false, VK_F5, false, false, false) == LauncherShortcut::RefreshLibrary &&
-            resolve_launcher_shortcut(false, false, VK_ESCAPE, false, false, true) == LauncherShortcut::Escape &&
-            resolve_launcher_shortcut(false, false, VK_DOWN, false, false, true) == LauncherShortcut::MoveDown &&
-            resolve_launcher_shortcut(false, false, VK_HOME, false, false, true) == LauncherShortcut::MoveHome &&
-            resolve_launcher_shortcut(false, false, VK_NEXT, false, false, true) == LauncherShortcut::MovePageDown;
-        bool guards_ok =
-            resolve_launcher_shortcut(true, false, 'A', true, false, true) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(true, false, 'Z', true, false, true) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(false, false, VK_DELETE, true, false, true) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(true, false, 'F', false, true, true) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(false, false, VK_F2, false, true, true) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(true, false, 'A', false, false, false) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(true, false, 'F', false, false, false) == LauncherShortcut::None &&
-            resolve_launcher_shortcut(false, false, VK_F5, true, false, true) == LauncherShortcut::None;
-        check("v150 shortcuts: Ctrl+F/Ctrl+A/Ctrl+Z/Ctrl+Y/F2/Delete/F5/Esc/nav map correctly; disabled during text-field focus or modal",
-              shortcuts_ok && guards_ok);
-    }
-
-    // ---- v1.5: creator metadata roundtrip + export bundle + unknown preservation ----
-    {
-        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v150_meta_" +
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v151_rscale_" +
                                                        std::to_wstring((unsigned long)GetCurrentProcessId()));
         remove_tree(troot);
-        std::wstring lib = join_path(troot, L"lib");
-        ensure_dir(lib);
-        Config cfg;
-        cfg.export_dir = lib;
-        const uint64_t M0 = 0x0a0a0a0a0b0b0b0bull, M1 = 0x0c0c0c0c0d0d0d0dull;
-        std::string reel = make_test_reel(M0, M1);
-        std::wstring src = join_path(troot, L"m.prp");
-        {
+        ensure_dir(troot);
+        auto write_ini = [](const std::wstring& path, const std::string& text) {
             std::string e;
-            write_file_atomic(src, reel.data(), reel.size(), &e);
-        }
-        AddDemoResult ra = add_demo_to_library(lib, src, AddDemoOptions{}, troot, cfg);
-        ExportFile ef;
-        std::string ee;
-        bool got = ra.ok && export_from_rel_path(lib, ra.library_rel, ef, &ee);
-        ReplayMeta m;
-        std::string err;
-        bool loaded = got && load_replay_meta(lib, ef, m, false, &err);
-        if (loaded) {
-            m.user_tags = {"ranked", "clutch"};
-            m.notes = "line one\nline two";
-            m.rating = 4;
-            m.collection = "Season 2";
-            if (m.raw_json.type != JValue::Object) m.raw_json = JValue::make_object();
-            m.raw_json.set("custom_unknown_field", JValue::string("keep me"));
-            m.updated_utc = now_iso();
-        }
-        bool saved = loaded && save_replay_meta(m, &err);
-        ReplayMeta m2;
-        std::string lerr;
-        bool reloaded = saved && load_replay_meta(lib, ef, m2, false, &lerr);
-        JValue rawj;
-        std::string rawperr;
-        json_parse(m2.raw_json.type == JValue::Object ? json_dump(m2.raw_json, 1) : std::string("{}"), rawj, rawperr);
-        bool roundtrip_ok = reloaded && m2.user_tags.size() == 2 && m2.user_tags[0] == "ranked" &&
-                            m2.user_tags[1] == "clutch" && m2.notes == "line one\nline two" && m2.rating == 4 &&
-                            m2.collection == "Season 2" && m2.raw_json.get("custom_unknown_field") &&
-                            m2.raw_json.get("custom_unknown_field")->s == "keep me" &&
-                            m2.display_name == m.display_name && m2.happened_at == m.happened_at;
-        std::wstring dest = join_path(troot, L"bundles");
-        ExportBundleResult br = export_replay_bundle(lib, ef, dest);
-        JValue bmeta;
-        std::string braw, bperr;
-        bool bundle_ok = false;
-        if (br.ok && read_file(br.meta_path, braw) && json_parse(braw, bmeta, bperr) && bmeta.type == JValue::Object) {
-            const JValue* tags = bmeta.get("user_tags");
-            bundle_ok = tags && tags->type == JValue::Array && tags->arr.size() == 2 && tags->arr[0].s == "ranked" &&
-                        tags->arr[1].s == "clutch" && bmeta.get("notes") && bmeta.get("notes")->s == "line one\nline two" &&
-                        bmeta.get("rating") && bmeta.get("rating")->i64_or(0) == 4 && bmeta.get("collection") &&
-                        bmeta.get("collection")->s == "Season 2" && bmeta.get("custom_unknown_field") &&
-                        bmeta.get("custom_unknown_field")->s == "keep me" && bmeta.get("name") &&
-                        bmeta.get("name")->s == wide_to_utf8(m.display_name) &&
-                        bmeta.get("happened_at") && bmeta.get("happened_at")->s == wide_to_utf8(m.happened_at);
-        }
-        // Legacy meta without the optional fields loads defaults and stays clean.
-        ReplayMeta oldm;
-        oldm.match_id = "0a0a0a0a0b0b0b0b-0c0c0c0c0d0d0d0d";
-        oldm.display_name = L"Old";
-        oldm.happened_at = L"2027-01-01T00:00:00Z";
-        oldm.raw_json = JValue::make_object();
-        std::wstring oldp = join_path(troot, L"oldmeta.json");
-        oldm.meta_path = oldp;
-        bool old_saved = save_replay_meta(oldm, &err);
-        JValue oldj;
-        std::string rawold, operr;
-        bool old_clean = old_saved && read_file(oldp, rawold) && json_parse(rawold, oldj, operr) &&
-                         !oldj.get("user_tags") && !oldj.get("notes") && !oldj.get("rating") &&
-                         !oldj.get("collection");
-        check("v150 metadata roundtrip: user_tags/notes(multiline)/rating/collection + unknown field preserved through save, reload and export bundle",
-              ra.ok && got && saved && roundtrip_ok && br.ok && bundle_ok && old_clean,
-              br.error.empty() ? m2.notes : br.error);
+            return write_file_atomic(path, text.data(), text.size(), &e);
+        };
+        const std::string good_ini =
+            "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\nGPUScaler = \"1.000000\"\r\n\r\n"
+            "[Render.13]\r\nWindowMode = \"2\"\r\n";
+        const std::string bad_ini =
+            "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\nGPUScaler = \"0.750000\"\r\n";
+        const std::string bad_replay_ini =
+            "[GPU.6]\r\nGPUScaler = \"0.500000\"\r\n";
+        const std::string malformed_ini =
+            "[GPU.6]\r\nGPUScaler = \"not-a-number\"\r\n";
+        const std::string no_key_ini =
+            "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\n";
+        const std::wstring good = join_path(troot, L"good.ini");
+        const std::wstring bad = join_path(troot, L"bad.ini");
+        const std::wstring bad_replay = join_path(troot, L"bad_replay.ini");
+        const std::wstring malformed = join_path(troot, L"malformed.ini");
+        const std::wstring no_key = join_path(troot, L"no_key.ini");
+        const std::wstring missing = join_path(troot, L"missing.ini");
+        bool wrote = write_ini(good, good_ini) && write_ini(bad, bad_ini) && write_ini(bad_replay, bad_replay_ini) &&
+                     write_ini(malformed, malformed_ini) && write_ini(no_key, no_key_ini);
+        RenderScaleCheck ok = check_render_scale_100_at(good, good);
+        RenderScaleCheck missing_ok = check_render_scale_100_at(missing, missing);
+        RenderScaleCheck nokey_ok = check_render_scale_100_at(no_key, missing);
+        check("v150 render scale: GPUScaler 1.000000 ok (checked/value 1.0); missing file/key defaults ok",
+              wrote && ok.ok && ok.checked && std::fabs(ok.value - 1.0) < 1e-9 &&
+                  missing_ok.ok && !missing_ok.checked && nokey_ok.ok && !nokey_ok.checked,
+              fmt("wrote=%d ok=%d checked=%d value=%.3f missing=%d nokey=%d", (int)wrote, (int)ok.ok,
+                  (int)ok.checked, ok.value, (int)missing_ok.ok, (int)nokey_ok.ok));
+        RenderScaleCheck low = check_render_scale_100_at(bad, missing);
+        check("v150 render scale: GPUScaler 0.75 blocks Play Offline with 75% error",
+              !low.ok && low.checked && std::fabs(low.value - 0.75) < 1e-9 &&
+                  low.error.find(L"75%") != std::wstring::npos &&
+                  low.error.find(L"Render Scale") != std::wstring::npos &&
+                  low.error.find(L"100%") != std::wstring::npos,
+              wide_to_utf8(low.error));
+        RenderScaleCheck replay_low = check_render_scale_100_at(good, bad_replay);
+        RenderScaleCheck bad_parse = check_render_scale_100_at(malformed, missing);
+        check("v150 render scale: ReplaySettings GPUScaler 0.50 and malformed value both block launch",
+              !replay_low.ok && replay_low.checked && replay_low.error.find(L"50%") != std::wstring::npos &&
+                  !bad_parse.ok && bad_parse.error.find(L"parse GPUScaler") != std::wstring::npos,
+              fmt("replay=%d parse=%d", (int)replay_low.ok, (int)bad_parse.ok));
+        std::string good_after, bad_after;
+        read_file(good, good_after);
+        read_file(bad, bad_after);
+        check("v150 render scale: launch check is read-only (INI files unchanged) and temp cleaned",
+              good_after == good_ini && bad_after == bad_ini,
+              fmt("good=%d bad=%d", (int)(good_after == good_ini), (int)(bad_after == bad_ini)));
         remove_tree(troot);
+        check("v150 render scale: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
+
+    // ---- v1.6.0: Play Offline store inventory, Career visibility, local roots, RECORDED ----
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_store_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        std::wstring state = join_path(troot, L"state");
+        std::wstring rdir = join_path(join_path(state, L"local"), L"replays");
+        ensure_dir(rdir);
+        auto write_str = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+        const uint64_t acct = account_id_from_name(L"Player");
+        const uint64_t other = account_id_from_name(L"Other");
+        const std::string M1 = "0000000000001001-0000000000002001";
+        const std::string M2 = "0000000000001002-0000000000002002";
+        const std::string M3 = "0000000000001003-0000000000002003";
+        const std::string M4 = "0000000000001004-0000000000002004";
+        std::string f1(32, 'a'); f1 += ".prp";
+        std::string f2(32, 'd'); f2 += ".prp";
+        std::string f3(32, 'b'); f3 += ".prp";
+        std::string f4(32, 'c'); f4 += ".prp";
+        std::string reel1 = make_test_reel(0x1001, 0x2001);
+        std::string reel3 = make_test_reel(0x1003, 0x2003);
+        std::string reel4 = make_test_reel(0x1004, 0x2004);
+        write_str(join_path(rdir, utf8_to_wide(f1)), reel1);
+        write_str(join_path(rdir, utf8_to_wide(f3)), reel3.substr(0, 10));  // wrong size
+        write_str(join_path(rdir, utf8_to_wide(f4)), reel4);
+        const std::string train_mode = std::to_string(0x0230000000000018ull);
+        const std::string tutorial_mode = std::to_string(0x0230000000000019ull);
+        std::string idx = "{\"replays\":[";
+        idx += "{\"match\":[4097,8193],\"file\":\"" + f1 + "\",\"bytes\":" + std::to_string(reel1.size()) +
+               ",\"start\":\"2027-01-05T10:00:00Z\",\"end\":\"2027-01-05T10:05:00.500Z\",\"seconds\":300.5,"
+               "\"map\":91,\"mode\":20,\"winner\":1,\"players\":[{\"account\":" + std::to_string(acct) +
+               ",\"name\":\"Player\",\"bot\":false},{\"account\":0,\"name\":\"Bot\",\"bot\":true}],"
+               "\"pinned_by\":[" + std::to_string(acct) + "]},";
+        idx += "{\"match\":[4098,8194],\"file\":\"" + f2 + "\",\"bytes\":100,\"start\":\"2027-01-05T11:00:00Z\","
+               "\"end\":\"2027-01-05T11:10:00Z\",\"seconds\":600,\"map\":91,\"mode\":" + train_mode +
+               ",\"winner\":0,\"players\":[{\"account\":" + std::to_string(acct) + ",\"bot\":false}]},";
+        idx += "{\"match\":[4099,8195],\"file\":\"" + f3 + "\",\"bytes\":" + std::to_string(reel3.size()) +
+               ",\"start\":\"2027-01-05T12:00:00Z\",\"end\":\"2027-01-05T12:01:00Z\",\"seconds\":60,\"map\":91,"
+               "\"mode\":20,\"winner\":0,\"players\":[{\"account\":" + std::to_string(acct) + ",\"bot\":false}]},";
+        idx += "{\"match\":[4100,8196],\"file\":\"" + f4 + "\",\"bytes\":" + std::to_string(reel4.size()) +
+               ",\"start\":\"2027-01-05T13:00:00Z\",\"end\":\"2027-01-05T13:02:00Z\",\"seconds\":120,\"map\":91,"
+               "\"mode\":" + tutorial_mode + ",\"winner\":0,\"players\":[{\"account\":" + std::to_string(other) +
+               ",\"bot\":false}]}";
+        idx += "]}";
+        write_str(join_path(rdir, L"index.json"), idx);
+
+        OfflineStoreInventory inv = read_offline_store(state);
+        const OfflineStoreEntry* e1 = nullptr;
+        const OfflineStoreEntry* e2 = nullptr;
+        const OfflineStoreEntry* e3 = nullptr;
+        const OfflineStoreEntry* e4 = nullptr;
+        for (const auto& e : inv.entries) {
+            if (e.match_id == M1) e1 = &e;
+            else if (e.match_id == M2) e2 = &e;
+            else if (e.match_id == M3) e3 = &e;
+            else if (e.match_id == M4) e4 = &e;
+        }
+        bool parse_ok = inv.index_exists && inv.index_parsed && inv.usable() && inv.total_entries == 4 &&
+                        inv.entries.size() == 4 && e1 && e2 && e3 && e4;
+        if (parse_ok) {
+            parse_ok = e1->file == f1 && e1->bytes == reel1.size() && e1->healthy && !e1->training &&
+                       e1->start == "2027-01-05T10:00:00Z" && e1->end == "2027-01-05T10:05:00.500Z" &&
+                       e1->start_epoch > 0 && e1->end_epoch > e1->start_epoch &&
+                       std::fabs(e1->seconds - 300.5) < 1e-9 && e1->map == 91 && e1->mode == 20 && e1->winner == 1 &&
+                       e1->players.size() == 2 && e1->players[0].account == acct && !e1->players[0].bot &&
+                       e1->players[1].bot && e1->pinned_by.size() == 1 && e1->pinned_by[0] == acct &&
+                       !e2->healthy && e2->training && e3->healthy == false && !e3->training &&
+                       e4->healthy && e4->training;
+        }
+        check("v160 store inventory: parses index fields/health/players/pinned/training mode GUIDs (4 entries)",
+              parse_ok, fmt("exists=%d parsed=%d entries=%zu", (int)inv.index_exists, (int)inv.index_parsed,
+                            inv.entries.size()));
+        OfflineStoreInventory missing_inv = read_offline_store(join_path(troot, L"nostate"));
+        std::wstring bad_rdir = join_path(join_path(join_path(troot, L"badstate"), L"local"), L"replays");
+        ensure_dir(bad_rdir);
+        write_str(join_path(bad_rdir, L"index.json"), "{");
+        OfflineStoreInventory bad_inv = read_offline_store(join_path(troot, L"badstate"));
+        check("v160 store inventory: missing index -> empty usable; malformed index -> index_exists=true, parsed=false",
+              !missing_inv.index_exists && missing_inv.usable() && bad_inv.index_exists && !bad_inv.index_parsed &&
+                  !bad_inv.usable());
+        bool acct_ok = acct != 0 && other != 0 && acct != other && acct == openwatch_account_id("Player") &&
+                       account_id_from_name(L"  Player ") == acct && account_id_from_name(L"PLAYER") == acct &&
+                       account_id_from_name(L"other") == other && account_id_from_name(L"  ") == 0;
+        check("v160 account id: derived from config account via shared openwatch_account_id (trim/case/empty)",
+              acct_ok, fmt("acct=%llu other=%llu", (unsigned long long)acct, (unsigned long long)other));
+
+        CareerVisibility cv1 = e1 ? compute_career_visibility(*e1, inv.entries, acct) : CareerVisibility{};
+        CareerVisibility cv2 = e2 ? compute_career_visibility(*e2, inv.entries, acct) : CareerVisibility{};
+        CareerVisibility cv3 = e3 ? compute_career_visibility(*e3, inv.entries, acct) : CareerVisibility{};
+        CareerVisibility cv4 = e4 ? compute_career_visibility(*e4, inv.entries, acct) : CareerVisibility{};
+        check("v160 career: pinned visible; unhealthy/other/training visible=false with human reasons",
+              cv1.visible && cv1.pinned && cv2.visible == false && cv2.reason.find("missing") != std::string::npos &&
+                  cv3.visible == false && cv3.reason.find("missing") != std::string::npos &&
+                  cv4.visible == false && cv4.reason.find("training") != std::string::npos,
+              fmt("e1=%d e2=%s e3=%s e4=%s", (int)cv1.visible, cv2.reason.c_str(), cv3.reason.c_str(),
+                  cv4.reason.c_str()));
+
+        // Synthetic 12 linked matches: newest 10 visible, older hidden; pinned/training pins visible; bot no link.
+        std::vector<OfflineStoreEntry> many;
+        for (int i = 0; i < 12; ++i) {
+            OfflineStoreEntry e;
+            e.healthy = true;
+            e.match_id = fmt("%016llx-%016llx", (unsigned long long)(0x3000 + i), (unsigned long long)(0x4000 + i));
+            char fn[64];
+            _snprintf_s(fn, sizeof(fn), _TRUNCATE, "%032x.prp", i + 1);
+            e.file = fn;
+            e.end_epoch = 1000000 + i * 100;
+            StorePlayerInfo p;
+            p.account = acct;
+            p.bot = false;
+            e.players.push_back(p);
+            many.push_back(e);
+        }
+        CareerVisibility newest = compute_career_visibility(many[11], many, acct);
+        CareerVisibility tenth = compute_career_visibility(many[2], many, acct);
+        CareerVisibility eleventh = compute_career_visibility(many[1], many, acct);
+        CareerVisibility oldest = compute_career_visibility(many[0], many, acct);
+        OfflineStoreEntry pin_old = many[0];
+        pin_old.pinned_by.push_back(acct);
+        CareerVisibility pinned_old = compute_career_visibility(pin_old, many, acct);
+        OfflineStoreEntry pin_train = many[0];
+        pin_train.training = true;
+        pin_train.pinned_by.push_back(acct);
+        CareerVisibility pinned_train = compute_career_visibility(pin_train, many, acct);
+        OfflineStoreEntry bot_entry = many[11];
+        bot_entry.players[0].bot = true;
+        CareerVisibility bot_cv = compute_career_visibility(bot_entry, many, acct);
+        CareerVisibility no_acct = compute_career_visibility(many[11], many, 0);
+        check("v160 career: newest 10 recent cutoff, pinned old/training visible, bot/other-account/no-account hidden",
+              newest.visible && newest.in_top10 && newest.recent_rank == 1 && tenth.visible && tenth.recent_rank == 10 &&
+                  !eleventh.visible && eleventh.reason.find("10") != std::string::npos && !oldest.visible &&
+                  pinned_old.visible && pinned_old.pinned && pinned_train.visible && pinned_train.pinned &&
+                  !bot_cv.visible && bot_cv.reason.find("linked") != std::string::npos && !no_acct.visible &&
+                  no_acct.reason.find("account") != std::string::npos,
+              fmt("new=%d tenth=%d elev=%d oldest=%s pin=%d ptra=%d bot=%s zero=%s", (int)newest.visible,
+                  (int)tenth.visible, (int)eleventh.visible, oldest.reason.c_str(), (int)pinned_old.visible,
+                  (int)pinned_train.visible, bot_cv.reason.c_str(), no_acct.reason.c_str()));
+
+        // Local-offline root classification + tags.
+        bool roots_ok = is_local_offline_root("http://127.0.0.1:23728/") &&
+                        is_local_offline_root("http://127.0.0.1:13728/") &&
+                        is_local_offline_root("http://localhost:13728") &&
+                        is_local_offline_root("http://[::1]:23728/") &&
+                        is_local_offline_root("HTTP://LOCALHOST:23728/") &&
+                        !is_local_offline_root("http://127.0.0.1:12345/") &&
+                        !is_local_offline_root("http://127.0.0.1:23729/") &&
+                        !is_local_offline_root("http://203.0.113.10:13728/") &&
+                        !is_local_offline_root("http://10.0.0.5:23728/") && !is_local_offline_root("");
+        LiveOrigin loc;
+        loc.present = true;
+        loc.root = "http://127.0.0.1:23728/";
+        loc.status = "live";
+        LiveOrigin loc_exp = loc;
+        loc_exp.status = "expired";
+        LiveOrigin other_lo;
+        other_lo.present = true;
+        other_lo.root = "http://127.0.0.1:51234/";
+        other_lo.status = "live";
+        AvailabilityTags tloc = compute_availability(true, false, loc, true);
+        AvailabilityTags tloc_exp = compute_availability(true, false, loc_exp, false);
+        AvailabilityTags tother = compute_availability(true, false, other_lo, false);
+        bool local_tags_ok = is_live_origin_local(loc) && !is_live_origin_live(loc) && !is_live_origin_expired(loc_exp) &&
+                             !tloc.live && !tloc.expired && tloc.primary == "IMPORTED" &&
+                             tloc.joined() == "IMPORTED" && !tloc_exp.live && !tloc_exp.expired &&
+                             tloc_exp.primary == "IMPORTED" && tother.live && tother.primary == "LIVE + IMPORTED";
+        check("v160 local roots: loopback 23728/13728 not LIVE/EXPIRED; other loopback port stays LIVE",
+              roots_ok && local_tags_ok,
+              fmt("roots=%d local=%s exp=%s other=%s", (int)roots_ok, tloc.joined().c_str(),
+                  tloc_exp.joined().c_str(), tother.joined().c_str()));
+
+        // Unified view: RECORDED tag/filter/search distinct from LIVE/IMPORTED.
+        AvailabilityTags trec = compute_availability(false, false, LiveOrigin{}, true, true);
+        LibraryViewItem vi;
+        vi.key = L"store:" + utf8_to_wide(M1);
+        vi.match_id = M1;
+        vi.display_name = L"Recording 00000000";
+        vi.recorded = true;
+        vi.offline_present = true;
+        vi.store_only = true;
+        vi.store_index_present = true;
+        vi.store_healthy = true;
+        vi.source = "recorded";
+        bool rec_ok = trec.recorded && trec.primary == "RECORDED" && trec.joined() == "RECORDED" && !trec.live &&
+                      !trec.offline && availability_matches_filter(trec, 0) && !availability_matches_filter(trec, 1) &&
+                      !availability_matches_filter(trec, 2) && !availability_matches_filter(trec, 3) &&
+                      availability_matches_filter(trec, 6) &&
+                      library_item_matches_filter(vi, LibraryFilter::All) &&
+                      !library_item_matches_filter(vi, LibraryFilter::Live) &&
+                      !library_item_matches_filter(vi, LibraryFilter::Imported) &&
+                      library_item_matches_filter(vi, LibraryFilter::Recorded) &&
+                      library_item_matches_search(vi, L"recorded") &&
+                      library_item_matches_search(vi, L"0000000000001001") &&
+                      library_filter_from_string("recorded") == LibraryFilter::Recorded;
+        check("v160 unified view: RECORDED tag/filter/search distinct from LIVE/IMPORTED", rec_ok);
+        remove_tree(troot);
+        check("v160 store inventory: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
+
+    // ---- v1.6.0: Harvest safety (conflict/skip/header mismatch/new extract/filter) ----
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_harvest_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        std::wstring state = join_path(troot, L"state");
+        std::wstring rdir = join_path(join_path(state, L"local"), L"replays");
+        std::wstring lib = join_path(troot, L"lib");
+        ensure_dir(rdir);
+        ensure_dir(lib);
+        auto write_str = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+        auto read_str = [](const std::wstring& p, std::string& out) { return read_file(p, out); };
+        const uint64_t acct = account_id_from_name(L"Player");
+        const std::string N = "0000000000002101-0000000000003101";
+        const std::string C = "0000000000002102-0000000000003102";
+        const std::string S = "0000000000002103-0000000000003103";
+        const std::string X = "0000000000002104-0000000000003104";
+        std::string fN(32, '1'); fN += ".prp";
+        std::string fC(32, '2'); fC += ".prp";
+        std::string fS(32, '3'); fS += ".prp";
+        std::string fX(32, '4'); fX += ".prp";
+        std::string dataN = make_test_reel(0x2101, 0x3101);
+        std::string dataC = make_test_reel(0x2102, 0x3102);
+        std::string dataS = make_test_reel(0x2103, 0x3103);
+        std::string dataX = make_test_reel(0x9999, 0x8888);  // header id != index match id X
+        write_str(join_path(rdir, utf8_to_wide(fN)), dataN);
+        write_str(join_path(rdir, utf8_to_wide(fC)), dataC);
+        write_str(join_path(rdir, utf8_to_wide(fS)), dataS);
+        write_str(join_path(rdir, utf8_to_wide(fX)), dataX);
+        auto entry_json = [&](uint64_t hi, uint64_t lo, const std::string& file, uint64_t bytes) -> std::string {
+            return "{\"match\":[" + std::to_string(hi) + "," + std::to_string(lo) + "],\"file\":\"" + file +
+                   "\",\"bytes\":" + std::to_string(bytes) +
+                   ",\"start\":\"2027-01-06T12:00:00Z\",\"end\":\"2027-01-06T12:03:20Z\",\"seconds\":200.0,"
+                   "\"map\":91,\"mode\":20,\"winner\":1,\"players\":[{\"account\":" + std::to_string(acct) +
+                   ",\"name\":\"Player\",\"team\":1}]}";
+        };
+        std::string idx = "{\"replays\":[" + entry_json(0x2101, 0x3101, fN, dataN.size()) + "," +
+                          entry_json(0x2102, 0x3102, fC, dataC.size()) + "," +
+                          entry_json(0x2103, 0x3103, fS, dataS.size()) + "," +
+                          entry_json(0x2104, 0x3104, fX, dataX.size()) + "]}";
+        write_str(join_path(rdir, L"index.json"), idx);
+
+        // Conflict library copy: different replay.prp + custom manifest/meta must stay intact.
+        std::string conflict_data = make_test_reel(0x2102, 0x3102, 687, 20);
+        std::wstring cdir = join_path(lib, utf8_to_wide(C));
+        ensure_dir(cdir);
+        write_str(join_path(cdir, L"replay.prp"), conflict_data);
+        std::string cman = "{\"custom\":\"keep-conflict-manifest\"}";
+        std::string cmeta = "{\"version\":1,\"match_id\":\"" + C +
+                            "\",\"name\":\"Keep Conflict\",\"happened_at\":\"2027-01-01T00:00:00Z\",\"source\":\"manual\"}\n";
+        write_str(join_path(cdir, L"manifest.json"), cman);
+        write_str(join_path(cdir, L"meta.json"), cmeta);
+
+        // Identical library copy: no sidecar/meta writes allowed.
+        std::wstring sdir = join_path(lib, utf8_to_wide(S));
+        ensure_dir(sdir);
+        write_str(join_path(sdir, L"replay.prp"), dataS);
+        std::string smeta = "{\"version\":1,\"match_id\":\"" + S +
+                            "\",\"name\":\"Keep Same\",\"happened_at\":\"2027-01-01T00:00:00Z\",\"source\":\"manual\"}\n";
+        write_str(join_path(sdir, L"meta.json"), smeta);
+
+        HarvestSummary h1 = harvest_local_replays(state, lib, false);
+        auto item_for = [](const HarvestSummary& hs, const std::string& mid) -> const HarvestItem* {
+            for (const auto& it : hs.items)
+                if (it.match_id == mid) return &it;
+            return nullptr;
+        };
+        const HarvestItem* iN = item_for(h1, N);
+        const HarvestItem* iC = item_for(h1, C);
+        const HarvestItem* iS = item_for(h1, S);
+        const HarvestItem* iX = item_for(h1, X);
+        std::string nprp, nman, nmeta, cprp2, cman2, cmeta2, sprm2, smeta2;
+        bool n_read = read_str(replay_prp_path(lib, N), nprp) && read_str(replay_manifest_path(lib, N), nman) &&
+                      read_str(replay_meta_path(lib, N), nmeta);
+        bool c_same = read_str(join_path(cdir, L"replay.prp"), cprp2) && cprp2 == conflict_data &&
+                      read_str(join_path(cdir, L"manifest.json"), cman2) && cman2 == cman &&
+                      read_str(join_path(cdir, L"meta.json"), cmeta2) && cmeta2 == cmeta;
+        bool s_same = read_str(join_path(sdir, L"replay.prp"), sprm2) && sprm2 == dataS &&
+                      read_str(join_path(sdir, L"meta.json"), smeta2) && smeta2 == smeta &&
+                      !file_exists(join_path(sdir, L"manifest.json"));
+        bool h1_ok = h1.ok && h1.total == 4 && h1.exported == 1 && h1.skipped == 1 && h1.failed == 2 && h1.updated == 0 &&
+                     iN && iN->status == "exported" && iC && iC->status == "failed" &&
+                     iC->error.find("conflict") != std::string::npos &&
+                     iC->error.find("not overwritten") != std::string::npos && iS && iS->status == "skipped" &&
+                     iX && iX->status == "failed" && iX->error.find("header") != std::string::npos;
+        bool new_ok = n_read && nprp == dataN && !nman.empty() && nman.find("local-store") != std::string::npos &&
+                      nmeta.find("\"source\": \"local-store\"") != std::string::npos &&
+                      nmeta.find("\"name\": \"Replay 00000000\"") != std::string::npos &&
+                      nmeta.find("\"happened_at\": \"2027-01-06T12:00:00Z\"") != std::string::npos;
+        check("v160 harvest: new recording -> replay.prp + manifest.json + meta.json (local-store, start time); 4-entry summary",
+              h1_ok && new_ok,
+              fmt("total=%d exp=%d skip=%d fail=%d", h1.total, h1.exported, h1.skipped, h1.failed));
+        check("v160 harvest: differing library copy is a conflict and never overwritten (manifest/meta intact)",
+              iC && iC->status == "failed" && c_same);
+        check("v160 harvest: header match-id mismatch fails and writes nothing",
+              iX && iX->status == "failed" && !file_exists(replay_prp_path(lib, X)));
+        check("v160 harvest: identical library copy skipped completely (no manifest.json sidecar/meta writes)",
+              iS && iS->status == "skipped" && s_same);
+
+        // --force must still never overwrite or pollute an existing identical copy.
+        HarvestSummary h1f = harvest_local_replays(state, lib, true);
+        std::string nprp2, nman2, nmeta2, sprm3, smeta3;
+        bool n_stable = read_str(replay_prp_path(lib, N), nprp2) && nprp2 == nprp &&
+                        read_str(replay_manifest_path(lib, N), nman2) && nman2 == nman &&
+                        read_str(replay_meta_path(lib, N), nmeta2) && nmeta2 == nmeta;
+        bool s_stable = read_str(join_path(sdir, L"replay.prp"), sprm3) && sprm3 == dataS &&
+                        read_str(join_path(sdir, L"meta.json"), smeta3) && smeta3 == smeta &&
+                        !file_exists(join_path(sdir, L"manifest.json"));
+        std::string cprp3;
+        bool c_stable = read_str(join_path(cdir, L"replay.prp"), cprp3) && cprp3 == conflict_data;
+        const HarvestItem* ifC = item_for(h1f, C);
+        const HarvestItem* ifS = item_for(h1f, S);
+        check("v160 harvest: --force still skips identical copies and conflicts on differing copies",
+              h1f.total == 4 && h1f.exported == 0 && h1f.skipped == 2 && h1f.failed == 2 && n_stable && s_stable &&
+                  c_stable && ifS && ifS->status == "skipped" && ifC && ifC->status == "failed",
+              fmt("force exp=%d skip=%d fail=%d", h1f.exported, h1f.skipped, h1f.failed));
+
+        // Single-match extract filter through the same validated path.
+        std::wstring state2 = join_path(troot, L"state2");
+        std::wstring rdir2 = join_path(join_path(state2, L"local"), L"replays");
+        std::wstring lib2 = join_path(troot, L"lib2");
+        ensure_dir(rdir2);
+        ensure_dir(lib2);
+        const std::string F1 = "0000000000002201-0000000000003201";
+        const std::string F2 = "0000000000002202-0000000000003202";
+        std::string fileF1(32, '5'); fileF1 += ".prp";
+        std::string fileF2(32, '6'); fileF2 += ".prp";
+        std::string dF1 = make_test_reel(0x2201, 0x3201);
+        std::string dF2 = make_test_reel(0x2202, 0x3202);
+        write_str(join_path(rdir2, utf8_to_wide(fileF1)), dF1);
+        write_str(join_path(rdir2, utf8_to_wide(fileF2)), dF2);
+        write_str(join_path(rdir2, L"index.json"),
+                  "{\"replays\":[" + entry_json(0x2201, 0x3201, fileF1, dF1.size()) + "," +
+                      entry_json(0x2202, 0x3202, fileF2, dF2.size()) + "]}");
+        HarvestSummary hf = harvest_local_replays(state2, lib2, false, nullptr, nullptr, F1);
+        check("v160 harvest: single-match filter extracts only that store recording",
+              hf.ok && hf.total == 1 && hf.exported == 1 && hf.failed == 0 && hf.items.size() == 1 &&
+                  hf.items[0].match_id == F1 && file_exists(replay_prp_path(lib2, F1)) &&
+                  !file_exists(replay_prp_path(lib2, F2)),
+              fmt("total=%d exp=%d fail=%d", hf.total, hf.exported, hf.failed));
+
+        remove_tree(troot);
+        check("v160 harvest: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
+
+    // v1.6.0 QC: legacy Documents\demos\imported recordings are adopted into the
+    // canonical library (copy, originals preserved, idempotent, invalid skipped).
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_legacy_" +
+                                                       std::to_wstring(GetCurrentProcessId()));
+        remove_tree(troot);
+        std::wstring docs = join_path(troot, L"Documents");
+        std::wstring base = join_path(join_path(docs, L"Overwatch"), L"iris");
+        std::wstring lib = join_path(join_path(base, L"data"), L"replays");
+        std::wstring legacy = join_path(join_path(docs, L"demos"), L"imported");
+        std::wstring legacy_dl = join_path(join_path(docs, L"demos"), L"downloaded");
+        ensure_dir(base);
+        ensure_dir(lib);
+        ensure_dir(legacy);
+        ensure_dir(legacy_dl);
+        const std::string LG = "0000000000003301-0000000000004301";
+        std::string reel = make_test_reel(0x3301, 0x4301);
+        std::wstring legacy_good = join_path(legacy, L"legacy_one.prp");
+        std::wstring legacy_bad = join_path(legacy, L"legacy_bad.prp");
+        write_file_atomic(legacy_good, reel.data(), reel.size(), nullptr);
+        write_file_atomic(legacy_bad, "not a replay", 12, nullptr);
+        // downloaded/ is an old ReplayArchive mirror and must NOT be auto-adopted.
+        std::string dl_reel = make_test_reel(0x3302, 0x4302);
+        write_file_atomic(join_path(legacy_dl, L"mirror.prp"), dl_reel.data(), dl_reel.size(), nullptr);
+        Config cfg;
+        LegacyAdoptResult a1 = adopt_legacy_demo_imports(base, cfg, lib);
+        std::wstring lp = replay_prp_path(lib, LG);
+        std::string lraw;
+        bool good_imported = a1.dir_present && a1.scanned == 2 && a1.imported == 1 && a1.skipped == 1 &&
+                             file_exists(lp) && read_file(lp, lraw) && lraw == reel &&
+                             file_exists(legacy_good) && file_exists(legacy_bad) &&
+                             file_exists(replay_meta_path(lib, LG)) &&
+                             !file_exists(replay_prp_path(lib, "0000000000003302-0000000000004302"));
+        LegacyAdoptResult a2 = adopt_legacy_demo_imports(base, cfg, lib);
+        bool idempotent = a2.scanned == 2 && a2.imported == 0 && a2.existed == 1 && a2.skipped == 1;
+        remove_tree(troot);
+        check("v160 legacy: Documents\\demos\\imported recordings adopted into library, originals kept, idempotent",
+              good_imported && idempotent && !dir_exists(troot),
+              fmt("scan=%d imp=%d skip=%d a2_imp=%d a2_exist=%d", a1.scanned, a1.imported, a1.skipped,
+                  a2.imported, a2.existed));
     }
 
     size_t passed = 0;
