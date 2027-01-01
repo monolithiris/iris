@@ -3287,12 +3287,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
             tr.right -= sc(8);
             draw_text(dc, label, tr, f, ink, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
-        if (enabled && app->focusAct == act && app->focusParam == param) {
-            RECT fr{r.left + sc(2), r.top + sc(2), r.right - sc(2), r.bottom - sc(2)};
-            stroke_round(app, dc, fr, std::max(3, radius - sc(2)),
-                         style == BTN_PRIMARY ? C_INK : (style == BTN_WARN ? hexrgb(0xf5bd6f) : C_ACCENT),
-                         std::max(1, sc(2)));
-        }
         add_hit(act, param, x, y, ww, hh, enabled, true);
     };
 
@@ -3309,10 +3303,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         double hitW = 16 + 7 + (double)tw / s + 8;
         add_hit(act, 0, x, y - 5, hitW, 26, true, true);
-        if (app->focusAct == act && app->focusParam == 0) {
-            RECT fr{br.left - sc(2), br.top - sc(2), br.right + sc(2), br.bottom + sc(2)};
-            stroke_round(app, dc, fr, std::max(3, sc(5)), C_INK, std::max(1, sc(1)));
-        }
         return hitW;
     };
 
@@ -3410,10 +3400,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
             draw_nav_glyph(app, dc, i, LR(nx + 19, navY + 12, 16, 16), sel ? C_ACCENT : (hov ? C_INK : C_MUTED));
             draw_text(dc, names[i], LR(nx + 45, navY, nw - 50, nh), sel ? app->fonts.bodyStrong : app->fonts.body,
                       sel ? C_INK : (hov ? C_INK : C_MUTED), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            if (app->focusAct == act) {
-                RECT fr{r.left + sc(2), r.top + sc(2), r.right - sc(2), r.bottom - sc(2)};
-                stroke_round(app, dc, fr, std::max(3, sc(7)), C_INK, std::max(1, sc(1)));
-            }
             add_hit(act, 0, nx, navY, nw, nh, true, true);
             navY += nh + gap;
         }
@@ -3796,7 +3782,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 if (m.verified) {
                     if (export_saved(app, m.match_id)) {
                         add_lpd(L"LIVE", C_ACCENT_TINT_HOVER, C_ACCENT);
-                        add_lpd(L"OFFLINE", C_PILL_OK_BG, C_SUCCESS);
+                        add_lpd(L"IMPORTED", C_PILL_OK_BG, C_SUCCESS);
                     } else {
                         add_lpd(L"LIVE", C_ACCENT_TINT_HOVER, C_ACCENT);
                     }
@@ -3928,10 +3914,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 draw_text(dc, tabNames[i], tr, sel ? app->fonts.bodyStrong : app->fonts.body,
                           sel ? C_INK : (hov ? C_INK : C_MUTED), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
                 add_hit(tabActs[i], 0, tx, y + 1, tabW, tabH, true, true);
-                if (app->focusAct == tabActs[i] && app->focusParam == 0) {
-                    RECT fr{tr.left + sc(2), tr.top + sc(2), tr.right - sc(2), tr.bottom - sc(2)};
-                    stroke_round(app, dc, fr, sc(6), C_INK, std::max(1, sc(1)));
-                }
                 tx += tabW + tabGap;
             }
         }
@@ -3998,12 +3980,12 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     RECT bar{rr.left + sc(4), rr.top + sc(9), rr.left + sc(7), rr.bottom - sc(9)};
                     fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
                 }
-                // Single-line row: display name + tag pills (LIVE purple, OFFLINE green,
-                // LIVE + OFFLINE as two pills; PARTIAL / EXPIRED red warnings).
+                // Single-line row: display name + tag pills (LIVE purple, IMPORTED green,
+                // LIVE + IMPORTED as two pills; PARTIAL / EXPIRED red warnings).
                 std::vector<std::wstring> pills;
-                if (row.tags.primary == "LIVE + OFFLINE") {
+                if (row.tags.primary == "LIVE + IMPORTED") {
                     pills.push_back(L"LIVE");
-                    pills.push_back(L"OFFLINE");
+                    pills.push_back(L"IMPORTED");
                 } else if (!row.tags.primary.empty()) {
                     pills.push_back(utf8_to_wide(row.tags.primary));
                 }
@@ -4017,7 +3999,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     PD pd;
                     pd.text = pt;
                     if (pt == L"LIVE") { pd.bg = C_ACCENT_TINT_HOVER; pd.fg = C_ACCENT; }
-                    else if (pt == L"OFFLINE") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
+                    else if (pt == L"IMPORTED") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
                     else if (pt == L"PARTIAL" || pt == L"EXPIRED") { pd.bg = C_PILL_ERR_BG; pd.fg = C_ERROR; }
                     else { pd.bg = C_PILL_NEUTRAL_BG; pd.fg = C_MUTED; }
                     pd.w = text_width(dc, pt, app->fonts.smallStrong) + sc(12);
@@ -4141,10 +4123,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 } else {
                     draw_field_small(nfr, app->editName, L"Replay name", focus, true, app->editCaret, sa, sb);
                     add_hit(ACT_EDIT_NAME, 0, dx + 42, dy, dw - 42, 22, true, true);
-                    if (app->focusAct == ACT_EDIT_NAME && app->focusParam == 0 && !focus) {
-                        RECT fr{nfr.left + sc(2), nfr.top + sc(2), nfr.right - sc(2), nfr.bottom - sc(2)};
-                        stroke_round(app, dc, fr, sc(4), C_ACCENT_BORDER, std::max(1, sc(1)));
-                    }
                 }
             }
             dy += 25;
@@ -4161,10 +4139,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 } else {
                     draw_field_small(dfr, app->editDate, L"YYYY-MM-DD HH:MM", focus, true, app->editCaret, sa, sb);
                     add_hit(ACT_EDIT_DATE, 0, dx + 42, dy, dw - 42, 22, true, true);
-                    if (app->focusAct == ACT_EDIT_DATE && app->focusParam == 0 && !focus) {
-                        RECT fr{dfr.left + sc(2), dfr.top + sc(2), dfr.right - sc(2), dfr.bottom - sc(2)};
-                        stroke_round(app, dc, fr, sc(4), C_ACCENT_BORDER, std::max(1, sc(1)));
-                    }
                 }
             }
             dy += 25;

@@ -602,7 +602,7 @@ int run_selftest(const std::wstring& fixture_dir) {
                       pfile && pfile->type == JValue::String && pfile->s == "replay.partial.prp" &&
                       psha && psha->type == JValue::String && psha->s == kSelftestPrpSha,
                   scok && failed ? fmt("failed=%zu", failed->obj.size()) : std::string("bad sidecar"));
-            check("HTTP capture: partial meta.partial.json written with live_origin (LIVE + OFFLINE + PARTIAL)",
+            check("HTTP capture: partial meta.partial.json written with live_origin (LIVE + IMPORTED + PARTIAL)",
                   file_exists(join_path(mdir, L"meta.partial.json")) && file_exists(join_path(mdir, L"replay.partial.prp")));
 
             CaptureResult cr2 = capture_replay(ci);
@@ -1275,16 +1275,16 @@ int run_selftest(const std::wstring& fixture_dir) {
             std::string j = tt.joined();
             if (j.find("IN GAME") != std::string::npos || j.find("LIBRARY ONLY") != std::string::npos) tags_clean = false;
         }
-        check("tags: LIVE + OFFLINE / OFFLINE / PARTIAL / EXPIRED / live-only LIVE; no IN GAME/LIBRARY ONLY tags",
-              tags_clean && t_lo_in.primary == "LIVE + OFFLINE" && t_lo_in.joined() == "LIVE + OFFLINE" &&
+        check("tags: LIVE + IMPORTED / IMPORTED / PARTIAL / EXPIRED / live-only LIVE; no IN GAME/LIBRARY ONLY tags",
+              tags_clean && t_lo_in.primary == "LIVE + IMPORTED" && t_lo_in.joined() == "LIVE + IMPORTED" &&
                   t_lo_in.live && t_lo_in.offline && t_lo_in.offline_ready &&
-                  t_off.primary == "OFFLINE" && t_off.joined() == "OFFLINE" && !t_off.live &&
-                  t_part.primary == "LIVE + OFFLINE" && t_part.partial && t_part.joined() == "LIVE + OFFLINE · PARTIAL" &&
-                  t_exp.expired && !t_exp.live && t_exp.primary == "OFFLINE" && t_exp.joined() == "OFFLINE · EXPIRED" &&
+                  t_off.primary == "IMPORTED" && t_off.joined() == "IMPORTED" && !t_off.live &&
+                  t_part.primary == "LIVE + IMPORTED" && t_part.partial && t_part.joined() == "LIVE + IMPORTED · PARTIAL" &&
+                  t_exp.expired && !t_exp.live && t_exp.primary == "IMPORTED" && t_exp.joined() == "IMPORTED · EXPIRED" &&
                   t_liveonly.primary == "LIVE" && !t_liveonly.offline && t_liveonly.joined() == "LIVE",
               fmt("lo=%s off=%s part=%s exp=%s liveonly=%s", t_lo_in.joined().c_str(), t_off.joined().c_str(),
                   t_part.joined().c_str(), t_exp.joined().c_str(), t_liveonly.joined().c_str()));
-        check("tags: filter semantics All / Live / Offline / Live + Offline (live-only excluded from Offline; library live in both)",
+        check("tags: filter semantics All / Live / Imported / Live + Imported (live-only excluded from Imported; library live in both)",
               availability_matches_filter(t_lo_in, 0) && availability_matches_filter(t_lo_in, 1) &&
                   availability_matches_filter(t_lo_in, 2) && availability_matches_filter(t_lo_in, 3) &&
                   availability_matches_filter(t_off, 0) && !availability_matches_filter(t_off, 1) &&
@@ -1491,7 +1491,7 @@ int run_selftest(const std::wstring& fixture_dir) {
         std::wstring bmfile = join_path(replay_demo_folder(tlib2, H), L"meta.json");
         std::string bmraw;
         read_file(bmfile, bmraw);
-        check("add-demo: bundle folder re-imported with name preserved, match id kept, OFFLINE (not LIVE)",
+        check("add-demo: bundle folder re-imported with name preserved, match id kept, IMPORTED (not LIVE)",
               rfromb.ok && rfromb.match_id == H && rfromb.display_name == L"Fancy: Match / 1?" &&
                   bmraw.find("\"source\": \"manual\"") != std::string::npos &&
                   bmraw.find("\"live_origin\"") == std::string::npos,
@@ -1549,8 +1549,8 @@ int run_selftest(const std::wstring& fixture_dir) {
                   r.ok && a1.ok && !a1.already && contains1 && idx_ok && store_prp && a2.ok && a2.already,
                   a1.ok ? wide_to_utf8(a1.copied_path) : a1.error);
             AvailabilityTags tg = compute_availability(true, false, LiveOrigin{}, contains1);
-            check("offline: availability tags stay OFFLINE (offline_ready boolean only, no second badge)",
-                  tg.primary == "OFFLINE" && tg.tags.size() == 1 && tg.joined() == "OFFLINE" && tg.offline_ready &&
+            check("offline: availability tags stay IMPORTED (offline_ready boolean only, no second badge)",
+                  tg.primary == "IMPORTED" && tg.tags.size() == 1 && tg.joined() == "IMPORTED" && tg.offline_ready &&
                       tg.joined().find("IN GAME") == std::string::npos &&
                       tg.joined().find("LIBRARY ONLY") == std::string::npos,
                   tg.joined() + (tg.offline_ready ? " offline_ready=1" : " offline_ready=0"));
@@ -1591,10 +1591,10 @@ int run_selftest(const std::wstring& fixture_dir) {
             ReplayMeta mm;
             load_replay_meta(tlib, ef, mm, false, nullptr);
             AvailabilityTags texp = compute_availability(true, false, mm.live_origin, false);
-            check("check-live: HTTP 404 -> EXPIRED, meta live_origin.status=expired, tags OFFLINE + EXPIRED",
+            check("check-live: HTTP 404 -> EXPIRED, meta live_origin.status=expired, tags IMPORTED + EXPIRED",
                   ok404 && c404.ok && c404.expired && c404.status == "expired" && c404.http_status == 404 &&
                       mm.live_origin.present && mm.live_origin.status == "expired" && texp.expired && !texp.live &&
-                      texp.joined().find("EXPIRED") != std::string::npos && texp.primary == "OFFLINE",
+                      texp.joined().find("EXPIRED") != std::string::npos && texp.primary == "IMPORTED",
                   c404.error.empty() ? c404.status : c404.error);
 
             std::string big = "0000000000000003-0000000000000004";
@@ -1614,11 +1614,11 @@ int run_selftest(const std::wstring& fixture_dir) {
             ReplayMeta mm2;
             load_replay_meta(tlib, ef, mm2, false, nullptr);
             AvailabilityTags tlive = compute_availability(true, false, mm2.live_origin, false);
-            check("check-live: HTTP 200 manifest -> LIVE, meta live_origin.status=live, tags LIVE + OFFLINE",
+            check("check-live: HTTP 200 manifest -> LIVE, meta live_origin.status=live, tags LIVE + IMPORTED",
                   ok200 && c200.ok && !c200.expired && c200.status == "live" && c200.http_status == 200 &&
                       mm2.live_origin.present && mm2.live_origin.status == "live" &&
                       mm2.live_origin.root == wide_to_utf8(root200) && !mm2.live_origin.last_seen_utc.empty() &&
-                      tlive.live && tlive.primary == "LIVE + OFFLINE" && tlive.joined() == "LIVE + OFFLINE" &&
+                      tlive.live && tlive.primary == "LIVE + IMPORTED" && tlive.joined() == "LIVE + IMPORTED" &&
                       !tlive.offline_ready,
                   c200.error.empty() ? c200.status : c200.error);
 

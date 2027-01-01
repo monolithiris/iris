@@ -138,9 +138,9 @@ AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrig
     t.live = is_live_origin_live(live_origin);
     t.expired = is_live_origin_expired(live_origin);
     t.offline_ready = offline_ready;
-    if (t.live && t.offline) t.primary = "LIVE + OFFLINE";
+    if (t.live && t.offline) t.primary = "LIVE + IMPORTED";
     else if (t.live) t.primary = "LIVE";
-    else if (t.offline) t.primary = "OFFLINE";
+    else if (t.offline) t.primary = "IMPORTED";
     if (!t.primary.empty()) t.tags.push_back(t.primary);
     if (t.partial) t.tags.push_back("PARTIAL");
     if (t.expired) t.tags.push_back("EXPIRED");

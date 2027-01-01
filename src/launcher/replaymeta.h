@@ -67,16 +67,17 @@ struct ReplayEntry {
     ReplayMeta meta;
 };
 
-// Availability tags (v1.2.1): primary tags are LIVE, OFFLINE, LIVE + OFFLINE;
+// Availability tags (v1.4.0): primary tags are LIVE (live server only),
+// IMPORTED (saved locally in the iris library), LIVE + IMPORTED (both);
 // warnings are PARTIAL and EXPIRED. Offline-store presence is kept only as a
 // separate boolean (offline_ready), never as a tag/badge.
 struct AvailabilityTags {
     bool live = false;     // live origin present and last known live/reachable
-    bool offline = false;  // library file present
+    bool offline = false;  // library file present (IMPORTED)
     bool partial = false;
     bool expired = false;  // live origin status expired/404
     bool offline_ready = false;  // match exists in offline OpenWatch store index.json (not a tag)
-    std::string primary;   // "LIVE", "OFFLINE", "LIVE + OFFLINE" (may be empty)
+    std::string primary;   // "LIVE", "IMPORTED", "LIVE + IMPORTED" (may be empty)
     std::vector<std::string> tags;  // primary (if any), PARTIAL, EXPIRED
 
     std::string joined(const char* sep = " · ") const;
@@ -84,7 +85,7 @@ struct AvailabilityTags {
 
 // Tags for a library entry (offline=true) or live-only entry (offline=false).
 AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready);
-// Replays filter semantics: 0 All, 1 Live, 2 Offline (all library entries), 3 Live + Offline.
+// Replays filter semantics: 0 All, 1 Live, 2 Imported (all library entries), 3 Live + Imported.
 bool availability_matches_filter(const AvailabilityTags& t, int filter);
 bool is_live_origin_live(const LiveOrigin& lo);
 bool is_live_origin_expired(const LiveOrigin& lo);

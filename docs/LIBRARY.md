@@ -1,23 +1,26 @@
-# Replay Library (v1.3.3)
+# Replay Library (v1.4.0)
 
-iris 1.3.3 keeps the Replays tab as two sub-tabs — **Library** and **Settings** —
-and the row tags as **Live** / **Offline** (plus warnings), and declutters the Library
-list further: the tag filter/sort chips and helper line are gone, every list card shows
-only the **display name + tag pills**, and all metadata lives in the **Details pane**.
-Pills are color-coded: `OFFLINE` is green (available/saved locally), `LIVE` is purple
-(live server), `LIVE + OFFLINE` shows both a purple `LIVE` and a green `OFFLINE` pill,
-and `PARTIAL` / `EXPIRED` stay warning/red. Tag semantics, strings, and CLI output are
-unchanged. The Replays list still merges your per-demo library with verified live-only
-rows from the current Live Game scan, the Replays tab / CLI still use one folder per
-demo, and the overlay's **REPLAYS - Demo Library** selector can also list iris library
-demos with `[Iris] <name>` labels (see below).
+iris 1.4.0 keeps the Replays tab as two sub-tabs — **Library** and **Settings** —
+and renames the primary tags to **`LIVE`**, **`IMPORTED`**, and **`LIVE + IMPORTED`** (plus
+warnings `PARTIAL` / `EXPIRED`). `IMPORTED` means saved locally in your iris library /
+usable offline; `LIVE` means live server only; `LIVE + IMPORTED` means both. There are no
+filter chips or helper line, every list card shows only the **display name + tag pills**,
+and all metadata lives in the **Details pane**. Pills are color-coded: `IMPORTED` is
+green (saved locally in your iris library), `LIVE` is purple (live server), `LIVE +
+IMPORTED` shows both a purple `LIVE` and a green `IMPORTED` pill, and `PARTIAL` /
+`EXPIRED` stay warning/red. CLI `--list-replays` tags/JSON use the same new names. The
+Replays list still merges your per-demo library with verified live-only rows from the
+current Live Game scan, the Replays tab / CLI still use one folder per demo, and the
+overlay's **REPLAYS - Demo Library** selector can also list iris library demos with
+`[Iris] <name>` labels (see below). (Historical: 1.3.3 and earlier called these tags
+`OFFLINE` and `LIVE + OFFLINE`.)
 
-Three locations still exist internally, but you only see **Live** / **Offline** tags:
+Three locations still exist internally, but you only see **LIVE** / **IMPORTED** tags:
 
 | Internal location | What it is | On disk |
 | --- | --- | --- |
 | **Live server** (official/remote OpenWatch server, or a live scan row) | A replay available from a live OpenWatch server's View HTTP route, discovered from the running game. A verified scan row that is not in the library is a **live-only** virtual entry tagged `LIVE` until harvested. | Nothing on disk for live-only entries. There is no remote disk cache; the game/server keep the stream in memory. |
-| **iris library** | iris's own durable replay library under `data\replays` (harvested, captured, locally harvested, imported or manually added demos). A library entry with an available live origin is `LIVE + OFFLINE` (and still counts as `OFFLINE`); without one it is `OFFLINE`. | `data\replays\<match-id>\` |
+| **iris library** | iris's own durable replay library under `data\replays` (harvested, captured, locally harvested, imported or manually added demos). A library entry with an available live origin is `LIVE + IMPORTED` (saved locally and on the live server); without one it is `IMPORTED` (saved locally, usable offline). | `data\replays\<match-id>\` |
 | **Offline OpenWatch store** | OpenWatch's local offline replay store used by **Career → Replays** (Play Offline). Complete library demos are **auto-synced** into it; partials are skipped and existing store entries that are not in the library are preserved. | `state\local\replays\index.json` + `<32hex>.prp` + `incoming\` |
 
 In-game Share codes are only resolvable on the **same server** (they have no HTTP lookup
@@ -77,23 +80,23 @@ per-demo folder layout (unchanged in 1.2.1):
 
 ## Availability tags (colors)
 
-Each list card shows tag pills beside the display name: the primary tag (`LIVE`, `OFFLINE`,
-or `LIVE + OFFLINE`) plus warning pills (`PARTIAL`, `EXPIRED`). Colors: `OFFLINE` is
-**green** (available/saved locally), `LIVE` is **purple** (live server), `LIVE + OFFLINE`
-shows both a purple `LIVE` and a green `OFFLINE` pill, and `PARTIAL` / `EXPIRED` stay
-warning/red. The old secondary store badges, the extra store filter, the tag filter/sort
-chips, and the helper line are gone.
+Each list card shows tag pills beside the display name: the primary tag (`LIVE`,
+`IMPORTED`, or `LIVE + IMPORTED`) plus warning pills (`PARTIAL`, `EXPIRED`). Colors:
+`IMPORTED` is **green** (saved locally in your iris library / usable offline), `LIVE` is
+**purple** (live server), `LIVE + IMPORTED` shows both a purple `LIVE` and a green
+`IMPORTED` pill, and `PARTIAL` / `EXPIRED` stay warning/red. The old secondary store
+badges, the extra store filter, the tag filter/sort chips, and the helper line are gone.
 
 | Tag | Color | Meaning |
 | --- | --- | --- |
-| `LIVE` | Purple | Live origin with last known status `live` and no library file — a verified live-only virtual scan row (library entries with a live origin also have a library file, so they show `LIVE + OFFLINE`). |
-| `OFFLINE` | Green | Saved locally in the iris library (`data\replays\<match-id>\`) without an available live origin — includes expired live-origin entries and partials. `OFFLINE` means "saved locally in iris", including `LIVE + OFFLINE`. |
-| `LIVE + OFFLINE` | Purple `LIVE` + green `OFFLINE` | Saved in the iris library with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
+| `LIVE` | Purple | Live server only: live origin with last known status `live` and no library file — a verified live-only virtual scan row (library entries with a live origin also have a library file, so they show `LIVE + IMPORTED`). |
+| `IMPORTED` | Green | Saved locally in the iris library (`data\replays\<match-id>\`) and usable offline, without an available live origin — includes expired live-origin entries and partials. |
+| `LIVE + IMPORTED` | Purple `LIVE` + green `IMPORTED` | Both: saved in the iris library with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
 | `PARTIAL` | Warning/red | Warning: partial capture (`replay.partial.prp` / `meta.partial.json`); editing disabled, complete sibling kept. |
-| `EXPIRED` | Warning/red | Warning: live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `OFFLINE`. |
+| `EXPIRED` | Warning/red | Warning: live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `IMPORTED`. |
 
-Note on `LIVE` vs `OFFLINE`: the primary tag is `LIVE + OFFLINE` when a library entry
-has an available live origin, `OFFLINE` when it is a library entry without one (including
+Note on `LIVE` vs `IMPORTED`: the primary tag is `LIVE + IMPORTED` when a library entry
+has an available live origin, `IMPORTED` when it is a library entry without one (including
 expired/partial), and `LIVE` for a verified live-only virtual row from the current Live
 Game scan (nothing on disk until **Harvest Replay** succeeds). A live-origin entry whose
 probe failed keeps its last known status; only HTTP 200 (`live`) / 404 (`expired`) update
@@ -202,14 +205,14 @@ add/remove buttons in the UI; sync and delete handle the offline store automatic
   `state\local\admin.json`), and native importer exit codes apply (2 validation/index, 3
   `admin.json`, 1 I/O). `--remove-from-offline` requires the exact
   `<16hex>-<16hex>` match id and exits 2 if the match is not in the store.
-- Live-only virtual rows have no Library or Offline actions until harvested; use
+- Live-only virtual rows have no Library or IMPORTED actions until harvested; use
   **Harvest Replay** or **Check Live**.
 
 ## Meta (`meta.json`)
 
 `meta.json` keeps the 1.1.0 metadata fields (`version`, `match_id`, `name`,
 `happened_at` UTC, `source`, `duration_s`, optional `map`/`mode`, `updated_utc`) and adds
-`live_origin` for replays sourced from live HTTP (unchanged in 1.2.1/1.3.3):
+`live_origin` for replays sourced from live HTTP (unchanged in 1.2.1/1.3.3/1.4.0):
 
 ```json
 "live_origin": {
@@ -268,7 +271,8 @@ add-to-offline-store checkbox in the UI. CLI `--add-demo` takes a single path (a
   source files are never modified.
 - The demo is copied into `data\replays\<match-id>\` (`replay.prp`, `meta.json`,
   `manifest.json` if present; stale partial files in that folder are removed) with
-  `source: "manual"`. Complete library demos then auto-sync into the offline store (or
+  `source: "manual"`, and is tagged `IMPORTED` (saved locally in your iris library,
+  usable offline). Complete library demos then auto-sync into the offline store (or
   use **Sync Library to Offline Game Now**). Duration comes from meta/manifest/records,
   map/mode from meta or the header.
 - Duplicates: if the match id already exists in the library, identical content (same
@@ -277,10 +281,10 @@ add-to-offline-store checkbox in the UI. CLI `--add-demo` takes a single path (a
   different content for the same match id is refused (exit 2) without overwriting the
   existing library demo.
 
-## CLI (v1.3.3)
+## CLI (v1.4.0)
 
 Existing flags keep working and are folder-aware; the library CLI is unchanged from
-1.2.0:
+1.2.0 apart from the 1.4.0 tag rename (`IMPORTED` / `LIVE + IMPORTED`):
 
 ```powershell
 iris.exe --list-replays [--out DIR] [--state-dir DIR] [--json]
@@ -297,10 +301,11 @@ iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--js
   (`match_id`, `name`, `happened_at`, `happened_local`, `source`, `duration_s`, optional
   `map`/`mode`, `updated_utc`, `size`, `partial`) plus `file`, `prp_path`, `library_dir`,
   `manifest_path`, `meta`, `meta_exists`, `offline_ready` (boolean: present in the
-  offline store; not a tag/badge), `tags[]` (primary `LIVE`/`OFFLINE`/`LIVE + OFFLINE` +
-  `PARTIAL`/`EXPIRED` only), `primary_tag`, `availability {live, offline, partial,
-  expired, offline_ready, offline_present, live_only}`, `live_origin` (object or
-  `null`). `--state-dir` overrides `<base>\state` for the offline-store presence check;
+  offline store; not a tag/badge), `tags[]` (primary `LIVE`/`IMPORTED`/`LIVE + IMPORTED`
+  + `PARTIAL`/`EXPIRED` only), `primary_tag`, `availability {live, imported, offline
+  (legacy alias of imported), partial, expired, offline_ready, offline_present,
+  live_only}`, `live_origin` (object or `null`). Text output `tags=[...]` uses the same
+  names. `--state-dir` overrides `<base>\state` for the offline-store presence check;
   legacy flat exports are migrated on first scan and missing `meta.json` files are
   created lazily.
 - `--set-replay-meta` / `--delete-replay` resolve a match id, demo folder/relative path,
@@ -330,11 +335,15 @@ iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--js
   cleanup, and adaptive live-harvest timeouts are preserved and write into the
   per-demo folder layout.
 
-`iris.exe --help` is authoritative for the exact option list. The offline selftest passes **104/104** checks on the rebuilt 1.3.3 launcher
+`iris.exe --help` is authoritative for the exact option list. The offline selftest runs **104 checks** on the rebuilt 1.4.0 launcher
 (1.2.0 library checks: migration + `migration.log`, tags, Add Demo
 defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove +
-`admin.json` refusal, Check Live 200/404/timeout, plus auto-sync, delete-demo, and 1.3.3
-pill-color/list/overlay-selector checks and all 1.1.0 checks).
+`admin.json` refusal, Check Live 200/404/timeout, plus auto-sync, delete-demo, 1.3.3
+pill-color/list/overlay-selector checks, 1.4.0 `IMPORTED` / `LIVE + IMPORTED` tag
+checks, and all 1.1.0 checks). The final dev run passed **96/104** while the user's live
+`openwatch.exe` was running — the 8 sync/delete checks are process-gated on no running
+OpenWatch; run with Play Offline/OpenWatch stopped for the full pass. Historical: the
+1.3.3 launcher passed 104/104 checks.
 
 ## In-game overlay Replay selector (`REPLAYS - Demo Library`)
 

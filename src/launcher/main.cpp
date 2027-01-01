@@ -1032,7 +1032,8 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
     o.set("primary_tag", JValue::string(t.primary));
     JValue av = JValue::make_object();
     av.set("live", JValue::boolean(t.live));
-    av.set("offline", JValue::boolean(t.offline));
+    av.set("offline", JValue::boolean(t.offline));  // legacy alias for imported
+    av.set("imported", JValue::boolean(t.offline));
     av.set("partial", JValue::boolean(t.partial));
     av.set("expired", JValue::boolean(t.expired));
     av.set("offline_ready", JValue::boolean(t.offline_ready));

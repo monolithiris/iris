@@ -37,7 +37,7 @@ What it does
 Usage
 -----
     python release\\build_installer.py                  # version from VERSION or release/VERSION
-    python release\\build_installer.py --version 1.3.3-dev.3
+    python release\\build_installer.py --version 1.4.0-dev.3
     python release\\build_installer.py --payload-dir path\\to\\payload
     python release\\build_installer.py --game-exe "C:\\Overwatch\\_retail_\\Overwatch.exe"
     python release\\build_installer.py --ensure-inno    # only install/locate ISCC, then exit
@@ -572,7 +572,7 @@ This installer redistributes compiled OpenWatch binaries and runtime data
 the OpenWatch license notices under openwatch\\ (LICENSE, NOTICE and
 LICENSES\\). The same notices are installed into the application folder.
 
-iris 1.3.3 also bundles the replay editor overlay
+iris 1.4.0 also bundles the replay editor overlay
 overlay\\ow2_overlay.dll. The launcher auto-injects it into the game launched
 by Play Offline; press Insert in game to open or close the camera/replay
 editor controls. Manual injection into an already-running/live game is
@@ -702,7 +702,105 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append(f"Windows x64 installer and portable build of iris `{version}` "
                  f"(file version `{numeric}`).")
     notes.append("")
-    if version.split("-", 1)[0] == "1.3.3":
+    if version.split("-", 1)[0] == "1.4.0":
+        notes.append("## What's new in 1.4.0")
+        notes.append("")
+        notes.append("- **Tag rename: `OFFLINE` -> `IMPORTED`, `LIVE + OFFLINE` -> `LIVE + IMPORTED`** "
+                     "- primary tags are now `LIVE` (purple = live server only), `IMPORTED` (green = "
+                     "saved locally in your iris library / usable offline), and `LIVE + IMPORTED` "
+                     "(split purple `LIVE` + green `IMPORTED` = both); `PARTIAL` / `EXPIRED` stay "
+                     "warning/red. No filter chips or helper line; list cards show only the display "
+                     "name + tag pills, and all metadata stays in the Details pane. CLI "
+                     "`--list-replays` tags/JSON use the new names (`tags[]`/`primary_tag` are "
+                     "`LIVE`/`IMPORTED`/`LIVE + IMPORTED`; `availability` adds `imported` and keeps "
+                     "`offline` as a legacy alias).")
+        notes.append("- **White focus outline fixed** - the sloppy white focus-ring strokes on "
+                     "buttons, checkboxes, and sidebar tabs are removed; Tab/Enter keyboard "
+                     "navigation still works, with no visual white outline.")
+        notes.append("- **Overlay camera/UI (bundled `overlay\\ow2_overlay.dll` rebuilt for 1.4.0)** "
+                     "- Camera FOV slider minimum lowered 20 -> 10 (top Camera FOV slider and "
+                     "keyframe/node FOV clamps 10..180); new **H** hotkey toggles/hides the bottom "
+                     "seeking bar (scorebar/timeline) while transport hotkeys keep working (key "
+                     "hints/controls list updated); Visuals tab reworked into collapsible "
+                     "ReShade-style effect menus whose header checkboxes stay visible/clickable even "
+                     "when collapsed (Post-processing `post_enabled`, SSAO `post_ssao`, SSR/ray "
+                     "tracing `post_ssr`, Depth of Field `post_dof`; Looks presets and Engine render "
+                     "options collapsible; per-value reset buttons and `looks.json` preserved); "
+                     "autofocus controls & visual cue (Show autofocus point `post_dof_show_af` "
+                     "default true draws a ring + center dot; Auto-focus point X/Y `post_dof_af_x` / "
+                     "`post_dof_af_y` 0..1 default 0.5; AF circle radius `post_dof_af_radius` "
+                     "0.01..0.35 default 0.06; Focus change time (s) `post_dof_af_time` 0.05..2.0 "
+                     "default 0.35; Natural refocus `post_dof_af_natural` default true; Autofocus "
+                     "exaggeration `post_dof_af_exaggeration` 0-100% default 30 with randomized "
+                     "organic micro-blips from 0% stable up to 100% exaggerated hunting; 0%/natural-"
+                     "off bypass); **LOG MODE (flat log-like)** checkbox in Looks / Visual Presets - "
+                     "session-only toggle that snapshots the current post grade + `post_enabled`, turns "
+                     "Post-processing on, and applies a flat LOG-like stylized grade (exposure 0.35 EV, "
+                     "contrast 0.72, saturation 0.55, temperature -0.08, tint 0.04, shadows 0.18, "
+                     "highlights -0.22, sharpen/vignette/grain/CA 0). Sliders stay tweakable; "
+                     "unchecking restores the exact previous post settings including `post_enabled`. "
+                     "Loading a look, Default, Reset All, Reset Post, or switching preset clears the "
+                     "Log Mode flag without restoring the old snapshot; `looks.json` stores the values "
+                     "normally (no log flag persisted). It is a stylized grade on the 8-bit SDR "
+                     "backbuffer, not true log dynamic range; SSAO **Protect bright FX from AO** "
+                     "(`post_ssao_protect_fx`, default "
+                     "ON, reset x) masks overlay AO on bright/additive muzzle flashes and gun glows "
+                     "(perceptual peak smoothstep 0.65..0.92; AO blended to 1 on bright pixels, "
+                     "dark/mid geometry unchanged, off restores exact legacy AO; engine FX ordering "
+                     "unchanged); per-keyframe **Influence** slider 25-200% default 125% (`\"influence\"` "
+                     "in path JSON, old missing key defaults to 1.25, clamped 0.25..2.0; higher = "
+                     "tighter hold/turn with less overshoot, lower = looser wider curve, 100% = legacy "
+                     "exact; 3-node Bezier auto handles scaled 1/influence, 4+-node influenced cubic "
+                     "Hermite C1, 1/2-node linear unchanged); Dolly completion pose release - by "
+                     "default completing a Dolly now pauses the replay AND releases the external Dolly "
+                     "pose/FOV/roll, returning to the normal player camera so the hero model and "
+                     "first-person weapon are visible (status `Dolly complete: paused at last node "
+                     "%.2f s (pose released - normal camera)`; fixes the missing-gun cause). Optional "
+                     "Preferences checkbox **Hold last pose after Dolly completes** (default OFF) "
+                     "restores the old pinned pose; console `dolly_hold_last_pose=0|1` (alias "
+                     "`dolly_hold=0|1`). New fifth top tab **WORLD** (`WORLD / Environment`, 5 tabs fit "
+                     "1024x576): status line (scanning/attached/not attached; mock in preview) + note "
+                     "that OW 1.74 has no weather table/state and changes restore automatically when "
+                     "the overlay hides or the replay exits (lighting settles ~1-2 s). Collapsible "
+                     "sections: **Sun** (`Sun rotation (azimuth delta)` -180..180 deg, `Sun elevation "
+                     "delta` -55..55 deg, **Reset Sun**); **Sky / Ambient colour** (`Ambient / sky "
+                     "R/G/B` 0..8); **Lighting / Exposure** (behavioural labels: `Exposure / lighting "
+                     "A` 0.03..0.50, `Exposure / lighting B` 0.03..1.00, `Brightness` 0.05..1.00, "
+                     "`Exposure boost (strong)` 0.02..0.50, `Tone bias` -0.50..0.50, `Shade / tint "
+                     "A/B` 0..1.5); **Fog** (`Fog enabled`, `Compute fog` shared with Visuals -> Engine "
+                     "render options, `Local fog detail` 1..4 whose visible effect is unverified) + "
+                     "per-row reset x and **Reset World**. Backend: `LIGHTINGDATA` object (vtable RVA "
+                     "`0x27a7e70`): `+0x60` sun direction (confirmed rendered sun), `+0x34` ambient, 7 "
+                     "lighting scalars at `+0x90/+0x94/+0xcc/+0xd0/+0xf0/+0x100/+0x104`; single-field "
+                     "writes with readback and exact originals; async ~2.7 s attach scan on a "
+                     "background thread (never blocks Present); auto-restore on overlay hide/replay "
+                     "exit. OW 1.74 has no weather table/state (only `MAP_PLACEABLE_FOG`/"
+                     "`POSTPROCESSING` type-name strings; no engine Exposure/Tonemap/Weather strings); "
+                     "`LocalFogDetail` value RVA `0x3228f48`. Caveat: WORLD live host path "
+                     "compile-verified + backend live-probed separately; full overlay attach/apply "
+                     "live not yet exercised. The overlay's **REPLAYS - Demo Library** iris selector "
+                     "(`[Iris] <name>`, `source = Iris`, optional **Iris Library** filter, "
+                     "`IRIS_LIBRARY_DIR` roots) is unchanged from 1.3.3.")
+        notes.append("- **Verified tests** - engine/core `camera_test` **242/242** pass (includes the "
+                     "5 new per-keyframe influence tests), `adapter_test` **42/42** pass, and the "
+                     "DOF/autofocus + SSAO-FX synthetic harness passes **67/67** (Dolly completion and "
+                     "looks/world round-trip harnesses also pass).")
+        notes.append("- **Unchanged** - installer behavior, launcher config keys, OpenWatch runtime "
+                     "(40 files, 50,342,008 bytes / 48.01 MiB), `overlay\\NOTICE.txt`, and the overlay "
+                     "MSVC runtime DLLs are unchanged. The payload stays **46 files, 64,148,885 bytes "
+                     "(61.18 MiB)** + 7,639-byte `payload-manifest.json` (`files: 46`, `total_bytes: "
+                     "64,148,885`; dist manifest 47 files = 64,156,524 bytes), with `iris.exe` "
+                     "**1,713,664 bytes** (SHA-256 "
+                     "`3422e6999d24ec7605ec37d7fb7297532abccf393527b532540297e7622851aa`) and "
+                     "`overlay\\ow2_overlay.dll` **11,356,160 bytes** (SHA-256 "
+                     "`5b3cfafcce39538284bb1022c7c3b8ca30335ad8f81d0b0b90cc344d05f44a77`; overlay group "
+                     "5 files 12,093,213 bytes / 11.53 MiB) rebuilt. Offline selftest: **104 checks**; "
+                     "the final launcher passed **96/104** in the dev run while the user's live "
+                     "`openwatch.exe` was running because the 8 sync/delete checks are process-gated "
+                     "on no running OpenWatch - run with Play Offline/OpenWatch stopped for the full "
+                     "pass (the 1.3.3 launcher passed 104/104).")
+        notes.append("")
+    elif version.split("-", 1)[0] == "1.3.3":
         notes.append("## What's new in 1.3.3")
         notes.append("")
         notes.append("- **Tag pill colors** - `OFFLINE` pills are green (available/saved locally in your "
@@ -911,8 +1009,9 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
                  "harvests its replays over HTTP (**Scan Live Game** -> select replay -> **Harvest Replay**), or opens "
                  "the risk-warning modal for manual live injection (**Inject iris Full Suite (Live Game)**; experimental "
                  "and risky - use on your own account at your own risk). **Replays** is the Replay Library with two "
-                 "sub-tabs: **Library** (LIVE/OFFLINE/LIVE + OFFLINE tags plus PARTIAL/EXPIRED warnings, filters All - "
-                 "Live - Offline - Live + Offline, rename/date details + **Save Details**, **Add Demo...** + drag/drop "
+                 "sub-tabs: **Library** (LIVE / IMPORTED / LIVE + IMPORTED tags plus PARTIAL/EXPIRED warnings, no "
+                 "filter chips or helper line - list cards show name + tag pills with metadata in Details - "
+                 "rename/date details + **Save Details**, **Add Demo...** + drag/drop "
                  "with modern Explorer-style dialogs, **Export Bundle...** with a modern folder picker, **Check Live**, "
                  "strict **Harvest Replay**, **Delete Library Copy** / **Delete Partial** with confirmation) and "
                  "**Settings** (**Automation & Capture**: Auto-harvest local replays, Auto-monitor live capture, Capture Replay, Harvest "
