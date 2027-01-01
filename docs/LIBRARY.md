@@ -1,9 +1,16 @@
-# Replay Library (v1.2.1)
+# Replay Library (v1.3.3)
 
-iris 1.2.1 simplifies the Replays tab into two sub-tabs — **Library** and
-**Settings** — and reduces the row tags to just **Live** / **Offline** (plus warnings).
-The Replays list still merges your per-demo library with verified live-only rows from the
-current Live Game scan, and the Replays tab / CLI still use one folder per demo.
+iris 1.3.3 keeps the Replays tab as two sub-tabs — **Library** and **Settings** —
+and the row tags as **Live** / **Offline** (plus warnings), and declutters the Library
+list further: the tag filter/sort chips and helper line are gone, every list card shows
+only the **display name + tag pills**, and all metadata lives in the **Details pane**.
+Pills are color-coded: `OFFLINE` is green (available/saved locally), `LIVE` is purple
+(live server), `LIVE + OFFLINE` shows both a purple `LIVE` and a green `OFFLINE` pill,
+and `PARTIAL` / `EXPIRED` stay warning/red. Tag semantics, strings, and CLI output are
+unchanged. The Replays list still merges your per-demo library with verified live-only
+rows from the current Live Game scan, the Replays tab / CLI still use one folder per
+demo, and the overlay's **REPLAYS - Demo Library** selector can also list iris library
+demos with `[Iris] <name>` labels (see below).
 
 Three locations still exist internally, but you only see **Live** / **Offline** tags:
 
@@ -68,19 +75,22 @@ per-demo folder layout (unchanged in 1.2.1):
   cannot place — conflicting destinations are never overwritten and are left in place,
   with the problem recorded; moved entries are logged to `<export_dir>\migration.log`.
 
-## Availability tags and filters
+## Availability tags (colors)
 
-Each list row shows tag pills on the title line: the primary tag (`LIVE`, `OFFLINE`, or
-`LIVE + OFFLINE`) plus warning pills (`PARTIAL`, `EXPIRED`). The old secondary store
-badges and the extra store filter are gone.
+Each list card shows tag pills beside the display name: the primary tag (`LIVE`, `OFFLINE`,
+or `LIVE + OFFLINE`) plus warning pills (`PARTIAL`, `EXPIRED`). Colors: `OFFLINE` is
+**green** (available/saved locally), `LIVE` is **purple** (live server), `LIVE + OFFLINE`
+shows both a purple `LIVE` and a green `OFFLINE` pill, and `PARTIAL` / `EXPIRED` stay
+warning/red. The old secondary store badges, the extra store filter, the tag filter/sort
+chips, and the helper line are gone.
 
-| Tag | Meaning |
-| --- | --- |
-| `LIVE` | Live origin with last known status `live` and no library file — a verified live-only virtual scan row (library entries with a live origin also have a library file, so they show `LIVE + OFFLINE`). |
-| `OFFLINE` | Saved locally in the iris library (`data\replays\<match-id>\`) without an available live origin — includes expired live-origin entries and partials. `OFFLINE` means "saved locally in iris", including `LIVE + OFFLINE`. |
-| `LIVE + OFFLINE` | Saved in the iris library with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
-| `PARTIAL` | Warning: partial capture (`replay.partial.prp` / `meta.partial.json`); editing disabled, complete sibling kept. |
-| `EXPIRED` | Warning: live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `OFFLINE`. |
+| Tag | Color | Meaning |
+| --- | --- | --- |
+| `LIVE` | Purple | Live origin with last known status `live` and no library file — a verified live-only virtual scan row (library entries with a live origin also have a library file, so they show `LIVE + OFFLINE`). |
+| `OFFLINE` | Green | Saved locally in the iris library (`data\replays\<match-id>\`) without an available live origin — includes expired live-origin entries and partials. `OFFLINE` means "saved locally in iris", including `LIVE + OFFLINE`. |
+| `LIVE + OFFLINE` | Purple `LIVE` + green `OFFLINE` | Saved in the iris library with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
+| `PARTIAL` | Warning/red | Warning: partial capture (`replay.partial.prp` / `meta.partial.json`); editing disabled, complete sibling kept. |
+| `EXPIRED` | Warning/red | Warning: live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `OFFLINE`. |
 
 Note on `LIVE` vs `OFFLINE`: the primary tag is `LIVE + OFFLINE` when a library entry
 has an available live origin, `OFFLINE` when it is a library entry without one (including
@@ -91,15 +101,8 @@ it. The scan also syncs verified/expired live origins into matching library `met
 files (name/date/unknown fields preserved).
 
 The Replays tab list merges library entries with **verified live-only rows from the
-current Live Game scan**. Filter chips with counters at the top of the **Library**
-sub-tab:
-
-| Filter | Shows |
-| --- | --- |
-| **All** | Library entries + verified live-only rows |
-| **Live** | Rows with an available live origin (`LIVE` + `LIVE + OFFLINE`) |
-| **Offline** | All library entries saved locally in iris (including `LIVE + OFFLINE`, `EXPIRED`, `PARTIAL`) |
-| **Live + Offline** | Library entries with an available live origin (`LIVE + OFFLINE`) |
+current Live Game scan**. There are no filter chips or sort chips anymore — the list
+always shows all rows (and there is no filter-empty-state text).
 
 ## Replays tab: Library and Settings
 
@@ -107,21 +110,24 @@ The **Replays** tab has two sub-tabs:
 
 ### Library sub-tab
 
-- a short helper line explaining the tags/auto-sync;
-- filter chips/counters (**All · Live · Offline · Live + Offline**);
-- **Add Demo…** (also drag/drop `.prp` files or demo folders onto the window);
+- the title/Replays + **Library** / **Settings** sub-tabs header with right-aligned
+  **Add Demo…** (also drag/drop `.prp` files or demo folders onto the window);
 - the list (left) and details pane (right).
 
-**Library helper line:** `Local demos. OFFLINE = saved here; LIVE = on server only;
-LIVE + OFFLINE = both.`
+There are **no filter chips, no sort chips, and no helper line** — the list always shows
+all rows (library + verified live-only rows). **List cards show only the display name +
+tag pills** (no date/duration/size/match-id/metadata sub-line). Every row is sorted by
+`happened_at` descending (fallback mtime), then name.
 
-**Details pane** (for the selected entry): editable **Name** and **Date** (local time,
-stored as `happened_at` UTC) fields (unchanged inline editor: Enter/Tab/click-elsewhere/
-**Save Details** commits, Esc reverts, validation rejects empty names/invalid dates;
-partials read-only; live-only rows show their name with `(live-only)` and cannot be
-edited), compact info lines (Library file/size, Offline sync state such as `Offline:
-synced to Play Offline` / `will sync on next Play Offline` / `partial capture (not
-synced)`, source/duration), live-origin lines when present, and:
+**Details pane** (for the selected entry): all metadata lives here — **Name**, **Date**
+(local time, stored as `happened_at` UTC), source, duration, size, partial flag, library
+path, offline status and live origin (live-only rows show their duration/chunks in the
+details pane too). The Name and Date fields keep the unchanged inline editor:
+Enter/Tab/click-elsewhere/**Save Details** commits, Esc reverts, validation rejects empty
+names/invalid dates; partials read-only; live-only rows show their name with
+`(live-only)` and cannot be edited. Compact info lines (Library file/size, Offline sync
+state such as `Offline: synced to Play Offline` / `will sync on next Play Offline` /
+`partial capture (not synced)`, source/duration), live-origin lines when present, and:
 
 - **Save Details** — commits Name/Date edits.
 - **Delete Library Copy** — confirmation modal; removes the library folder **and** the
@@ -203,7 +209,7 @@ add/remove buttons in the UI; sync and delete handle the offline store automatic
 
 `meta.json` keeps the 1.1.0 metadata fields (`version`, `match_id`, `name`,
 `happened_at` UTC, `source`, `duration_s`, optional `map`/`mode`, `updated_utc`) and adds
-`live_origin` for replays sourced from live HTTP (unchanged in 1.2.1):
+`live_origin` for replays sourced from live HTTP (unchanged in 1.2.1/1.3.3):
 
 ```json
 "live_origin": {
@@ -271,7 +277,7 @@ add-to-offline-store checkbox in the UI. CLI `--add-demo` takes a single path (a
   different content for the same match id is refused (exit 2) without overwriting the
   existing library demo.
 
-## CLI (v1.2.1)
+## CLI (v1.3.3)
 
 Existing flags keep working and are folder-aware; the library CLI is unchanged from
 1.2.0:
@@ -324,11 +330,27 @@ iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--js
   cleanup, and adaptive live-harvest timeouts are preserved and write into the
   per-demo folder layout.
 
-`iris.exe --help` is authoritative for the exact option list. The offline selftest passes **103/103** checks on the rebuilt 1.2.1 launcher
+`iris.exe --help` is authoritative for the exact option list. The offline selftest passes **104/104** checks on the rebuilt 1.3.3 launcher
 (1.2.0 library checks: migration + `migration.log`, tags, Add Demo
 defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove +
-`admin.json` refusal, Check Live 200/404/timeout, plus 1.2.1 tag/filter, auto-sync and
-delete-demo checks and all 1.1.0 checks).
+`admin.json` refusal, Check Live 200/404/timeout, plus auto-sync, delete-demo, and 1.3.3
+pill-color/list/overlay-selector checks and all 1.1.0 checks).
+
+## In-game overlay Replay selector (`REPLAYS - Demo Library`)
+
+The in-game overlay's **REPLAYS - Demo Library** selector is no longer strictly separate
+from the iris Replay Library. It scans the same per-demo library
+(`<library>\<match-id>\replay.prp` + `meta.json` top-level `"name"`) and lists entries
+with `source = Iris` and a friendly iris display label (for example `[Iris] <name>`),
+with an optional **Iris Library** source filter.
+
+- **Library root resolution:** `IRIS_LIBRARY_DIR` (the launcher passes it into the
+  Play Offline/game/overlay environment), else `IRIS_HOME\data\replays`, else
+  `%USERPROFILE%\Documents\Overwatch\iris\data\replays` (fallback iris layout).
+- **Read-only scan:** partials and entries with missing `meta.json` are skipped
+  gracefully; nothing is modified.
+- The old `Documents\demos` / `ReplayArchive` scanning remains, so existing demo
+  sources still appear alongside `[Iris]` entries. See `docs\OVERLAY.md`.
 
 ## Config and data paths
 

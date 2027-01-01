@@ -31,7 +31,7 @@ iris.exe --import "...\captured.prp" --state-dir C:\path\to\state
 ```
 
 Then start OpenWatch again, sign in as that account, and open **Career Profile > Replays >
-VIEW**. In iris 1.2.1 the **Replay Library** auto-syncs complete library demos
+VIEW**. In iris 1.3.3 the **Replay Library** auto-syncs complete library demos
 into the offline store through the same native importer before **Play Offline** starts
 (and after adding/harvesting while the server is stopped); **Replays → Settings → Sync
 Library to Offline Game Now** runs the sync on demand. There are no Add/Remove Offline
@@ -395,7 +395,7 @@ Invalid ranges (`--instance`, `--team`, `--winner`), unreadable files, bad `--ma
 
 ### 5.3 GUI behaviour
 
-In 1.2.1 the Replay Library drives the same importer automatically: complete library
+In 1.3.3 the Replay Library drives the same importer automatically: complete library
 demos are synced into the offline store before **Play Offline** starts and after
 add/harvest while the server is stopped, and **Replays → Settings → Sync Library to
 Offline Game Now** runs the sync on demand (all refused/queued while `openwatch.exe` is

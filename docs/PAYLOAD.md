@@ -22,7 +22,7 @@ start. No Python runtime and no separate OpenWatch build are needed by end users
       MIT.txt
     data\*.json, data\*.csv   (32 files, 3,543,984 bytes for build 104319; .pb copied if present)
   overlay\
-    ow2_overlay.dll            (required; 11,266,048 bytes, SHA-256 f97a2380...f2daa1; copied byte-for-byte)
+    ow2_overlay.dll            (required; rebuilt for 1.3.3 - 11,292,672 bytes, SHA-256 3c0cc2c8...d7ad0989; copied byte-for-byte)
     NOTICE.txt                 (copied when present; Dear ImGui MIT + MinHook/HDE BSD-2 notices)
     msvcp140.dll               (required app-local MSVC runtime DLL; 557,728 bytes)
     vcruntime140.dll           (required app-local MSVC runtime DLL; 124,544 bytes)
@@ -68,15 +68,43 @@ Offline (see `docs\OVERLAY.md`).
   (SHA-256 `85A6CAD1...6B6F09`); the alias is omitted, saving ~44.3 MiB.
 - `LICENSE`, `NOTICE`, `LICENSES\` (4 files) are included for license compliance; the
   binaries do not need them to start.
-- `overlay\ow2_overlay.dll` (11,266,048 bytes / 10.74 MiB) is the bundled replay editor
-  overlay, required in the release payload (v1.0.1+); `overlay\NOTICE.txt` carries its
+- `overlay\ow2_overlay.dll` (11,292,672 bytes / 10.77 MiB in 1.3.3; SHA-256
+  `3c0cc2c831a6dfc09fa361a880a7f268256cab910518502acc36bd9cd7ad0989`; 11,266,048 bytes
+  in 1.2.x) is the bundled replay editor overlay, required in the release
+  payload (v1.0.1+); `overlay\NOTICE.txt` carries its
   third-party notices, and the three MSVC runtime DLLs (`msvcp140.dll`,
   `vcruntime140.dll`, `vcruntime140_1.dll`) are shipped app-local beside it (required
   since 1.2.0). All are copied byte-for-byte and never brand-transformed.
 
-## Payload sizes (1.2.1)
+## Payload sizes (1.3.3)
 
-The 1.2.1 payload has **46 manifest files** (launcher + unchanged OpenWatch runtime + overlay
+The 1.3.3 payload has **46 manifest files** (launcher + unchanged OpenWatch runtime +
+overlay with its app-local MSVC runtime DLLs); both `iris.exe` and
+`overlay\ow2_overlay.dll` were rebuilt in 1.3.3 (the overlay's **REPLAYS** selector now
+scans the iris Replay Library and lists entries as `[Iris] <name>`).
+
+| Part | Files | Bytes | MiB |
+| --- | ---: | ---: | ---: |
+| `iris.exe` | 1 | 1,715,200 | 1.64 |
+| `openwatch\` runtime (exe, dll, data, licenses) | 40 | 50,342,008 (unchanged) | 48.01 |
+| `overlay\` (ow2_overlay.dll rebuilt, NOTICE.txt, 3 MSVC runtime DLLs) | 5 | 12,029,725 | 11.47 |
+| **Payload total** | **46** | **64,086,933** | **61.12** |
+
+`iris.exe`: 1,715,200 bytes, SHA-256
+`a23a634b21ff69cc4bc6ef32d948cc1bbc696e28309a20cb768f151cf11c156d`.
+`overlay\ow2_overlay.dll`: 11,292,672 bytes, SHA-256
+`3c0cc2c831a6dfc09fa361a880a7f268256cab910518502acc36bd9cd7ad0989` (OpenWatch runtime,
+`overlay\NOTICE.txt`, and the three overlay MSVC runtime DLLs are unchanged from 1.2.x).
+No new config keys and no installer behavior changes in 1.3.3.
+`payload-manifest.json` is written by `prepare_payload.py` (`files: 46`,
+`total_bytes: 64,086,933`, 7,639 bytes); `release\dist\payload-manifest.json` counts
+47 files including the nested manifest (64,094,572 bytes). Offline selftest:
+**104/104** checks pass on the rebuilt 1.3.3 launcher. Release notes
+(`release\build_installer.py`) document the 1.3.3 changes.
+
+### Historical: 1.2.1 build of 2026-12-31
+
+The 1.2.1 payload had **46 manifest files** (launcher + unchanged OpenWatch runtime + overlay
 with its app-local MSVC runtime DLLs); only `iris.exe` changed from 1.2.0 (the Replays
 simplification + Explorer dialogs are launcher-only).
 
@@ -202,7 +230,7 @@ to `PATH`), and optional config generation:
   http://127.0.0.1:13728/`, `export_dir: data\replays`, `harvest_local_auto: true`,
   `live_harvest_timeout_s: 0` (1.1.0; 0 = auto adaptive overall deadline
   `max(10 s, ceil(total_wire_bytes / 1.5 MiB/s) + 10 s)`, per-request/per-chunk timeout
-  stays 10 s; unchanged in 1.2.0/1.2.1, which add no new required config keys — the
+  stays 10 s; unchanged in 1.2.0/1.2.1/1.3.3, which add no new required config keys — the
   replay library uses `export_dir` default `data\replays` with one folder per demo), `overlay_enabled: true`,
   `overlay_dll: overlay\ow2_overlay.dll`, `overlay_wait_ms: 60000`;
   `game_path` is empty (auto-detect) unless `--game-exe PATH` is given. `config.json` is
@@ -248,7 +276,7 @@ and the three MSVC runtime DLLs), rejects forbidden source/state/log paths and f
   11,266,048 bytes (SHA-256 `f97a2380...f2daa1`), plus `msvcp140.dll`, `vcruntime140.dll`,
   `vcruntime140_1.dll` and `NOTICE.txt` under `overlay\`; OpenWatch `version` + `addons`
   selftest OK; offline selftest **93/93**. (1.0.0 baseline was 41 files, 51,214,456 bytes.)
-  1.2.1: 46 payload files, 64,057,749 bytes (61.09 MiB) + 7,639-byte payload-manifest.json; `iris.exe` 1,712,640 bytes (SHA-256 `e1293d8d...c0cd8`); OpenWatch/overlay files unchanged from 1.2.0; selftest **103/103**.
+  1.2.1: 46 payload files, 64,057,749 bytes (61.09 MiB) + 7,639-byte payload-manifest.json; `iris.exe` 1,712,640 bytes (SHA-256 `e1293d8d...c0cd8`); OpenWatch/overlay files unchanged from 1.2.0; selftest **103/103**. 1.3.3: 46 payload files, 64,086,933 bytes (61.12 MiB) + 7,639-byte `payload-manifest.json`; `iris.exe` 1,715,200 bytes (SHA-256 `a23a634b...c156d`), `overlay\ow2_overlay.dll` 11,292,672 bytes (SHA-256 `3c0cc2c8...d7ad0989`), OpenWatch runtime unchanged from 1.2.0/1.2.1; selftest **104/104**.
 - `iris.exe` run from a copy of the payload with `IRIS_HOME=<payload>` (so
   base = exe folder, simulating an installed layout): `--status` created `config.json`
   and resolved `openwatch_exe=<payload>\openwatch\openwatch.exe`,

@@ -1,12 +1,16 @@
 # Replay Editor Overlay (`overlay\ow2_overlay.dll`)
 
-iris 1.2.1 bundles the native camera/replay editor overlay as
-`overlay\ow2_overlay.dll`. It is copied byte-for-byte from the prebuilt OW2 camera
-editor overlay, shipped in the installer/portable zip, and installed next to the
-launcher. No overlay build step is required for a iris release. The overlay DLL,
-its injection behavior, config keys, and notices are unchanged in 1.2.1 (and 1.2.0);
-the in-overlay `REPLAYS` tab is separate from the launcher's Replay Library (see
-`docs\LIBRARY.md`).
+iris 1.3.3 bundles the native camera/replay editor overlay as
+`overlay\ow2_overlay.dll`. It is prebuilt and shipped byte-for-byte in the
+installer/portable zip, and installed next to the launcher. No overlay build step is
+required for a iris release. The overlay DLL was rebuilt for 1.3.3 (the
+in-overlay `REPLAYS` selector now also scans the iris Replay Library, see below); its
+injection behavior, config keys, and notices are unchanged in 1.3.3 (and 1.2.x).
+The in-overlay `REPLAYS` tab is no longer strictly separate from the launcher's Replay
+Library: its **REPLAYS - Demo Library** selector can list iris library demos with
+friendly `[Iris] <name>` labels (see `docs\LIBRARY.md`). The rebuilt DLL is
+11,292,672 bytes, SHA-256
+`3c0cc2c831a6dfc09fa361a880a7f268256cab910518502acc36bd9cd7ad0989` (see `docs\PAYLOAD.md`).
 
 ## What it does
 
@@ -16,6 +20,25 @@ the in-overlay `REPLAYS` tab is separate from the launcher's Replay Library (see
   game: a slim bottom scorebar/timeline by default, plus editor tabs
   (`REPLAYS`, `CAMERA`, `VISUALS`, `RECORD`) for camera paths/keyframes, dolly
   playback, visuals/FOV/roll, replay library, and recording.
+
+## Replay selector (`REPLAYS - Demo Library`)
+
+The overlay's **REPLAYS - Demo Library** selector merges demo sources. In 1.3.3 it also
+scans the iris Replay Library:
+
+- **Library layout scanned:** `<library>\<match-id>\replay.prp` + `meta.json`; the
+  display name comes from the `meta.json` top-level `"name"`. Entries appear with
+  `source = Iris` and a friendly iris display label (for example `[Iris] <name>`).
+- **Source filter:** an optional **Iris Library** source filter lets you show only the
+  iris entries.
+- **Library root resolution:** environment `IRIS_LIBRARY_DIR` (the launcher passes it to
+  the Play Offline/game/overlay environment), else `IRIS_HOME\data\replays`, else
+  `%USERPROFILE%\Documents\Overwatch\iris\data\replays` (fallback iris layout).
+- **Read-only scan:** partials (e.g. `replay.partial.prp` / missing `replay.prp`) and
+  entries with missing/unreadable `meta.json` are skipped gracefully; nothing is written
+  to the library.
+- The old `Documents\demos` / `ReplayArchive` scanning remains, so existing demos are
+  still listed alongside the `[Iris]` entries.
 - Press **Insert** in game to open/close the editor controls and free the mouse
   cursor. Other shortcuts include `K` (add dolly node), `L` (clear), `J`
   (dolly play), `Space` (play/pause), arrow keys (keyframe jump/timescale), and
@@ -103,7 +126,10 @@ iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-i
   `vcruntime140_1.dll` are allowed under `overlay\` in the payload;
   `release\build_installer.py` validates the same set.
 - The overlay DLL is never brand-transformed and is excluded from the exporter's
-  text/brand byte scan (binaries are copied as-is).
+  text/brand byte scan (binaries are copied as-is). The 1.3.3 rebuild changes
+  `ow2_overlay.dll` (11,292,672 bytes, SHA-256
+  `3c0cc2c831a6dfc09fa361a880a7f268256cab910518502acc36bd9cd7ad0989`; OpenWatch runtime,
+  MSVC runtime DLLs, and `overlay\NOTICE.txt` are unchanged).
 
 ## Dependencies and licenses
 

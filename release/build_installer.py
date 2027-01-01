@@ -37,7 +37,7 @@ What it does
 Usage
 -----
     python release\\build_installer.py                  # version from VERSION or release/VERSION
-    python release\\build_installer.py --version 1.2.1-dev.3
+    python release\\build_installer.py --version 1.3.3-dev.3
     python release\\build_installer.py --payload-dir path\\to\\payload
     python release\\build_installer.py --game-exe "C:\\Overwatch\\_retail_\\Overwatch.exe"
     python release\\build_installer.py --ensure-inno    # only install/locate ISCC, then exit
@@ -572,7 +572,7 @@ This installer redistributes compiled OpenWatch binaries and runtime data
 the OpenWatch license notices under openwatch\\ (LICENSE, NOTICE and
 LICENSES\\). The same notices are installed into the application folder.
 
-iris 1.2.1 also bundles the replay editor overlay
+iris 1.3.3 also bundles the replay editor overlay
 overlay\\ow2_overlay.dll. The launcher auto-injects it into the game launched
 by Play Offline; press Insert in game to open or close the camera/replay
 editor controls. Manual injection into an already-running/live game is
@@ -702,7 +702,36 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append(f"Windows x64 installer and portable build of iris `{version}` "
                  f"(file version `{numeric}`).")
     notes.append("")
-    if version.split("-", 1)[0] == "1.2.1":
+    if version.split("-", 1)[0] == "1.3.3":
+        notes.append("## What's new in 1.3.3")
+        notes.append("")
+        notes.append("- **Tag pill colors** - `OFFLINE` pills are green (available/saved locally in your "
+                     "iris library), `LIVE` pills are purple (live server), and `LIVE + OFFLINE` shows "
+                     "both a purple `LIVE` and a green `OFFLINE` pill. `PARTIAL` and `EXPIRED` stay "
+                     "warning/red. Tag semantics, strings, and CLI output are unchanged.")
+        notes.append("- **Cleaner Replays tab** - the tag filter/sort chips (**All - Live - Offline - "
+                     "Live + Offline**) and the helper line are removed; the list always shows all rows. "
+                     "Library is just the title/Replays + Library/Settings sub-tabs + right-aligned "
+                     "**Add Demo...** + clean list/details. List cards show only the display name + tag "
+                     "pills (no date/duration/size/match-id sub-line); all metadata (Name, Date, source, "
+                     "duration, size, partial, library path, offline status, live origin; live-only "
+                     "duration/chunks) is in the Details pane.")
+        notes.append("- **Overlay replay selector shows iris library demos** - the in-game overlay's "
+                     "**REPLAYS - Demo Library** selector now scans the iris Replay Library "
+                     "(`<library>\\<match-id>\\replay.prp` + `meta.json` top-level `name`) and lists "
+                     "entries with `source = Iris` and a friendly `[Iris] <name>` label, plus an optional "
+                     "**Iris Library** source filter. Library root comes from `IRIS_LIBRARY_DIR` (passed by "
+                     "the launcher into the game/overlay environment), else `IRIS_HOME\\data\\replays`, "
+                     "else `%USERPROFILE%\\Documents\\Overwatch\\iris\\data\\replays` (fallback "
+                     "iris). The scan is read-only and skips partials/missing meta gracefully; the "
+                     "old `Documents\\demos` / `ReplayArchive` scanning remains.")
+        notes.append("- **Unchanged** - installer behavior, config keys, tag/CLI semantics, and OpenWatch "
+                     "runtime are unchanged. The payload stays 46 files with both `iris.exe` and "
+                     "`overlay\\ow2_overlay.dll` rebuilt (launcher 1,715,200 bytes, overlay 11,292,672 "
+                     "bytes, payload 64,086,933 bytes; see docs\\PAYLOAD.md). "
+                     "Offline selftest passes **104/104** checks.")
+        notes.append("")
+    elif version.split("-", 1)[0] == "1.2.1":
         notes.append("## What's new in 1.2.1")
         notes.append("")
         notes.append("- **Simpler tags and filters** - rows now show just primary tags `LIVE`, `OFFLINE`, "
@@ -736,8 +765,8 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
                      "auto-sync to the offline store.")
         notes.append("- **Unchanged** - installer behavior, config keys, OpenWatch runtime and bundled "
                      "overlay are unchanged from 1.2.0; the payload stays 46 files with only "
-                     "`iris.exe` rebuilt (payload size TBD, see docs\\PAYLOAD.md). Offline selftest "
-                     "passes **103/103** checks.")
+                     "`iris.exe` rebuilt (1,712,640 bytes; payload 64,057,749 bytes; see "
+                     "docs\\PAYLOAD.md). Offline selftest passes **103/103** checks.")
         notes.append("")
     elif version.split("-", 1)[0] == "1.2.0":
         notes.append("## What's new in 1.2.0")

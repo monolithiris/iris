@@ -320,6 +320,28 @@ int run_selftest(const std::wstring& fixture_dir) {
               "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 
     {
+        SetEnvironmentVariableW(L"CT_ENV_KEEP", L"keep-value");
+        SetEnvironmentVariableW(L"CT_ENV_OVERRIDE", L"old-value");
+        std::vector<wchar_t> blk = make_env_block(
+            {{L"CT_ENV_OVERRIDE", L"new-value"}, {L"IRIS_LIBRARY_DIR", L"C:\\temp\\replays"}});
+        bool keep_ok = false, new_ok = false, old_gone = true, iris_ok = false;
+        const wchar_t* p = blk.data();
+        while (p && *p) {
+            std::wstring s(p);
+            p += s.size() + 1;
+            if (s == L"CT_ENV_KEEP=keep-value") keep_ok = true;
+            else if (s == L"CT_ENV_OVERRIDE=new-value") new_ok = true;
+            else if (s == L"CT_ENV_OVERRIDE=old-value") old_gone = false;
+            else if (s == L"IRIS_LIBRARY_DIR=C:\\temp\\replays") iris_ok = true;
+        }
+        check("make_env_block: preserves existing env, overrides without duplicates, adds IRIS_LIBRARY_DIR",
+              keep_ok && new_ok && old_gone && iris_ok && blk.size() >= 2 && blk[blk.size() - 1] == L'\0' &&
+                  blk[blk.size() - 2] == L'\0');
+        SetEnvironmentVariableW(L"CT_ENV_KEEP", nullptr);
+        SetEnvironmentVariableW(L"CT_ENV_OVERRIDE", nullptr);
+    }
+
+    {
         std::string data(300000, '\0');
         for (size_t i = 0; i < data.size(); ++i) data[i] = (char)((i * 37 + 11) & 0xFF);
         std::string enc = zstd_raw_encode((const uint8_t*)data.data(), data.size());

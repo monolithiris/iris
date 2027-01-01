@@ -1,6 +1,6 @@
 # iris -- launcher, native importer and read-only replay capture
 
-`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.2.1`)
+`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.3.3`)
 launcher for OpenWatch, a strictly read-only replay capture tool, a live/server and
 headless local replay harvester/exporter, a bundled editor-overlay injector, a per-demo
 replay library manager, and a built-in `.prp` importer for OW 1.74 build 104319. It is built on a vendored, patched OpenWatch
@@ -10,7 +10,31 @@ in GUI mode. Source: `src/launcher/`. The launcher works with `mygame.exe`,
 auto-detected game executable's filename supplies the process/module name used by status,
 capture, harvest, overlay injection/attach, and conflict checks.
 
-## What's new in 1.2.1
+## What's new in 1.3.3
+
+- **Tag pill colors** — `OFFLINE` pills are **green** (available/saved locally in the
+  iris library), `LIVE` pills are **purple** (live server), and `LIVE + OFFLINE` shows
+  both a purple `LIVE` and a green `OFFLINE` pill; `PARTIAL` / `EXPIRED` stay warning/red.
+  Tag semantics, strings, and CLI output are unchanged.
+- **Replays tab decluttered further** — the tag filter/sort chips (**All · Live ·
+  Offline · Live + Offline**) and the helper line (`Local demos. OFFLINE = saved here;
+  LIVE = on server only; LIVE + OFFLINE = both.`) are removed; the list always shows all
+  rows (no filter-empty-state text). Library is just the title/Replays + Library/Settings
+  sub-tabs + right-aligned **Add Demo…** + clean list/details. List cards show only the
+  display name + tag pills (no date/duration/size/match-id sub-line); all metadata
+  (Name, Date, source, duration, size, partial, library path, offline status, live
+  origin; live-only duration/chunks) lives in the Details pane.
+- **Overlay replay selector** — the in-game overlay's **REPLAYS - Demo Library**
+  selector now scans the iris Replay Library (`<library>\<match-id>\replay.prp` +
+  `meta.json` top-level `"name"`) and lists entries with `source = Iris` + a friendly
+  `[Iris] <name>` label, plus an optional **Iris Library** source filter. Library root
+  from env `IRIS_LIBRARY_DIR` (launcher passes it into the Play Offline/game/overlay
+  env), else `IRIS_HOME\data\replays`, else `%USERPROFILE%\Documents\Overwatch\iris\data\replays`
+  (fallback iris layout); read-only scan, partials/missing meta skipped
+  gracefully, old `Documents\demos`/`ReplayArchive` scanning remains. The bundled
+  `overlay\ow2_overlay.dll` is rebuilt for 1.3.3. See `docs\OVERLAY.md`.
+
+## What's new in 1.2.1 (historical)
 
 - **Simplified tags + filters** — rows show primary tags `LIVE`, `OFFLINE`, `LIVE + OFFLINE`
   plus warnings `PARTIAL`, `EXPIRED`; the old secondary store badges and extra store
@@ -206,7 +230,7 @@ build lands (see Verification Summary).
 
 Created with defaults if missing; an older/minimal file is rewritten in place when standard
 keys are missing (auto-upgrade adds missing keys with defaults, including
-`live_harvest_timeout_s: 0` from 1.1.0). 1.2.0/1.2.1 add no new required config keys; the
+`live_harvest_timeout_s: 0` from 1.1.0). 1.2.0/1.2.1/1.3.3 add no new required config keys; the
 replay library uses the existing `export_dir` default `data\replays`. Existing values are kept; a dev-repo OpenWatch
 default is normalized to empty (auto). Unknown keys are ignored and dropped when the file is
 rewritten; missing keys use defaults; out-of-range numbers fall back/clamp; a malformed file
@@ -308,10 +332,10 @@ write the log file). Missing OpenWatch binary fails with a clear reinstall messa
 
 ## GUI (no arguments)
 
-In 1.2.1 the GUI is the same custom-drawn 900x600 (96 DPI, DPI-aware) dark
+In 1.3.3 the GUI is the same custom-drawn 900x600 (96 DPI, DPI-aware) dark
 OpenWatch-launcher-inspired layout: dark custom title bar (drag-to-move,
 minimize/maximize/close; resizable frame; best-effort Windows 11 dark frame + rounded
-corners), 176 px sidebar with brand `iris` · v1.2.1, cards/rows, a **purple** accent
+corners), 176 px sidebar with brand `iris` · v1.3.3, cards/rows, a **purple** accent
 (`#a78bfa`), and custom-drawn rounded buttons/cards/selectable lists/checkboxes. Window
 title/class: `iris` / `IrisMainWindow`. Sidebar tabs: **Play**, **Live Game**, **Replays**
 (Replay Library with **Library** / **Settings** sub-tabs).
@@ -401,22 +425,20 @@ title/class: `iris` / `IrisMainWindow`. Sidebar tabs: **Play**, **Live Game**, *
     the button.
 - **Replays tab** -- Replay Library with two sub-tabs: **Library** and **Settings** (full
   details in `docs\LIBRARY.md`):
-  - **Library sub-tab**:
-    - Helper line explaining Live/Offline tags and automatic offline-store sync;
-      **Add Demo…** button (drag/drop of `.prp` files or folders onto the window does the
-      same); filter chips.
-    - **Filter chips/counters** (v1.2.1): **All · Live · Offline · Live + Offline** with
-      counts. **All** = library + verified live-only rows; **Live** = available live
-      origin (`LIVE` / `LIVE + OFFLINE`); **Offline** = all library entries saved locally
-      in iris (including `LIVE + OFFLINE`, `EXPIRED`, `PARTIAL`); **Live + Offline** =
-      library entries with an available live origin. The extra store filter is gone.
+  - **Library sub-tab** (decluttered further in 1.3.3):
+    - Title/Replays + **Library** / **Settings** sub-tabs + right-aligned **Add Demo…**
+      button (drag/drop of `.prp` files or folders onto the window does the same) + clean
+      list/details. There is **no helper line, no filter/sort chips, and no
+      filter-empty-state text** — the list always shows all rows (library + verified
+      live-only rows).
     - **Library list** (left): merges library entries from `data\replays\<match-id>\`
       with **verified live-only rows from the current Live Game scan** (virtual rows
       tagged `LIVE`; nothing is written to disk until harvested). Sorted by `happened_at`
-      descending (fallback mtime), then name. Each row shows the display name followed by
-      tag pills (primary `LIVE` / `OFFLINE` / `LIVE + OFFLINE`, plus warning pills
-      `PARTIAL` / `EXPIRED`), local date, duration, and size. The old secondary store
-      badges are removed. Legacy flat `data\replays\<match>.prp` /
+      descending (fallback mtime), then name. **Each list card shows only the display
+      name + tag pills** (no date/duration/size/match-id/metadata sub-line). Pills:
+      primary `LIVE` (**purple**) / `OFFLINE` (**green**) / `LIVE + OFFLINE` (purple
+      `LIVE` + green `OFFLINE`), plus warning/red pills `PARTIAL` / `EXPIRED`. Tag
+      semantics, strings, and CLI output are unchanged. Legacy flat `data\replays\<match>.prp` /
       `.manifest.json` / `.meta.json` + raw `<match>\` files auto-migrate on first library
       scan (idempotent, no data loss, display name preserved; conflicts left in place and
       logged to `<export_dir>\migration.log`). Double-click reveals the demo file in
@@ -432,19 +454,19 @@ title/class: `iris` / `IrisMainWindow`. Sidebar tabs: **Play**, **Live Game**, *
     (`Library demos sync automatically into Play Offline → Career → Replays.`); **Status
     & Log** (harvest/capture/sync status lines, sync-active/deferred line, overlay log
     tail, `logs\library-offline-sync.log` · `logs\overlay-inject.log`).
-  - **Library helper line**: `Local demos. OFFLINE = saved here; LIVE = on server only;
-    LIVE + OFFLINE = both.`
-  - **Details pane** (right, for the selected entry): the **Name** and **Date** (local
-    time; stored as `happened_at` UTC; 1.1.0 label was *Happened*) inline editor is
-    preserved (click/typing, Ctrl+A/C/X/V,
+  - **Details pane** (right, for the selected entry): all metadata lives here —
+    **Name**, **Date**, source, duration, size, partial flag, library path, offline
+    status, and live origin; live-only rows show their duration/chunks in the details
+    pane too. The **Name** and **Date** (local time; stored as `happened_at` UTC; 1.1.0
+    label was *Happened*) inline editor is preserved (click/typing, Ctrl+A/C/X/V,
     Shift+arrows/Home/End, Backspace/Delete, Home/End/arrows; **Enter**, **Tab**, **Save
     Details**, switching fields/rows/tabs, or clicking elsewhere commits; **Esc**
     reverts; empty names rejected `Name cannot be empty (not saved).`; invalid dates
     `Invalid date. Use YYYY-MM-DD [HH:MM]`; Save Details shows `Saved.`, re-sorts and
     keeps selection; partial captures read-only `Partial capture — editing disabled.`).
-    Meta summary shows source, duration, size, optional map/mode, and live-origin/status
-    when present. The v1.2.1 details pane is decluttered (no location cards, no Offline
-    Game store card, no Add/Remove Offline Game buttons):
+    Meta summary shows source, duration, size, optional map/mode, library path, offline
+    status, and live-origin/status when present. The details pane remains decluttered
+    (no location cards, no Offline Game store card, no Add/Remove Offline Game buttons):
     - **Name / Date** inline editor + **Save Details** (persisted per-demo `meta.json`).
     - **Delete Library Copy** (partials: **Delete Partial**; confirmation modal). Delete
       Library Copy removes the library folder **and** the matching offline-store entry +
@@ -468,7 +490,7 @@ title/class: `iris` / `IrisMainWindow`. Sidebar tabs: **Play**, **Live Game**, *
       `meta.json` with `live_origin`; temp/partial files removed on failure/cancel;
       strict cleanup and adaptive timeouts unchanged from 1.1.0). For a library entry it
       uses the recorded `live_origin.root`.
-  - **Add Demo…** (v1.2.1): opens the **Add Demo to Library** modal (**Add .prp
+  - **Add Demo…** (unchanged in 1.3.3): opens the **Add Demo to Library** modal (**Add .prp
     Files…**, **Add Demo Folder…**, **Cancel**; note `Library demos sync automatically
     into Play Offline when the server is stopped.`) and uses modern Windows
     Explorer-style Common Item Dialogs (`IFileOpenDialog` / `IFileDialog`): multi-select
@@ -594,7 +616,7 @@ and its alias `--server-stopped` are accepted by `--add-demo` (with `--import`),
 
 | command | behaviour |
 |---|---|
-| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade), strict-harvest checks (auto deadline, memory hints, complete/replace/404/hash/decode/cancel/deadline cleanup), metadata checks (lazy meta defaults, rename/date validation, sorting, delete complete/partial), and v1.2.0 Replay Library checks (folder layout + legacy flat migration + `migration.log` + idempotence, availability tags, Add Demo defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove + `admin.json` refusal, Check Live 200/404/timeout) plus 1.2.1 tag/filter, auto-sync and delete-demo checks (sync log, partial skip, existing-entry preservation, server-running refusal). **103/103 checks pass** on the rebuilt 1.2.1 `bin\iris.exe` (1,712,640 bytes). Exit 0 iff all checks pass. |
+| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade), strict-harvest checks (auto deadline, memory hints, complete/replace/404/hash/decode/cancel/deadline cleanup), metadata checks (lazy meta defaults, rename/date validation, sorting, delete complete/partial), and v1.2.0 Replay Library checks (folder layout + legacy flat migration + `migration.log` + idempotence, availability tags, Add Demo defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove + `admin.json` refusal, Check Live 200/404/timeout) plus auto-sync, delete-demo and 1.3.3 pill-color/list/overlay-selector checks (sync log, partial skip, existing-entry preservation, server-running refusal). **104/104 checks pass** on the rebuilt 1.3.3 `bin\iris.exe` (1,715,200 bytes, SHA-256 `a23a634b21ff69cc4bc6ef32d948cc1bbc696e28309a20cb768f151cf11c156d`). Exit 0 iff all checks pass. |
 | `--status [--pid N]` | JSON status: tool/version, base_dir, config (current keys), config_created/config_error, resolved `openwatch_exe`/`openwatch_dir`/`openwatch_present`, editor presence, game (`running`, `pid`, `process_count`, `base`, `build`, `source`), scan stats, controller (`found`, `address`, `kind`, `active`, `source`, `match_id`, `duration_s`, `clock_s`, chunks, warnings), exports (name, size, partial). Accepts global `--game PATH`. |
 | `--capture-once [--pid N] [--root URL] [--out DIR] [--retries N] [--retry-delay S] [--timeout S]` | one fresh read-only attach + scan + poll against the resolved game process; streamed replay -> capture pipeline; local-file/idle -> clean report. Exit 0 report/capture ok, 2 attach/no controller, 3 capture failed. Accepts global `--game PATH`. |
 | `--fetch-match <match> [--root URL] [--out DIR] [--manifest PATH] [--retries N] [--retry-delay S] [--timeout S] [--deadline S]` | no game; strict fetch: manifest (`--manifest` local file or `GET <root>r/<match>/manifest.json`) + **all** chunks from `<root>`, verify size/SHA-256, decode raw-block zstd, validate record stream, store into the library folder `<out>\<match>\replay.prp` + `manifest.json` + `meta.json` with `live_origin` (`<out>` is the library root, default `<base>\data\replays`; strict sidecar; no partial files; `.partial.prp`/temp removed on failure/cancel). `--timeout` per-request/chunk seconds (1..300, default 10), `--retries` attempts (1..10, default 2), `--retry-delay` seconds (default 0.5), `--deadline` overall seconds (default `live_harvest_timeout_s`, 0 = auto). Prints `[capture]` + `[harvest] ok` lines. Exit 0 only on complete `.prp`, 3 on failure, 2 bad args/manifest. |
@@ -993,7 +1015,7 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   (OpenWatch ignores it); only display name and happened time are editable, partial
   captures are read-only in the details pane, and deleted library copies cannot be undone
   (the dark confirm modal warns what will be removed).
-- **Replay Library (1.2.1)** — live-only entries are **virtual rows from verified
+- **Replay Library (1.2.1/1.3.3)** — live-only entries are **virtual rows from verified
   matches in the current Live Game scan**; they are not written to disk until **Harvest
   Replay** succeeds, and there is no remote disk cache (the server/game keep streams in
   memory only). `EXPIRED` reflects a 404 manifest probe at the last **Check Live**/scan
@@ -1014,7 +1036,16 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   are rejected. Share codes remain same-server only and cannot be resolved by iris;
   **Export Bundle…** bundles (`<Sanitized Name>\<Sanitized Name>.prp` + `meta.json`,
   readable names only in bundles, `live_origin` cleared) are the portable form for
-  out-of-band transfer.
+  out-of-band transfer. In 1.3.3 the Replays list has no filter/sort chips and no
+  helper line (all rows always shown, cards show only display name + tag pills, metadata
+  is in the details pane); pills are colored `OFFLINE` green, `LIVE` purple,
+  `LIVE + OFFLINE` purple + green, `PARTIAL`/`EXPIRED` warning/red. The overlay's
+  **REPLAYS - Demo Library** selector also scans the iris library and lists entries with
+  `source = Iris` + `[Iris] <name>` labels and an optional **Iris Library** source
+  filter (read-only; partials/missing meta skipped; library root from
+  `IRIS_LIBRARY_DIR`, else `IRIS_HOME\data\replays`, else
+  `%USERPROFILE%\Documents\Overwatch\iris\data\replays`; old
+  `Documents\demos`/`ReplayArchive` scanning remains).
 - The bundled overlay requires Windows 10 x64+, Direct3D 11 / D3DCompiler_47 (present on
   Windows 10+), and the Microsoft Visual C++ 2015-2022 x64 runtime (normally present with
   the game). Overlay injection failures are logged to `logs\overlay-inject.log` and do
@@ -1051,10 +1082,31 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   temp cleanup), plus v1.2.0 library checks (folder layout, legacy flat migration +
   `migration.log` + idempotence, availability tags, Add Demo defaults/validation/
   duplicates/bundle re-import, Export Bundle partial refusal, offline add/remove +
-  `admin.json` refusal, Check Live 200/404/timeout) and 1.2.1 sync/delete checks in the
-  rebuilt launcher (**103/103 checks pass** on `bin\iris.exe`, 1,712,640 bytes).
+  `admin.json` refusal, Check Live 200/404/timeout), 1.2.1 sync/delete checks, and 1.3.3
+  pill/list/overlay-selector checks in the rebuilt launcher (**104/104 checks pass** on
+  `bin\iris.exe`, 1,715,200 bytes, SHA-256
+  `a23a634b21ff69cc4bc6ef32d948cc1bbc696e28309a20cb768f151cf11c156d`).
   With a custom `IRIS_HOME`, pass `--fixture` explicitly.
-- **Replays simplification + auto-sync (1.2.1, see `docs\LIBRARY.md`)** — primary tags
+- **Replays declutter + pill colors + overlay iris selector (1.3.3, see
+  `docs\LIBRARY.md` and `docs\OVERLAY.md`)** — `OFFLINE` pills green (available/saved
+  locally), `LIVE` pills purple (live server), `LIVE + OFFLINE` shows both purple `LIVE`
+  + green `OFFLINE`; `PARTIAL`/`EXPIRED` stay warning/red; tag semantics/strings/CLI
+  unchanged. Filter/sort chips (**All · Live · Offline · Live + Offline**), helper line
+  (`Local demos. OFFLINE = saved here; LIVE = on server only; LIVE + OFFLINE = both.`),
+  and filter-empty-state text are removed; the list always shows all rows; list cards
+  show only display name + tag pills; all metadata (Name, Date, source, duration, size,
+  partial, library path, offline status, live origin; live-only duration/chunks) is in
+  the Details pane. The overlay's **REPLAYS - Demo Library** selector scans the iris
+  Replay Library (`<library>\<match-id>\replay.prp` + `meta.json` `name`) and lists
+  entries with `source = Iris` + `[Iris] <name>` labels, with an optional **Iris
+  Library** source filter; library root from `IRIS_LIBRARY_DIR` (launcher passes it to
+  the Play Offline/game/overlay env), else `IRIS_HOME\data\replays`, else
+  `%USERPROFILE%\Documents\Overwatch\iris\data\replays` (fallback iris);
+  read-only scan, partials/missing meta skipped gracefully, old
+  `Documents\demos`/`ReplayArchive` scanning remains. The bundled `overlay\ow2_overlay.dll`
+  is rebuilt for 1.3.3 (11,292,672 bytes, SHA-256
+  `3c0cc2c831a6dfc09fa361a880a7f268256cab910518502acc36bd9cd7ad0989`; see `docs\PAYLOAD.md`).
+- **Replays simplification + auto-sync (1.2.1, historical, see `docs\LIBRARY.md`)** — primary tags
   `LIVE` / `OFFLINE` / `LIVE + OFFLINE` plus warnings `PARTIAL` / `EXPIRED`; filters
   **All · Live · Offline · Live + Offline**; sub-tabs **Library** and **Settings**;
   complete library demos auto-sync into `state\local\replays\index.json` before Play
@@ -1127,7 +1179,9 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   (**Inject iris Full Suite (Live Game)**) or CLI `--inject-full-suite ... --accept-injection-risk`
   / explicit `--inject-overlay [--pid N] [--game PATH] [--overlay PATH]`; all log to
   `logs\overlay-inject.log`. The overlay itself exposes camera/replay controls and
-  **Insert** toggles the editor menu.
+  **Insert** toggles the editor menu; in 1.3.3 its **REPLAYS - Demo Library** selector
+  also lists iris library demos as `[Iris] <name>` (with an optional **Iris Library**
+  source filter; read-only; see `docs\OVERLAY.md`).
 - **Generic game executable** — auto-detection resolves `mygame.exe` or `Overwatch.exe`
   (case-insensitive) under common Overwatch install folders and persists `game_path`;
   a renamed dummy `Overwatch.exe` process is detected by `--status` and used by
@@ -1158,13 +1212,14 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
 - Interactive Live Game GUI click-through (Scan Live Game / Harvest Replay / Inject iris
   Full Suite warning modal) against a real official remote server beyond CLI/live
   evidence; the scan/heap-string and strict-harvest paths are covered by `--scan-live` /
-  `--harvest-live` and the live harvest research. The risk modal/checkbox/Esc flow and
+  `--harvest-live` and the live harvest measurements. The risk modal/checkbox/Esc flow and
   the Replay Manager inline editing/clipboard/confirm-modal interactions are UI code paths
   not covered by automated selftest.
 - Live full-suite injection into a real live/official session (experimental/unsupported;
   risky) — only the refusal/logging/refusal-without-flag behavior is deterministic.
-- Interactive v1.2.1 library UI click-through (drag/drop Add Demo, Library/Settings
-  sub-tabs, filter chips, delete confirmation modal, Export Bundle / Add Demo modern
+- Interactive v1.3.3 library UI click-through (drag/drop Add Demo, Library/Settings
+  sub-tabs, colored pills, clean name+pills cards, details-pane metadata, no filter
+  chips, delete confirmation modal, Export Bundle / Add Demo modern
   Common Item Dialog pickers, auto-sync before Play Offline, Sync Library to Offline
   Game Now) against a real install; the underlying migration, validation, tags, bundle
   export and offline-store operations are covered by `--selftest`/CLI checks and

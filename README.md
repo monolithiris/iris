@@ -100,21 +100,21 @@ The **Replays** tab has two sub-tabs: **Library** and **Settings**.
 
 ### 🏷️ Tags you'll see
 
-| Tag | Meaning |
-| --- | --- |
-| `LIVE` | From a live server (a live-only row is a preview until you **Harvest Replay**) |
-| `OFFLINE` | Saved locally in your iris library (includes `EXPIRED`/`PARTIAL`) |
-| `LIVE + OFFLINE` | Saved in your library **and** the live server link still works |
-| `PARTIAL` | Warning: incomplete capture (read-only; your complete copy is safe) |
-| `EXPIRED` | Warning: live link is gone (404 on **Check Live**) |
+| Tag | Color | Meaning |
+| --- | --- | --- |
+| `LIVE` | 🟣 Purple | From a live server (a live-only row is a preview until you **Harvest Replay**) |
+| `OFFLINE` | 🟢 Green | Saved locally in your iris library (includes `EXPIRED`/`PARTIAL`) |
+| `LIVE + OFFLINE` | 🟣 Purple + 🟢 Green | Saved in your library **and** the live server link still works |
+| `PARTIAL` | ⚠️ Warning | Incomplete capture (read-only; your complete copy is safe) |
+| `EXPIRED` | ⚠️ Warning | Live link is gone (404 on **Check Live**) |
 
-Use the filter chips: **All · Live · Offline · Live + Offline**
+No filter chips or helper line — the list always shows all your rows, and each card shows just the **display name + tag pills**. All the metadata lives in the details pane when you select a row (Name, Date, source, duration, size, partial flag, library path, offline status, live origin; live-only rows show duration/chunks there too).
 
 💡 **Offline copies are automatic.** Behind the scenes your replays still have three places (live server, iris library, offline OpenWatch store), but you only see **Live** / **Offline** tags. Complete library demos are copied into the Play Offline store automatically, so they show up in **Career → Replays** in game — no extra buttons to click.
 
 ### ✏️ Things you can do (Library)
 
-- **Rename / change date:** click **Name** or **Date** in the details pane → **Save Details**
+- **See details / rename / change date:** select a row — the details pane shows Name, Date, source, duration, size, partial flag, library path, offline status, and live origin; click **Name** or **Date** to edit → **Save Details**
 - **Add Demo…** (or drag/drop a `.prp` or demo folder): opens a small dialog with **Add .prp Files…** (modern Windows Explorer-style multi-select picker) and **Add Demo Folder…** (modern Explorer-style folder picker). Copies into your library; complete demos auto-sync to the offline store so they show in game too. Same file again = skipped safely; different file with the same match id = refused (nothing overwritten).
 - **Export Bundle…**: opens a modern Windows Explorer-style folder picker and makes a friendly share folder `<Name>\<Name>.prp` + `meta.json` for complete library replays (live-only/partial rows can't be exported; live link info is cleared from the bundle).
 - **Check Live 🔄:** re-checks a live replay (404 → `EXPIRED`; network errors keep the last state)
@@ -129,6 +129,8 @@ Use the filter chips: **All · Live · Offline · Live + Offline**
 - Complete demos sync automatically before **Play Offline** starts (and after adding/harvesting while the server is stopped). Partials are skipped, and store entries that aren't in your library are kept.
 
 💡 Live-only rows are just previews from verified scan results — nothing is saved to disk until **Harvest Replay** succeeds. Old flat `data\replays` files auto-upgrade on first scan; moved entries are logged to `data\replays\migration.log`.
+
+💡 **In-game overlay selector:** the overlay's **REPLAYS — Demo Library** list also lists your iris library demos with friendly `[Iris] <name>` labels (read-only scan of the same library; partials are skipped).
 
 ---
 
@@ -163,7 +165,7 @@ Yep! Run `iris.exe --help`, or see [docs/LAUNCHER.md](docs/LAUNCHER.md).
 | Doc | What's inside |
 | --- | --- |
 | [docs/INSTALL.md](docs/INSTALL.md) | Full install, portable, build steps, isolation checklist |
-| [docs/LIBRARY.md](docs/LIBRARY.md) | Replay Library: tags/filters, auto-sync, Settings, Add Demo, Export Bundle, CLI |
+| [docs/LIBRARY.md](docs/LIBRARY.md) | Replay Library: tags/colors, details pane, auto-sync, Settings, Add Demo, Export Bundle, CLI, overlay selector |
 | [docs/LAUNCHER.md](docs/LAUNCHER.md) | Every tab, button, config key, and CLI flag |
 | [docs/OVERLAY.md](docs/OVERLAY.md) | The in-game editor overlay (Insert menu) |
 | [docs/REPLAY_IMPORT.md](docs/REPLAY_IMPORT.md) | Offline replay store + importer details |

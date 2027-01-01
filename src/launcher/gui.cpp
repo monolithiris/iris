@@ -131,8 +131,7 @@ enum {
     ACT_ADD_DEMO_CANCEL,
     ACT_INJECT_ACK,
     ACT_INJECT_CANCEL,
-    ACT_INJECT_CONFIRM,
-    ACT_REPLAYS_FILTER_BASE = 4000
+    ACT_INJECT_CONFIRM
 };
 
 struct Hit {
@@ -343,12 +342,10 @@ struct App {
     bool harvestBusyStatus = false;
     bool captureBusyStatus = false;
 
-    // Replay Manager: library entries + combined filtered rows (library + live-only)
+    // Replay Manager: library entries + combined rows (library + live-only)
     std::vector<ReplayEntry> replays;
     std::vector<ReplayRow> rows;
     std::set<std::string> offlineStoreMatches;
-    int filterCounts[4] = {0, 0, 0, 0};
-    int replaysFilter = 0;   // 0 All, 1 Live, 2 Offline, 3 Live + Offline
     int replaysSubTab = 0;   // 0 Library, 1 Settings
     int exportSel = -1;      // index into rows
     bool addDemoModal = false;
@@ -682,11 +679,11 @@ void stop_anim_timer(App* app) {
 // Replay Manager: exports + <match>.meta.json
 // ===========================================================================
 // Rebuilds the combined Replays list (library entries + live-only rows from the
-// current Live Game scan), availability tags, filter counts, and applies the filter.
+// current Live Game scan) and availability tags. All rows are always shown.
 void rebuild_rows(App* app) {
     app->offlineStoreMatches.clear();
     offline_store_matches(state_dir_path(app), app->offlineStoreMatches, nullptr);
-    std::vector<ReplayRow> all;
+    app->rows.clear();
     std::set<std::string> lib_ids;
     for (const auto& e : app->replays) {
         ReplayRow r;
@@ -696,7 +693,7 @@ void rebuild_rows(App* app) {
         r.tags = compute_availability(true, e.file.partial, e.meta.live_origin, r.offline_present);
         r.key = e.file.name;
         lib_ids.insert(lower_s(e.meta.match_id));
-        all.push_back(std::move(r));
+        app->rows.push_back(std::move(r));
     }
     for (const auto& m : app->liveMatches) {
         if (!m.verified || m.root.empty()) continue;
@@ -713,21 +710,7 @@ void rebuild_rows(App* app) {
         lo.status = "live";
         r.tags = compute_availability(false, false, lo, r.offline_present);
         r.key = L"live:" + utf8_to_wide(id);
-        all.push_back(std::move(r));
-    }
-    // Filter counts: All = library + verified live-only; Live = any live tag;
-    // Offline = all library entries; Live + Offline = library entries with live origin.
-    int counts[4] = {0, 0, 0, 0};
-    for (const auto& r : all) {
-        ++counts[0];
-        if (r.tags.live) ++counts[1];
-        if (r.tags.offline) ++counts[2];
-        if (r.tags.live && r.tags.offline) ++counts[3];
-    }
-    for (int i = 0; i < 4; ++i) app->filterCounts[i] = counts[i];
-    app->rows.clear();
-    for (auto& r : all) {
-        if (availability_matches_filter(r.tags, app->replaysFilter)) app->rows.push_back(std::move(r));
+        app->rows.push_back(std::move(r));
     }
     if (app->exportSel >= (int)app->rows.size()) app->exportSel = app->rows.empty() ? -1 : (int)app->rows.size() - 1;
 }
@@ -1010,7 +993,9 @@ bool start_openwatch_child(App* app, std::wstring& err) {
     std::wstring logdir = resolve_path(app->base, app->cfg.log_dir.empty() ? kDefaultLogDir : app->cfg.log_dir);
     ensure_dir(logdir);
     std::wstring cmd = build_play_command(app->base, app->cfg);
-    std::vector<wchar_t> env = make_env_block({{L"OPENWATCH_CONFIG_DIR", state}});
+    std::wstring library_dir = export_dir_path(app);
+    std::vector<wchar_t> env =
+        make_env_block({{L"OPENWATCH_CONFIG_DIR", state}, {L"IRIS_LIBRARY_DIR", library_dir}});
 
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job) {
@@ -2841,18 +2826,6 @@ void activate(App* app, int act, int param) {
         }
         return;
     }
-    if (act >= ACT_REPLAYS_FILTER_BASE && act < ACT_REPLAYS_FILTER_BASE + 5) {
-        int idx = act - ACT_REPLAYS_FILTER_BASE;
-        if (app->activeEdit != 0 && !commit_edit(app)) {
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            return;
-        }
-        app->replaysFilter = idx;
-        app->replaysScroll = 0;
-        refresh_file_list(app);
-        refresh_ui(app);
-        return;
-    }
 }
 
 // ===========================================================================
@@ -3810,32 +3783,41 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     RECT bar{rr.left + sc(4), rr.top + sc(10), rr.left + sc(7), rr.bottom - sc(10)};
                     fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
                 }
-                std::wstring tagText;
-                COLORREF tbg = C_PILL_NEUTRAL_BG, tfg = C_MUTED;
+                struct LPD { std::wstring text; COLORREF bg; COLORREF fg; int w; };
+                std::vector<LPD> lpds;
+                auto add_lpd = [&](const std::wstring& text, COLORREF bg, COLORREF fg) {
+                    LPD pd;
+                    pd.text = text;
+                    pd.bg = bg;
+                    pd.fg = fg;
+                    pd.w = text_width(dc, text, app->fonts.smallStrong) + sc(18);
+                    lpds.push_back(pd);
+                };
                 if (m.verified) {
                     if (export_saved(app, m.match_id)) {
-                        tagText = L"LIVE + OFFLINE";
-                        tbg = C_ACCENT_TINT_HOVER;
-                        tfg = C_ACCENT;
+                        add_lpd(L"LIVE", C_ACCENT_TINT_HOVER, C_ACCENT);
+                        add_lpd(L"OFFLINE", C_PILL_OK_BG, C_SUCCESS);
                     } else {
-                        tagText = L"LIVE";
-                        tbg = C_PILL_OK_BG;
-                        tfg = C_SUCCESS;
+                        add_lpd(L"LIVE", C_ACCENT_TINT_HOVER, C_ACCENT);
                     }
                 } else if (m.status == "expired") {
-                    tagText = L"EXPIRED";
-                    tbg = C_PILL_ERR_BG;
-                    tfg = C_ERROR;
+                    add_lpd(L"EXPIRED", C_PILL_ERR_BG, C_ERROR);
                 } else {
-                    tagText = L"UNREACHABLE";
+                    add_lpd(L"UNREACHABLE", C_PILL_NEUTRAL_BG, C_MUTED);
                 }
-                int tw = text_width(dc, tagText, app->fonts.smallStrong);
-                int pillW = tw + sc(18);
                 int pillH = sc(21);
-                RECT pr{rr.right - sc(10) - pillW, rr.top + sc(7), rr.right - sc(10), rr.top + sc(7) + pillH};
-                fill_round(app, dc, pr, pillH / 2, tbg, C_INVALID, 0);
-                draw_text(dc, tagText, pr, app->fonts.smallStrong, tfg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                RECT tr{rr.left + sc(16), rr.top + sc(6), pr.left - sc(8), rr.top + sc(27)};
+                int gapP = sc(4);
+                int totalW = 0;
+                for (const auto& pd : lpds) totalW += pd.w + gapP;
+                if (!lpds.empty()) totalW -= gapP;
+                int px = rr.right - sc(10) - totalW;
+                for (const auto& pd : lpds) {
+                    RECT pr{px, rr.top + sc(7), px + pd.w, rr.top + sc(7) + pillH};
+                    fill_round(app, dc, pr, pillH / 2, pd.bg, C_INVALID, 0);
+                    draw_text(dc, pd.text, pr, app->fonts.smallStrong, pd.fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    px += pd.w + gapP;
+                }
+                RECT tr{rr.left + sc(16), rr.top + sc(6), rr.right - sc(10) - totalW - sc(8), rr.top + sc(27)};
                 draw_text(dc, utf8_to_wide(m.match_id), tr, app->fonts.mono, sel ? C_INK : hexrgb(0xe9e9e6),
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 std::wstring sub;
@@ -3961,38 +3943,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
 
         if (app->replaysSubTab == 0) {
             // ---------------- Library sub-tab (concise) ----------------
-            draw_text(dc, L"Local demos. OFFLINE = saved here; LIVE = on server only; LIVE + OFFLINE = both.",
-                      LR(x0, y, cw, 16), app->fonts.small, C_MUTED,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            y += 16 + 6;
             const double topRowH = 28;
-            const double chipH = 24;
-            const double chipY = y + (topRowH - chipH) / 2.0;
-            // Filter chips: All · Live · Offline · Live + Offline
-            {
-                const wchar_t* chipNames[4] = {L"All", L"Live", L"Offline", L"Live + Offline"};
-                double cx = x0;
-                for (int i = 0; i < 4; ++i) {
-                    std::wstring label = std::wstring(chipNames[i]) + L" " + std::to_wstring(app->filterCounts[i]);
-                    int tw = text_width(dc, label, app->fonts.smallStrong);
-                    double cwid = (double)tw / s + 18;
-                    int act = ACT_REPLAYS_FILTER_BASE + i;
-                    bool sel = app->replaysFilter == i;
-                    bool hov = is_hover(act, i);
-                    RECT cr = LR(cx, chipY, cwid, chipH);
-                    COLORREF fill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
-                    COLORREF border = sel ? C_ACCENT_BORDER : (hov ? C_BTN_BORDER_HOVER : C_CARD_BORDER);
-                    fill_round(app, dc, cr, sc(11), fill, border, std::max(1, sc(1)));
-                    draw_text(dc, label, cr, app->fonts.smallStrong, sel ? C_INK : (hov ? C_INK : C_MUTED),
-                              DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                    add_hit(act, i, cx, chipY, cwid, chipH, true, true);
-                    if (app->focusAct == act && app->focusParam == i) {
-                        RECT fr{cr.left + sc(2), cr.top + sc(2), cr.right - sc(2), cr.bottom - sc(2)};
-                        stroke_round(app, dc, fr, sc(9), C_INK, std::max(1, sc(1)));
-                    }
-                    cx += cwid + 5;
-                }
-            }
             {
                 const double addW = 112;
                 draw_button(x0 + cw - addW, y, addW, topRowH, addBusy ? L"Adding…" : L"Add Demo…",
@@ -4013,15 +3964,15 @@ void paint_app(App* app, HDC dc, int w, int h) {
         draw_text(dc, L"Replays", LR(x0 + 14, mainTop + 6, 120, 20), app->fonts.heading2, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         {
-            std::wstring ct = std::to_wstring(app->rows.size()) + L" shown · " + std::to_wstring(app->filterCounts[0]) +
-                              L" total";
+            std::wstring ct = std::to_wstring(app->rows.size()) +
+                              (app->rows.size() == 1 ? L" replay" : L" replays");
             draw_text(dc, ct, LR(x0 + 14, mainTop + 6, leftW - 28, 20), app->fonts.small, C_MUTED,
                       DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
         RECT listRect = LR(x0 + 8, mainTop + 30, leftW - 16, mainH - 36);
         app->replaysListRect = listRect;
         {
-            const double rowH = 50.0, rowGap = 4.0;
+            const double rowH = 30.0, rowGap = 4.0;
             int n = (int)app->rows.size();
             int rowStepDev = sc(rowH + rowGap);
             int contentH = n > 0 ? sc(4.0) + n * rowStepDev : 0;
@@ -4047,9 +3998,15 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     RECT bar{rr.left + sc(4), rr.top + sc(9), rr.left + sc(7), rr.bottom - sc(9)};
                     fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
                 }
-                // Title-line tag pills (primary + PARTIAL + EXPIRED).
+                // Single-line row: display name + tag pills (LIVE purple, OFFLINE green,
+                // LIVE + OFFLINE as two pills; PARTIAL / EXPIRED red warnings).
                 std::vector<std::wstring> pills;
-                if (!row.tags.primary.empty()) pills.push_back(utf8_to_wide(row.tags.primary));
+                if (row.tags.primary == "LIVE + OFFLINE") {
+                    pills.push_back(L"LIVE");
+                    pills.push_back(L"OFFLINE");
+                } else if (!row.tags.primary.empty()) {
+                    pills.push_back(utf8_to_wide(row.tags.primary));
+                }
                 if (row.tags.partial) pills.push_back(L"PARTIAL");
                 if (row.tags.expired) pills.push_back(L"EXPIRED");
                 struct PD { std::wstring text; COLORREF bg; COLORREF fg; int w; };
@@ -4059,8 +4016,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 for (const auto& pt : pills) {
                     PD pd;
                     pd.text = pt;
-                    if (pt == L"LIVE") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
-                    else if (pt == L"LIVE + OFFLINE") { pd.bg = C_ACCENT_TINT_HOVER; pd.fg = C_ACCENT; }
+                    if (pt == L"LIVE") { pd.bg = C_ACCENT_TINT_HOVER; pd.fg = C_ACCENT; }
+                    else if (pt == L"OFFLINE") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
                     else if (pt == L"PARTIAL" || pt == L"EXPIRED") { pd.bg = C_PILL_ERR_BG; pd.fg = C_ERROR; }
                     else { pd.bg = C_PILL_NEUTRAL_BG; pd.fg = C_MUTED; }
                     pd.w = text_width(dc, pt, app->fonts.smallStrong) + sc(12);
@@ -4070,7 +4027,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 int rightEdge = rr.right - sc(8);
                 int px = rightEdge - pillsTotal;
                 for (const auto& pd : pds) {
-                    RECT pr{px, rr.top + sc(5), px + pd.w, rr.top + sc(5) + pillH};
+                    RECT pr{px, rr.top + sc(7), px + pd.w, rr.top + sc(7) + pillH};
                     fill_round(app, dc, pr, pillH / 2, pd.bg, C_INVALID, 0);
                     draw_text(dc, pd.text, pr, app->fonts.smallStrong, pd.fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
                     px += pd.w + sc(4);
@@ -4078,23 +4035,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 std::wstring title;
                 if (row.live_only) title = L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8));
                 else title = row.entry.meta.display_name;
-                RECT nr{rr.left + sc(14), rr.top + sc(4), rightEdge - pillsTotal - sc(2), rr.top + sc(22)};
+                RECT nr{rr.left + sc(14), rr.top + sc(2), rightEdge - pillsTotal - sc(2), rr.bottom - sc(2)};
                 draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body, C_INK,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                int subRight = rr.right - sc(10);
-                std::wstring sub;
-                if (row.live_only) {
-                    sub = fmt_w(L"%.1f s · %zu chunks · ", row.live.duration_s, row.live.chunks) +
-                          utf8_to_wide(row.live.match_id);
-                } else {
-                    const ReplayMeta& m = row.entry.meta;
-                    sub = local_display_from_iso(m.happened_at);
-                    if (m.duration_s > 0.0) sub += fmt_w(L" · %.1f s", m.duration_s);
-                    sub += L" · " + human_size(row.entry.file.size);
-                    if (row.entry.file.partial) sub += L" · partial";
-                }
-                RECT sr{rr.left + sc(14), rr.top + sc(25), subRight, rr.bottom - sc(3)};
-                draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 Hit h;
                 h.r = rr;
@@ -4113,10 +4055,9 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 int midY = (listRect.top + listRect.bottom) / 2;
                 RECT r1{listRect.left + sc(10), midY - sc(20), listRect.right - sc(10), midY - sc(2)};
                 RECT r2{listRect.left + sc(10), midY + sc(2), listRect.right - sc(10), midY + sc(22)};
-                bool filtered = app->filterCounts[0] > 0;
-                draw_text(dc, filtered ? L"No replays match this filter." : L"No replays in the library yet.", r1,
+                draw_text(dc, L"No replays in the library yet.", r1,
                           app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, filtered ? L"Choose another tag filter above." : L"Add Demo… to get started, or harvest a live replay.",
+                draw_text(dc, L"Add Demo… to get started, or harvest a live replay.",
                           r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             } else {
                 draw_scrollbar(app, dc, listRect, app->replaysScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
@@ -4227,7 +4168,30 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 }
             }
             dy += 25;
-            // Meta / details status line
+            // Metadata line: source/duration/size/partial for library rows;
+            // duration/chunks/size for live-only rows.
+            {
+                std::wstring meta;
+                COLORREF mc = liveOnly ? C_ACCENT : C_MUTED;
+                if (liveOnly) {
+                    if (row.live.verified) {
+                        meta = fmt_w(L"Live-only · %.1f s · %zu chunks · ", row.live.duration_s, row.live.chunks) +
+                               human_size(row.live.wire_bytes);
+                    } else {
+                        meta = L"Live-only — not saved to the library yet.";
+                    }
+                } else {
+                    meta = L"Source: " + utf8_to_wide(mp->source);
+                    if (mp->duration_s > 0.0) meta += fmt_w(L" · %.1f s", mp->duration_s);
+                    else meta += L" · 0.0 s";
+                    meta += L" · " + human_size(efp->size);
+                    if (partial) meta += L" · PARTIAL";
+                }
+                draw_text(dc, meta, LR(dx, dy, dw, 14), app->fonts.tiny, mc,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            }
+            dy += 16;
+            // Status / editing notice line (fixed slot to keep buttons stable).
             {
                 std::wstring info;
                 COLORREF ic = C_MUTED;
@@ -4240,21 +4204,19 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 } else if (!app->detailsStatus.empty()) {
                     info = app->detailsStatus;
                     ic = app->detailsStatusKind == 2 ? C_ERROR : (app->detailsStatusKind == 1 ? C_SUCCESS : C_MUTED);
-                } else if (liveOnly) {
-                    info = L"Live-only — not saved to the library yet.";
-                    ic = C_ACCENT;
+                } else if (liveOnly && !row.live.verified && !row.live.error.empty()) {
+                    info = utf8_to_wide(row.live.error);
+                    ic = C_DIM;
                 } else if (partial) {
                     info = L"Partial capture — editing disabled.";
                     ic = hexrgb(0xe0bd82);
-                } else {
-                    info = L"Source: " + utf8_to_wide(mp->source);
-                    if (mp->duration_s > 0.0) info += fmt_w(L" · %.1f s", mp->duration_s);
-                    info += L" · " + human_size(efp->size);
                 }
-                draw_text(dc, info, LR(dx, dy, dw, 14), app->fonts.tiny, ic,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                if (!info.empty()) {
+                    draw_text(dc, info, LR(dx, dy, dw, 14), app->fonts.tiny, ic,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                }
             }
-            dy += 17;
+            dy += 16;
             // Save / Delete row
             const double rowBH = 26;
             const double bw2 = (dw - 6) / 2;
@@ -4264,10 +4226,24 @@ void paint_app(App* app, HDC dc, int w, int h) {
             dy += rowBH + 7;
             // Compact library info (plain lines, no cards/badges)
             if (!liveOnly) {
-                std::wstring l1 = L"Library: " + efp->name + (partial ? L" · PARTIAL" : L"");
-                draw_text(dc, l1, LR(dx, dy, dw, 14), app->fonts.tiny, partial ? hexrgb(0xf0958b) : C_MUTED,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                dy += 15;
+                // Split the library path across two lines so it is never clipped at min width.
+                std::wstring lpath = efp->name;
+                size_t bs = lpath.find_last_of(L"\\/");
+                std::wstring ldir = bs == std::wstring::npos ? std::wstring() : lpath.substr(0, bs);
+                std::wstring lfile = bs == std::wstring::npos ? lpath : lpath.substr(bs + 1);
+                COLORREF lc = partial ? hexrgb(0xf0958b) : C_MUTED;
+                if (!ldir.empty()) {
+                    draw_text(dc, L"Library: " + ldir + L"\\", LR(dx, dy, dw, 14), app->fonts.tiny, lc,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                    draw_text(dc, L"  " + lfile + (partial ? L" · PARTIAL" : L""), LR(dx, dy, dw, 14),
+                              app->fonts.tiny, lc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                } else {
+                    draw_text(dc, L"Library: " + lpath + (partial ? L" · PARTIAL" : L""), LR(dx, dy, dw, 14),
+                              app->fonts.tiny, lc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                }
                 std::wstring off = partial ? std::wstring(L"Offline: partial capture (not synced)")
                                            : (row.offline_present ? std::wstring(L"Offline: synced to Play Offline")
                                                                   : std::wstring(L"Offline: will sync on next Play Offline"));
@@ -4302,15 +4278,22 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 std::wstring rootDisp = rootStr.empty() ? std::wstring(L"—") : trim_root_display(utf8_to_wide(rootStr));
                 std::wstring line1 = L"Live origin · " + st + L" · " + rootDisp;
                 draw_text(dc, line1, LR(dx, dy, dw, 15), app->fonts.tiny,
-                          isLive ? C_SUCCESS : (isExp ? C_ERROR : C_MUTED),
+                          isLive ? C_ACCENT : (isExp ? C_ERROR : C_MUTED),
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 dy += 16;
                 std::wstring line2 = L"match " + utf8_to_wide(midStr);
-                if (!seenStr.empty()) line2 += L" · seen " + local_display_from_iso(utf8_to_wide(seenStr));
-                else if (liveOnly) line2 += L" · live scan";
                 draw_text(dc, line2, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                dy += 15 + 6;
+                dy += 15;
+                std::wstring line3;
+                if (!seenStr.empty()) line3 = L"Last seen: " + local_display_from_iso(utf8_to_wide(seenStr));
+                else if (liveOnly) line3 = L"Last seen: live scan";
+                if (!line3.empty()) {
+                    draw_text(dc, line3, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 15;
+                }
+                dy += 6;
                 bool check_en = !busy && !rootStr.empty();
                 bool harvest_en = !busy && (liveOnly ? (row.live.verified && !row.live.root.empty()) : !rootStr.empty());
                 const double b1 = 88, b2 = 120, gapB = 6;
