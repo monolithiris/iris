@@ -577,21 +577,18 @@ def write_license_file(root: Path, staging: Path) -> Path:
 # --------------------------------------------------------------------------------------
 
 def compile_installer(root: Path, iscc: Path, iss: Path, version: str, numeric: str,
-                      payload: Path, license_file: Path, dist: Path, staging: Path,
-                      game_exe: str | None = None) -> Path:
+                      payload: Path, license_file: Path, dist: Path, staging: Path) -> Path:
     env = os.environ.copy()
     env["CT_APP_VERSION"] = version
     env["CT_NUMERIC_VERSION"] = numeric
     env["CT_PAYLOAD_DIR"] = str(payload.resolve())
     env["CT_LICENSE_FILE"] = str(license_file.resolve())
     env["CT_OUTPUT_DIR"] = str(dist.resolve())
-    env["CT_GAME_EXE"] = game_exe or ""
     expected = dist / f"iris-Setup-{version}.exe"
     if expected.exists():
         expected.unlink()
     cmd = [str(iscc), "/Qp", str(iss)]
-    game_note = f", GameExe={game_exe}" if game_exe else ""
-    print(f"[inno] {iscc} /Qp {iss}  (version={version}, numeric={numeric}{game_note})")
+    print(f"[inno] {iscc} /Qp {iss}  (version={version}, numeric={numeric})")
     p = subprocess.run(cmd, cwd=str(iss.parent), env=env, capture_output=True, text=True)
     out = ((p.stdout or "") + (p.stderr or "")).strip()
     if out:
@@ -670,8 +667,8 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append("")
     notes.append("- Requirements: Windows x64 and a lawfully obtained Overwatch 1.74 (build 104319) install. "
                  "The launcher auto-detects the game executable under `C:\\Overwatch\\_retail_` "
-                 "(`mygame.exe` or `Overwatch.exe`); a different compatible executable can be selected "
-                 "in the installer wizard or set via `game_path` in `config.json`.")
+                 "(`mygame.exe` or `Overwatch.exe`); a different compatible executable can be set with "
+                 "`iris.exe --set-game PATH` or via `game_path` in `config.json`.")
     notes.append("- No Python, Go, Git, Visual Studio, or separate OpenWatch download/build is needed to run it.")
     notes.append("- Run the installer, launch **iris**, click **Play Offline**. On first use it prepares "
                  "the OpenWatch data cache/collision from your game install (a few minutes, ~1 GB, one-time), then starts the game.")
@@ -683,25 +680,28 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append("")
     notes.append("## Game executable selection")
     notes.append("")
-    notes.append("- Installer wizard: the **Game installation** page lets you browse to `Overwatch.exe`, "
-                 "`mygame.exe` or another compatible executable (pre-filled from `/GAMEEXE=`, an existing "
-                 "`config.json` on upgrade, the build-time `--game-exe` value, or auto-detection; leave empty "
-                 "to auto-detect).")
     notes.append("- Silent/scripted install: pass `/GAMEEXE=<path>` (alias `/GAME_EXE=<path>`, "
                  "case-insensitive), e.g. `iris-Setup-" + version + ".exe /VERYSILENT "
                  "/SUPPRESSMSGBOXES /NOICONS /GAMEEXE=\"C:\\Overwatch\\_retail_\\Overwatch.exe\"`. "
-                 "Existing `config.json` is preserved unless `/GAMEEXE=` is given (then only `game_path` "
-                 "is updated).")
+                 "When `config.json` does not exist yet, setup writes a minimal "
+                 "`{\"game_path\": \"<path>\"}`; an existing `config.json` is preserved untouched.")
+    notes.append("- Installer UI: there is no custom game-executable wizard page and setup never launches "
+                 "the app. After install, use `iris.exe --set-game \"C:\\Overwatch\\_retail_\\Overwatch.exe\"` "
+                 "(or edit `config.json`) to change the game path; leave it unset to auto-detect.")
     notes.append("- Build-time default: `python release\\build_installer.py --game-exe "
                  "\"C:\\Overwatch\\_retail_\\Overwatch.exe\"` records `game_path` in the payload/portable "
-                 "`config.json` and passes it to the installer as the `GameExe` default.")
+                 "`config.json`; the installer copies that template to `config.json` only when none exists yet.")
+    notes.append("- Installer safety: per-user install (no admin), non-solid `zip` compression for low "
+                 "memory use, no application auto-close or relaunch, no helper processes, and no post-install "
+                 "launch.")
     notes.append("")
     notes.append("## Assets")
     notes.append("")
     if setup is not None:
-        notes.append(f"- `{setup.name}` - per-user installer (no admin required). Installs to "
-                     "`Documents\\Overwatch\\iris`; optional Desktop shortcut; Start Menu entry; "
-                     "uninstaller keeps your `config.json`, `state\\`, `data\\` (captured replays) and `logs\\`.")
+        notes.append(f"- `{setup.name}` - per-user installer (no admin required; minimal Inno Setup "
+                     "script, no post-install launch). Installs to `Documents\\Overwatch\\iris`; optional "
+                     "Desktop shortcut; Start Menu entry; uninstaller keeps your `config.json`, `state\\`, "
+                     "`data\\` (captured replays) and `logs\\`.")
     if portable is not None:
         notes.append(f"- `{portable.name}` - portable zip with the same payload at the archive root "
                      "(unzip anywhere and run `iris.exe`; runtime data still lives in "
@@ -730,7 +730,9 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     for d in extra_dirs:
         notes.append(f"- `{d}\\` - bundled files.")
     if "config.json" in fset:
-        notes.append("- `config.json` - default configuration template preseeded with the build-time `game_path`.")
+        notes.append("- `config.json` - optional default configuration template preseeded with the "
+                     "build-time `game_path` (installed only when no config.json exists yet; never "
+                     "overwritten on upgrade).")
     notes.append("- No Python runtime and no user runtime state (state, replays, logs; config.json is only a "
                  "default template when listed above) are bundled.")
     notes.append("")
@@ -762,8 +764,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Path to prepare_payload.py (default: <root>/src/release/prepare_payload.py)")
     ap.add_argument("--game-exe", default=None, metavar="PATH",
                     help="Record an absolute game executable path (e.g. "
-                         "\"C:\\Overwatch\\_retail_\\Overwatch.exe\") in payload config.json and pass it "
-                         "to Inno Setup as the build-time GameExe default for the wizard/silent install")
+                         "\"C:\\Overwatch\\_retail_\\Overwatch.exe\") in payload config.json "
+                         "(installed as config.json only when none exists yet)")
     ap.add_argument("--skip-prepare", action="store_true",
                     help="Ignore prepare_payload.py and use the built-in payload assembly")
     ap.add_argument("--staging-dir", default=None, help="Staging root (default: <root>/release/staging)")
@@ -808,8 +810,8 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"build_installer: --payload-dir {payload} is not a directory")
         print(f"[payload] using external payload {payload}")
         if game_exe and not (payload / "config.json").is_file():
-            print("[payload] note: external payload has no config.json; the installer will still use "
-                  "--game-exe for its GameExe default and create config.json at install time")
+            print("[payload] note: external payload has no config.json; pass /GAMEEXE=<path> at "
+                  "install time to create config.json, or add config.json to the payload")
     else:
         payload = staging / "payload"
         if not args.keep_staging:
@@ -837,8 +839,7 @@ def main(argv: list[str] | None = None) -> int:
     iscc: Path | None = None
     if not args.no_installer:
         iscc = ensure_iscc(root, args.iscc, args.inno_dir, allow_download)
-        setup = compile_installer(root, iscc, iss, version, numeric, payload, license_file, dist, staging,
-                                  game_exe)
+        setup = compile_installer(root, iscc, iss, version, numeric, payload, license_file, dist, staging)
 
     # ---- 4. portable zip
     portable: Path | None = None

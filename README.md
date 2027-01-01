@@ -6,7 +6,7 @@ A lightweight standalone launcher, replay-capture tool, and native replay import
 
 Play offline with custom games and bots, record matches, capture replays from other OpenWatch servers, and import them into your offline library — **one small installer, no Python, no separate OpenWatch build**.
 
-**Windows x64 · self-contained installer and portable zip · built on OpenWatch · no Python runtime**
+**Windows 10 x64+ · self-contained installer and portable zip · built on OpenWatch · no Python runtime**
 
 ---
 
@@ -14,7 +14,7 @@ Play offline with custom games and bots, record matches, capture replays from ot
 
 | Feature | What it does |
 | --- | --- |
-| **Installer / Releases** | Per-user installer and portable zip published on Releases. Bundles the launcher plus a minimal OpenWatch runtime (`openwatch.exe`, `openwatch.dll`, `data\`, licenses). No Python, Go, or separate OpenWatch build needed to run. |
+| **Installer / Releases** | Minimal per-user Inno Setup installer and portable zip published on Releases. Windows 10 x64+, no admin, no drivers or services, no post-install auto-launch. Bundles the launcher plus a minimal OpenWatch runtime (`openwatch.exe`, `openwatch.dll`, `data\`, licenses). No Python, Go, or separate OpenWatch build needed to run. |
 | **Play Offline** | Starts the bundled OpenWatch server with the game on an isolated port set: custom games, bots, automatic match recording, and the in-game Replays tab. First run prepares the OpenWatch client profile and data cache from your own game install automatically. |
 | **Native Replay Import** | Built-in C++ importer adds captured `.prp` files to the offline replay store so they appear in Career → Replays. No external runtime required. |
 | **Replay Capture** | Attaches read-only to a running Overwatch 1.74 game process (any OpenWatch launcher/server) and exports server-streamed replays to real `.prp` files. |
@@ -35,11 +35,13 @@ iris wraps a vendored, patched **OpenWatch v1.0.8** snapshot (`vendor/openwatch/
 
 | Goal | Download from Releases | Also need | Not needed |
 | --- | --- | --- | --- |
-| **Just play / capture replays** (normal user) | **`iris-Setup-<version>.exe`** (recommended) — includes the launcher + complete bundled OpenWatch runtime | Windows x64 and a lawfully obtained **Overwatch 1.74 (build 104319)** install; choose its game executable in the installer (auto-detected when found) | Python, Go, Git, Visual Studio, a separate OpenWatch download or build |
-| **No installer** | `iris-Portable-<version>.zip` — same payload, unzip and run `iris.exe` | Same as above | Installer |
+| **Just play / capture replays** (normal user) | **`iris-Setup-<version>.exe`** (recommended) — includes the launcher + complete bundled OpenWatch runtime | Windows 10 x64+ and a lawfully obtained **Overwatch 1.74 (build 104319)** install; game executable is auto-detected on first launch (no game-executable wizard page) | Python, Go, Git, Visual Studio, a separate OpenWatch download or build |
+| **No installer / setup fallback** | `iris-Portable-<version>.zip` — same payload, unzip and run `iris.exe` | Same as above | Installer |
 | **Build from source / develop** | This repository (clone or source ZIP) | Visual Studio 2022 C++ Build Tools, Python 3.12+ (build scripts only), Go 1.27.2+, Git; Inno Setup auto-downloads | Prebuilt binary |
 
 So on a fresh PC, **the installer from Releases is the only download you need**. Optional: `SHA256SUMS.txt` to verify downloads. After installing, click **Play Offline** once — the first run prepares the OpenWatch client profile and data cache from your game install automatically.
+
+**Installation options / Windows compatibility:** Setup is a minimal per-user Inno Setup installer for **Windows 10 x64 or newer** (`MinVersion=10.0`, x64). It needs no admin rights and installs no drivers or services, and it does not launch iris automatically. If setup has issues on a PC, use the portable zip instead; it runs the same payload.
 
 ---
 
@@ -49,11 +51,11 @@ iris is not tied to one process name. It works with `mygame.exe`, `Overwatch.exe
 
 | Setting | Behaviour |
 | --- | --- |
-| Installer wizard | A game executable page is pre-filled from `/GAMEEXE=`, an existing `config.json`, or auto-detection; the selected path is written to `config.json` (`game_path`). |
-| Installer command line | `iris-Setup-<version>.exe /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"` (alias `/GAME_EXE=`; add `/VERYSILENT` for unattended installs). Upgrades preserve an existing `config.json` unless this argument is given explicitly. |
+| Installer (default) | The installer has no game-executable wizard page. It installs per-user without auto-launching iris; the launcher auto-detects `mygame.exe` / `Overwatch.exe` on first start. |
+| Installer command line | `iris-Setup-<version>.exe /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"` (alias `/GAME_EXE=`, case-insensitive; add `/VERYSILENT` for unattended installs). Only when no `config.json` exists yet, setup writes a minimal `config.json` containing `{"game_path":"<path>"}`. Existing `config.json` is never overwritten, including on upgrades. |
 | Auto-detect (default) | If `game_path` is unset or empty, the launcher searches common Overwatch install locations (`C:\Overwatch\_retail_`, `C:\Program Files (x86)\Overwatch\_retail_`, `C:\Program Files\Overwatch\_retail_`), matching case-insensitive `mygame.exe` / `Overwatch.exe`. The detected path is saved to `config.json`; a clear message is shown if no game is found. |
 | Manual config | Set `"game_path": "C:\\Overwatch\\_retail_\\Overwatch.exe"` (or any compatible client executable path) in `config.json`. |
-| Launcher CLI | `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` verifies the path exists and saves `game_path`; a one-run `--game PATH` override is accepted by `--status`, `--print-play-command`, `--capture-once`, `--prepare`, and the GUI. |
+| Launcher CLI | `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` verifies the path exists and saves `game_path` later; a one-run `--game PATH` override is accepted by `--status`, `--print-play-command`, `--capture-once`, `--prepare`, and the GUI. |
 
 First run uses the resolved executable: if `state\local\client_profile.json` is missing or was prepared for a different executable path, `client prepare --game <resolved>` runs again; the data cache and Play Offline also use the resolved path.
 
@@ -61,7 +63,7 @@ First run uses the resolved executable: if `state\local\client_profile.json` is 
 
 ## Download / Install
 
-Download the latest **`iris-Setup-<version>.exe`** (or `iris-Portable-<version>.zip`) from the repository's **Releases** page (GitHub Actions builds and publishes a fresh installer after new commits), or build from source below.
+Download the latest **`iris-Setup-<version>.exe`** (or `iris-Portable-<version>.zip`) from the repository's **Releases** page (GitHub Actions builds and publishes a fresh installer after new commits), or build from source below. Setup is a minimal per-user Inno Setup installer: Windows 10 x64+, no drivers or services, no admin rights, no post-install auto-launch; it adds Start Menu entries and an optional Desktop shortcut. If setup has issues on a PC, use the portable zip instead.
 
 | Item | Location |
 | --- | --- |
@@ -70,11 +72,11 @@ Download the latest **`iris-Setup-<version>.exe`** (or `iris-Portable-<version>.
 | Bundled OpenWatch runtime | `openwatch\` (`openwatch.exe`, `openwatch.dll`, `data\`, licenses) |
 | User data (kept on uninstall/upgrade) | `config.json`, `state\`, `data\replays\`, `logs\` |
 
-Requirements to run: Windows x64 and a lawfully obtained **Overwatch 1.74** install (build 104319).
+Requirements to run: Windows 10 x64+ and a lawfully obtained **Overwatch 1.74** install (build 104319).
 
 ### First run
 
-1. Launch **iris** from the Start Menu or install folder.
+1. Launch **iris** from the Start Menu, the optional Desktop shortcut, or the install folder. If auto-detection misses your install, run `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` (or edit `game_path` in `config.json`).
 2. Click **Play Offline**. On first use it prepares `state\local\client_profile.json` for the resolved game executable and the OpenWatch data cache/collision from your game install (a few minutes, ~1 GB, one-time), then starts the game.
 3. Use **Capture Replay** to grab replays from another running OpenWatch server, and **Import to Offline Server** to make them appear in Career → Replays.
 
@@ -105,7 +107,7 @@ python release\build_installer.py
 python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-`--game-exe PATH` on `release\build_installer.py` is passed to `src\release\prepare_payload.py --game-exe PATH`, which writes `game_path` into the payload's `config.json`. Source builds need Visual Studio 2022 Build Tools (C++), Python 3.12+ (build scripts only), and Go 1.27.2+ / Git for OpenWatch. Runtime needs none of them. Full instructions: [docs/INSTALL.md](docs/INSTALL.md).
+`--game-exe PATH` on `release\build_installer.py` is passed to `src\release\prepare_payload.py --game-exe PATH`, which writes `game_path` into the payload's `config.json`; the installer copies a payload `config.json` on a fresh install when present and no `/GAMEEXE=` is given (preserved on upgrade/uninstall). Source builds need Visual Studio 2022 Build Tools (C++), Python 3.12+ (build scripts only), and Go 1.27.2+ / Git for OpenWatch. Runtime needs none of them. Full instructions: [docs/INSTALL.md](docs/INSTALL.md).
 
 ---
 
@@ -144,7 +146,7 @@ Runtime `config.json`, `state\`, `data\`, and `logs\` live outside the repo in `
 
 - Pushing to `main` triggers `.github/workflows/release.yml`, which builds the launcher and OpenWatch from source, builds the Inno Setup installer + portable zip, and publishes/updates a GitHub Release.
 - First push of a version (from `release\VERSION`) creates stable `v<version>`; later commits with the same version create prerelease `v<version>-<shortsha>`; the same commit is skipped unless manually forced.
-- Installer upgrades keep `config.json`, `state\`, `data\`, and `logs\`; uninstall removes only installed files and leaves user data.
+- The installer never overwrites an existing `config.json` (including on upgrades); upgrades keep `config.json`, `state\`, `data\`, and `logs\`; uninstall removes only installed files and leaves user data.
 
 ---
 

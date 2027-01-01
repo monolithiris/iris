@@ -26,7 +26,7 @@ where `iris.exe` lives. Installed / portable runtime layout:
     openwatch.dll
     data\*.json, data\*.csv      read-only data (schemas_174.json is the root marker)
     LICENSE, NOTICE, LICENSES\
-  config.json                    created on first run; upgraded in place
+  config.json                    created on first run, or minimal from installer /GAMEEXE= when missing; upgraded in place
   data\replays\                  exports: <match>.prp / <match>.partial.prp + <match>.manifest.json
     <match>\                     raw manifest.json, wire\<sha256>.zst, decoded\chunkNN.bin
   state\                         OPENWATCH_CONFIG_DIR: profiles, local\replays, local\cache, local\collision, logs
@@ -410,7 +410,8 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
   (case-insensitive) under common Overwatch install folders and persists `game_path`;
   a renamed dummy `Overwatch.exe` process is detected by `--status` and used by
   `--print-play-command` / `--prepare`; explicit `/GAMEEXE=` installs write the chosen
-  `game_path`; profile mismatch re-runs `client prepare`.
+  `game_path` only when no `config.json` exists (existing config is never overwritten);
+  profile mismatch re-runs `client prepare`.
 - **Native import** — `--import <replay.prp> --dry-run` validates and prints the planned
   entry without writes; real import writes the file and atomically updates `index.json`
   with backup, duplicate refusal/replace and admin-lock checks.

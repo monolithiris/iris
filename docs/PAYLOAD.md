@@ -9,7 +9,7 @@ start. No Python runtime and no separate OpenWatch build are needed by end users
 <base>\
   iris.exe
   payload-manifest.json        prepare_payload metadata; safe to delete at runtime
-  config.json                  optional; written with --game-exe (or --write-config)
+  config.json                  optional; from --game-exe (or --write-config), or minimal from installer /GAMEEXE= when missing
   openwatch\
     openwatch.exe
     openwatch.dll
@@ -121,8 +121,10 @@ to `PATH`), and optional config generation:
   detected game path on first run); on first run it creates `config.json` with empty
   `openwatch_exe`/`openwatch_dir` and the detected `game_path` (or empty if none found).
 - `--game-exe PATH`: writes `config.json` with `"game_path": "<PATH>"` (plus the standard
-  defaults) so the installed/portable app starts with that game executable; the installer
-  wizard still lets the user confirm or change it. Build scripts pass it through:
+  defaults) so the installed/portable app starts with that game executable. The installer
+  has no game-executable wizard page: it copies a payload `config.json` on a fresh install
+  when present (unless `/GAMEEXE=` is given) and uninstall preserves it; `/GAMEEXE=` writes
+  a minimal config only when no `config.json` exists. Build scripts pass it through:
   `python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"`
   invokes `prepare_payload.py --game-exe ...`.
 - `--write-config`: writes `config.json` with relative `openwatch\openwatch.exe` /

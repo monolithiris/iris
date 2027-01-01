@@ -23,26 +23,26 @@ python release\build_installer.py
 
 ### Game executable argument
 
-By default the installer lets the user confirm/select the Overwatch 1.74 executable on a wizard page, pre-filled from auto-detection (`mygame.exe`, then `Overwatch.exe` under `C:\Overwatch\_retail_`) or an existing `config.json`. To bake a specific executable into the build:
+The installer is minimal: it has no game-executable wizard page and no JSON scanning/patching code. By default the launcher auto-detects `mygame.exe` / `Overwatch.exe` on first start, and `iris.exe --set-game PATH` changes it later. To bake a specific executable into the build:
 
 ```powershell
 python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-This calls `src\release\prepare_payload.py --game-exe ...`, which writes `config.json` with `game_path` into the payload. At install time you can override it with `/GAMEEXE=<path>` (alias `/GAME_EXE=`), e.g. for silent installs:
+This calls `src\release\prepare_payload.py --game-exe ...`, which writes `config.json` with `game_path` into the payload; the installer copies that payload `config.json` on a fresh install when present and no `/GAMEEXE=` is given, and uninstall preserves it. At install time `/GAMEEXE=<path>` (alias `/GAME_EXE=`, case-insensitive) writes a minimal `config.json` containing `{"game_path":"<path>"}` only when no `config.json` already exists, e.g. for silent installs:
 
 ```powershell
 iris-Setup-1.0.0.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-Upgrades preserve an existing `config.json` unless `/GAMEEXE=` is passed explicitly; then only `game_path` is updated.
+Existing `config.json` is never overwritten, including on upgrades. The installer performs no post-install auto-launch.
 
 ## Options
 
 | Option | Meaning |
 | --- | --- |
 | `--version X` | Version string (default: `VERSION` / `release\VERSION`) |
-| `--game-exe PATH` | Bake `game_path` into the payload config / prefill installer |
+| `--game-exe PATH` | Bake `game_path` into the payload `config.json` (copied on fresh install; preserved by uninstall) |
 | `--payload-dir DIR` | Use an already assembled payload |
 | `--staging-dir DIR` / `--dist-dir DIR` | Override staging / output folders |
 | `--no-portable` / `--no-installer` | Skip the portable zip / Inno Setup build |
@@ -51,7 +51,7 @@ Upgrades preserve an existing `config.json` unless `/GAMEEXE=` is passed explici
 
 ## Outputs (`release\dist\`)
 
-- `iris-Setup-<version>.exe` — per-user installer (no admin). Installs into `%USERPROFILE%\Documents\Overwatch\iris`; Start Menu entry + optional Desktop shortcut; uninstall keeps `config.json`, `state\`, `data\`, `logs\`.
+- `iris-Setup-<version>.exe` — minimal per-user Inno Setup installer (Windows 10 x64+, no admin, no drivers or services, no post-install auto-launch; low-memory non-solid compression). Installs into `%USERPROFILE%\Documents\Overwatch\iris`; Start Menu entries + optional Desktop shortcut; uninstall keeps `config.json`, `state\`, `data\`, `logs\`. If setup has issues on a PC, the portable zip is the alternative.
 - `iris-Portable-<version>.zip` — same payload at the archive root (unzip anywhere, run `iris.exe`).
 - `payload-manifest.json` — SHA-256 of every payload file.
 - `SHA256SUMS.txt` — checksums for the release assets.
@@ -59,7 +59,7 @@ Upgrades preserve an existing `config.json` unless `/GAMEEXE=` is passed explici
 
 ## Payload contents
 
-`iris.exe`, `openwatch\openwatch.exe`, `openwatch\openwatch.dll`, `openwatch\data\` (32 JSON/CSV files), `openwatch\LICENSE`, `openwatch\NOTICE`, `openwatch\LICENSES\*`. No Python runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was requested) is bundled.
+`iris.exe`, `openwatch\openwatch.exe`, `openwatch\openwatch.dll`, `openwatch\data\` (32 JSON/CSV files), `openwatch\LICENSE`, `openwatch\NOTICE`, `openwatch\LICENSES\*`. No Python runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was requested; a payload `config.json` is copied on fresh installs and preserved by uninstall) is bundled.
 
 ## CI Release
 
