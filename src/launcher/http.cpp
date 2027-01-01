@@ -64,7 +64,7 @@ HttpResult http_get(const std::wstring& url, int timeout_ms) {
     full_path += extra;
     if (full_path.empty() || full_path[0] != L'/') full_path = L"/" + full_path;
 
-    HINTERNET hs = WinHttpOpen(L"iris/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
+    HINTERNET hs = WinHttpOpen(L"iris/1.0.1", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
                                WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hs) {
         res.error = winhttp_error("WinHttpOpen", GetLastError());

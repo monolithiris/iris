@@ -174,6 +174,10 @@ JValue config_to_json(const Config& cfg) {
     ports.set("ingest", JValue::integer(cfg.openwatch_ports.ingest));
     j.set("openwatch_ports", std::move(ports));
     j.set("log_dir", JValue::string(wide_to_utf8(cfg.log_dir)));
+    j.set("harvest_local_auto", JValue::boolean(cfg.harvest_local_auto));
+    j.set("overlay_enabled", JValue::boolean(cfg.overlay_enabled));
+    j.set("overlay_dll", JValue::string(wide_to_utf8(cfg.overlay_dll)));
+    j.set("overlay_wait_ms", JValue::integer(cfg.overlay_wait_ms));
     return j;
 }
 
@@ -223,6 +227,7 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     get_str("openwatch_exe", cfg.openwatch_exe);
     get_str("openwatch_dir", cfg.openwatch_dir);
     get_str("log_dir", cfg.log_dir);
+    get_str("overlay_dll", cfg.overlay_dll);
     // Unknown/extra config keys are ignored (native importer, no external runtime).
     if (cfg.repo_dir.empty()) cfg.repo_dir = repo_dir();
     // Old dev-repo defaults become auto so installed layouts (no repo) resolve <base>\openwatch.
@@ -264,6 +269,12 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     if (v) cfg.http_retries = (int)v->i64_or(3);
     v = j.get("http_retry_delay_s");
     if (v) cfg.http_retry_delay_s = v->dbl_or(1.0);
+    v = j.get("harvest_local_auto");
+    if (v && v->type == JValue::Bool) cfg.harvest_local_auto = v->b;
+    v = j.get("overlay_enabled");
+    if (v && v->type == JValue::Bool) cfg.overlay_enabled = v->b;
+    v = j.get("overlay_wait_ms");
+    if (v) cfg.overlay_wait_ms = (int)v->i64_or(60000);
     // Game path: empty/missing -> auto-detect; old default that no longer exists -> migrate
     // to a detected candidate; an explicit path that does not exist is preserved as-is so
     // the user gets a clear missing-executable error instead of a silent override.
@@ -275,7 +286,9 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     if (cfg.account.empty()) cfg.account = kDefaultAccount;
     if (cfg.replay_root.empty()) cfg.replay_root = kDefaultReplayRoot;
     if (cfg.log_dir.empty()) cfg.log_dir = kDefaultLogDir;
+    if (cfg.overlay_dll.empty()) cfg.overlay_dll = L"overlay\\ow2_overlay.dll";
     cfg.export_dir = effective_export_dir(base, cfg);
+    cfg.overlay_wait_ms = std::max(1000, std::min(600000, cfg.overlay_wait_ms));
     cfg.poll_ms = std::max(200, std::min(60000, cfg.poll_ms));
     cfg.http_timeout_s = std::max(1, std::min(300, cfg.http_timeout_s));
     cfg.http_retries = std::max(1, std::min(10, cfg.http_retries));
@@ -288,8 +301,9 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     std::string py_key(kPyKey, sizeof(kPyKey));
     std::string imp_key(kImpKey, sizeof(kImpKey));
     if (!j.get("game_path") || !j.get("repo_dir") || !j.get("openwatch_ports") || !j.get("log_dir") ||
-        !j.get("openwatch_exe") || !j.get("openwatch_dir") || j.get(py_key.c_str()) || j.get(imp_key.c_str()) ||
-        original_game_path != cfg.game_path) {
+        !j.get("openwatch_exe") || !j.get("openwatch_dir") || !j.get("harvest_local_auto") ||
+        !j.get("overlay_enabled") || !j.get("overlay_dll") || !j.get("overlay_wait_ms") ||
+        j.get(py_key.c_str()) || j.get(imp_key.c_str()) || original_game_path != cfg.game_path) {
         std::string werr;
         save_config(base, cfg, werr);
     }

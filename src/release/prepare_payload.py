@@ -12,6 +12,9 @@ Output layout (runtime base = install folder, e.g.
         openwatch.dll
         LICENSE, NOTICE, LICENSES\\...
         data\\*.json, data\\*.csv, data\\bnet_descriptors.pb (if present)
+    overlay\\
+        ow2_overlay.dll              bundled replay editor overlay (required)
+        NOTICE.txt                   third-party notices for the overlay (if present)
 
 OpenWatch discovers its repository root by walking upward from its working
 directory and from its own executable folder looking for data\\schemas_174.json,
@@ -49,6 +52,11 @@ FORBIDDEN_DIR_NAMES = {
     "state", "logs", "src", "vendor", "tools", "profiles", "local", "addons",
     "build", "docs", "tests", "testdata",
 }
+# Only the bundled replay editor overlay and its notice may sit under overlay\\.
+OVERLAY_ALLOWED_FILES = {
+    "ow2_overlay.dll", "NOTICE.txt",
+    "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
+}
 
 DEFAULT_CONFIG = {
     # Empty means auto-detect under C:\Overwatch\_retail_ (mygame.exe / Overwatch.exe);
@@ -76,6 +84,10 @@ DEFAULT_CONFIG = {
         "ingest": 23727,
     },
     "log_dir": "logs\\openwatch-dll",
+    "harvest_local_auto": True,
+    "overlay_enabled": True,
+    "overlay_dll": "overlay\\ow2_overlay.dll",
+    "overlay_wait_ms": 60000,
 }
 
 
@@ -167,6 +179,12 @@ def build_payload(repo: Path, out: Path, launcher_exe: Path, force: bool,
               ow_data_src / "schemas_174.json", ow_src / "LICENSE", ow_src / "NOTICE"):
         if not p.is_file():
             raise PayloadError(f"required source file missing: {p}")
+    overlay_src = repo / "overlay" / "ow2_overlay.dll"
+    if not overlay_src.is_file():
+        raise PayloadError(
+            f"required bundled overlay missing: {overlay_src} "
+            "(copy ow2_overlay.dll into <repo>\\overlay\\ow2_overlay.dll)"
+        )
     if not launcher_exe.is_file():
         raise PayloadError(f"launcher executable missing: {launcher_exe} (pass --launcher-exe)")
 
@@ -205,7 +223,17 @@ def build_payload(repo: Path, out: Path, launcher_exe: Path, force: bool,
         rel = src.relative_to(lic_src)
         copy_file(src, ow_out / "LICENSES" / rel)
 
-    # 5. Optional config template (also written when --game-exe records a path).
+    # 5. Bundled replay editor overlay (required) + its third-party notice.
+    overlay_out = out / "overlay"
+    copy_file(overlay_src, overlay_out / "ow2_overlay.dll", expected_min=1024 * 1024)
+    for extra_name in ("NOTICE.txt", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        extra_src = repo / "overlay" / extra_name
+        if extra_src.is_file():
+            copy_file(extra_src, overlay_out / extra_name, expected_min=1024 if extra_name.lower().endswith(".dll") else 1)
+        elif extra_name.lower().endswith(".dll"):
+            raise PayloadError(f"required overlay runtime missing: {extra_src}")
+
+    # 6. Optional config template (also written when --game-exe records a path).
     if write_config_flag or game_exe:
         write_config(out, config_base, game_exe)
 
@@ -220,6 +248,7 @@ def verify_and_manifest(out: Path) -> list[dict]:
         "openwatch/data/schemas_174.json",
         "openwatch/LICENSE",
         "openwatch/NOTICE",
+        "overlay/ow2_overlay.dll",
     ]
     for rel in required:
         p = out / rel
@@ -247,6 +276,9 @@ def verify_and_manifest(out: Path) -> list[dict]:
             problems.append(f"forbidden file type in payload: {rel}")
         if rel.startswith("openwatch/data/") and p.suffix.lower() not in DATA_ALLOWED_SUFFIXES:
             problems.append(f"unexpected file in openwatch/data: {rel}")
+        if rel.startswith("overlay/"):
+            if len(p.relative_to(out).parts) != 2 or p.name not in OVERLAY_ALLOWED_FILES:
+                problems.append(f"unexpected file in overlay: {rel}")
         entries.append({
             "path": rel,
             "size": p.stat().st_size,
@@ -349,6 +381,8 @@ def main(argv: list[str] | None = None) -> int:
             key = "openwatch/LICENSES"
         elif e["path"].startswith("openwatch/") and "/" not in e["path"][len("openwatch/"):]:
             key = "openwatch/(bin+license)"
+        elif e["path"].startswith("overlay/"):
+            key = "overlay"
         slot = top.setdefault(key, [0, 0])
         slot[0] += 1
         slot[1] += e["size"]

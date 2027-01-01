@@ -67,8 +67,9 @@ type streamHandler struct {
 	buildFn  func(context.Context, Entry, [2]uint64) (*Stream, error) // nil: h.build (tests may override)
 }
 
-// downloads is the rate all replay downloads share, so that one does not fill the connection the game datagrams leave by
-// (#647). A replay's chunk is up to about a megabyte.
+// downloads is the rate remote replay downloads share, so that one does not fill the connection the game datagrams leave by
+// (#647). Loopback downloads (the PC's own game viewer) are not paced: they stay on the machine and have no remote pacer to
+// share. A replay's chunk is up to about a megabyte.
 var downloads = sendpace.New(2 << 20)
 
 // sliceTimeout is how long the client may take to read what it was sent, counted again for each slice.
@@ -124,8 +125,12 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				size, time.Since(start).Round(time.Millisecond), r.Header.Get("X-Powered-By"))
 		}
 	}()
+	loopback := false
+	if ip, err := netip.ParseAddr(from); err == nil {
+		loopback = ip.Unmap().IsLoopback()
+	}
 	most := RequestsPerMinute
-	if ip, err := netip.ParseAddr(from); err == nil && ip.IsLoopback() {
+	if loopback {
 		most = LoopbackRequestsPerMinute
 	}
 	h.mu.Lock()
@@ -188,7 +193,15 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		deadline := http.NewResponseController(w)
 		for part := range slices.Chunk(body, sendpace.Slice) {
-			downloads.Wait(r.Context(), len(part))
+			if r.Context().Err() != nil {
+				return
+			}
+			if !loopback {
+				downloads.Wait(r.Context(), len(part))
+				if r.Context().Err() != nil {
+					return
+				}
+			}
 			_ = deadline.SetWriteDeadline(time.Now().Add(sliceTimeout)) // the wait is not the client's; no deadline to set in a test's recorder
 			if _, err := w.Write(part); err != nil {
 				return

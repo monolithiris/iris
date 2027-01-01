@@ -14,9 +14,11 @@
 #include <vector>
 
 #include "capture.h"
+#include "harvest.h"
 #include "http.h"
 #include "import.h"
 #include "memory.h"
+#include "overlay.h"
 #include "util.h"
 
 namespace ct {
@@ -33,11 +35,14 @@ enum {
     IDC_BTN_IMPORT,
     IDC_CHK_AUTO,
     IDC_LBL_FILES,
-    IDC_LIST
+    IDC_LIST,
+    IDC_BTN_HARVEST,
+    IDC_CHK_HARVEST
 };
 
 const UINT WM_APP_WORKER_DONE = WM_APP + 1;
 const UINT WM_APP_PROGRESS = WM_APP + 2;
+const UINT WM_APP_OVERLAY_DONE = WM_APP + 3;
 const UINT_PTR TIMER_POLL = 1;
 const ULONGLONG AUTO_RETRY_MS = 30000;
 
@@ -65,6 +70,8 @@ struct WorkerOutcome {
     ImportResult imp;
     bool has_prep = false;
     FirstRunResult prep;
+    bool has_harvest = false;
+    HarvestSummary harvest;
     std::wstring message;
 };
 
@@ -78,7 +85,8 @@ struct App {
     std::wstring footer_note;
 
     HWND lblStatus = nullptr, btnPlay = nullptr, btnStop = nullptr, btnCapture = nullptr, btnOpen = nullptr,
-         btnEditor = nullptr, btnImport = nullptr, chkAuto = nullptr, lblFiles = nullptr, lstFiles = nullptr;
+         btnEditor = nullptr, btnImport = nullptr, chkAuto = nullptr, lblFiles = nullptr, lstFiles = nullptr,
+         btnHarvest = nullptr, chkHarvest = nullptr;
 
     // OpenWatch child started by Play Offline (own process tree only, via job object)
     HANDLE job = nullptr;
@@ -122,12 +130,24 @@ struct App {
     std::mutex mu;
     std::wstring progressText;
     WorkerOutcome outcome;
-    int workerOp = 0;  // 1 scan, 2 capture, 3 import, 4 play first-run prep
+    int workerOp = 0;  // 1 scan, 2 capture, 3 import, 4 play first-run prep, 5 local harvest
     bool inPoll = false;
+
+    // Local replay auto-harvest signature (index.json mtime/size; no memory scans)
+    bool haveHarvestSig = false;
+    uint64_t harvestSigMtime = 0;
+    uint64_t harvestSigSize = 0;
+
+    // Overlay injector background thread (after Play Offline launches OpenWatch)
+    std::thread overlayThread;
+    std::atomic<bool> overlayCancel{false};
+    std::mutex overlayMu;
+    std::wstring overlayMsg;
 
     std::wstring statusGame = L"Game: starting...";
     std::wstring statusReplay = L"Replay: —";
     std::wstring statusCapture = L"Capture: no capture yet";
+    std::wstring statusHarvest = L"Local replays: —";
     std::wstring statusFooter;
 
     std::vector<ExportFile> exports;
@@ -237,13 +257,14 @@ void refresh_ui(App* app) {
     if (!app->hwnd) return;
     update_footer(app);
     std::wstring txt = app->statusGame + L"\r\n" + app->statusReplay + L"\r\n" + app->statusCapture + L"\r\n" +
-                       app->statusFooter;
+                       app->statusHarvest + L"\r\n" + app->statusFooter;
     SetWindowTextW(app->lblStatus, txt.c_str());
     bool ext_ow = !app->extOpenwatchProcs.empty();
     EnableWindow(app->btnPlay,
                  (!app->gameRunning && !app->childRunning && !app->busy.load() && !ext_ow) ? TRUE : FALSE);
     EnableWindow(app->btnStop, app->childRunning ? TRUE : FALSE);
     EnableWindow(app->btnCapture, (app->gameRunning && !app->busy.load()) ? TRUE : FALSE);
+    EnableWindow(app->btnHarvest, app->busy.load() ? FALSE : TRUE);
     std::wstring editor = editor_exe_path(app);
     bool ed_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !app->exports.empty() && !app->busy.load();
     EnableWindow(app->btnEditor, ed_ok ? TRUE : FALSE);
@@ -461,9 +482,128 @@ void start_capture_worker(App* app, bool scan_first, DWORD known_pid, uint64_t k
     });
 }
 
+bool index_signature(const std::wstring& path, uint64_t& mtime100, uint64_t& size) {
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return false;
+    ULARGE_INTEGER mt{}, sz{};
+    mt.LowPart = d.ftLastWriteTime.dwLowDateTime;
+    mt.HighPart = d.ftLastWriteTime.dwHighDateTime;
+    sz.LowPart = d.nFileSizeLow;
+    sz.HighPart = d.nFileSizeHigh;
+    mtime100 = mt.QuadPart;
+    size = sz.QuadPart;
+    return true;
+}
+
+void start_harvest_worker(App* app, bool force) {
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 5;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    std::wstring state = join_path(app->base, L"state");
+    std::wstring out = effective_export_dir(app->base, app->cfg);
+    app->worker = std::thread([app, state, out, force]() {
+        WorkerOutcome o;
+        o.op = 5;
+        o.has_harvest = true;
+        o.harvest = harvest_local_replays(state, out, force, &app->cancel,
+                                          [app](const std::wstring& s) { app->post_progress(s); });
+        finish_worker(app, std::move(o));
+    });
+}
+
+void auto_harvest_if_needed(App* app) {
+    if (!app->cfg.harvest_local_auto) return;
+    if (app->busy.load()) return;
+    std::wstring idx = join_path(app->base, L"state\\local\\replays\\index.json");
+    uint64_t mt = 0, sz = 0;
+    if (!index_signature(idx, mt, sz)) return;
+    if (app->haveHarvestSig && app->harvestSigMtime == mt && app->harvestSigSize == sz) return;
+    app->haveHarvestSig = true;
+    app->harvestSigMtime = mt;
+    app->harvestSigSize = sz;
+    app->statusHarvest = L"Local replays: harvesting new finished replays ...";
+    start_harvest_worker(app, false);
+}
+
+void join_overlay_thread(App* app) {
+    app->overlayCancel.store(true);
+    if (app->overlayThread.joinable()) app->overlayThread.join();
+    app->overlayCancel.store(false);
+}
+
+void start_overlay_injector(App* app) {
+    join_overlay_thread(app);
+    if (!app->cfg.overlay_enabled) return;
+    std::wstring gname = game_exe_name(app->cfg);
+    if (gname.empty()) return;
+    bool found = false;
+    std::wstring dll = resolve_overlay_dll(app->base, app->cfg, &found);
+    if (!found || dll.empty()) {
+        log_overlay_inject(app->base, L"skip: overlay DLL not found (expected " + dll + L")");
+        app->footer_note = L"Overlay skipped: DLL not found";
+        return;
+    }
+    std::wstring base = app->base;
+    int wait_ms = app->cfg.overlay_wait_ms;
+    app->overlayCancel.store(false);
+    app->footer_note = L"Overlay: waiting for " + gname + L"...";
+    app->overlayThread = std::thread([app, gname, dll, base, wait_ms]() {
+        ULONGLONG start = GetTickCount64();
+        DWORD pid = 0;
+        bool cancelled = false;
+        for (;;) {
+            if (app->overlayCancel.load()) {
+                cancelled = true;
+                break;
+            }
+            auto pids = find_processes(gname);
+            if (!pids.empty()) {
+                pid = pids[0];
+                break;
+            }
+            if (wait_ms > 0 && (GetTickCount64() - start) >= (ULONGLONG)wait_ms) break;
+            for (int i = 0; i < 5 && !app->overlayCancel.load(); ++i) Sleep(100);
+        }
+        std::wstring msg;
+        if (cancelled) {
+            msg = L"Overlay: cancelled";
+        } else if (pid == 0) {
+            msg = L"Editor overlay: timed out waiting for " + gname;
+            log_overlay_inject(base, L"timeout waiting for " + gname + L" (" + std::to_wstring(wait_ms) + L" ms)");
+        } else {
+            InjectResult ir = inject_dll(pid, dll);
+            std::wstring pre;
+            for (size_t i = 0; i < ir.preloaded.size(); ++i) pre += (i ? L"," : L"") + ir.preloaded[i];
+            if (ir.ok) {
+                msg = ir.already_loaded ? (L"Editor overlay already loaded (PID " + std::to_wstring(pid) + L")")
+                                        : (L"Editor overlay loaded (PID " + std::to_wstring(pid) + L")");
+                log_overlay_inject(base, L"ok pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                              (ir.already_loaded ? L" already_loaded=true" : L"") +
+                                              (pre.empty() ? L"" : L" preloaded=" + pre));
+            } else {
+                msg = L"Editor overlay FAILED (PID " + std::to_wstring(pid) + L"): " + utf8_to_wide(ir.error);
+                log_overlay_inject(base, L"failed pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                              (pre.empty() ? L"" : L" preloaded=" + pre) +
+                                              L" error=" + utf8_to_wide(ir.error));
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(app->overlayMu);
+            app->overlayMsg = msg;
+        }
+        if (app->hwnd) PostMessageW(app->hwnd, WM_APP_OVERLAY_DONE, 0, 0);
+    });
+}
+
 void poll_once_ui(App* app) {
     if (app->inPoll) return;
     app->inPoll = true;
+    auto_harvest_if_needed(app);
 
     // OpenWatch child exit detection
     if (app->childRunning && app->child) {
@@ -629,6 +769,7 @@ bool start_openwatch_child(App* app, std::wstring& err) {
 // Stop terminates only the process tree started by Play Offline (job object);
 // falls back to the direct child if job assignment was refused by the OS.
 void stop_openwatch_child(App* app) {
+    join_overlay_thread(app);
     if (!app->childRunning) return;
     if (app->job && app->jobAssigned) {
         TerminateJobObject(app->job, 1);
@@ -747,6 +888,7 @@ void on_play_offline(App* app) {
         return;
     }
     app->footer_note.clear();
+    start_overlay_injector(app);
     refresh_ui(app);
 }
 
@@ -767,6 +909,22 @@ void on_capture_clicked(App* app) {
     app->footer_note.clear();
     app->statusCapture = L"Capture: scanning memory + capturing (read-only)...";
     start_capture_worker(app, true, 0, 0);
+    refresh_ui(app);
+}
+
+void on_harvest_clicked(App* app) {
+    if (app->busy.load()) return;
+    // Record the current index signature so auto-harvest does not immediately repeat this run.
+    std::wstring idx = join_path(app->base, L"state\\local\\replays\\index.json");
+    uint64_t mt = 0, sz = 0;
+    if (index_signature(idx, mt, sz)) {
+        app->haveHarvestSig = true;
+        app->harvestSigMtime = mt;
+        app->harvestSigSize = sz;
+    }
+    app->footer_note.clear();
+    app->statusHarvest = L"Local replays: harvesting state\\local\\replays ...";
+    start_harvest_worker(app, false);
     refresh_ui(app);
 }
 
@@ -888,6 +1046,29 @@ void on_worker_done(App* app) {
     }
     if (same_pid && o.controller_found) apply_summary(app, o);
 
+    if (o.has_harvest) {
+        const HarvestSummary& hs = o.harvest;
+        if (!hs.ok) {
+            app->statusHarvest = L"Local harvest: FAILED - " +
+                                 utf8_to_wide(hs.error.empty() ? std::string("unknown error") : hs.error);
+        } else if (hs.total == 0) {
+            app->statusHarvest = L"Local replays: index is empty";
+        } else {
+            std::wstring s = L"Local replay harvest: " + std::to_wstring(hs.exported) + L" exported, " +
+                             std::to_wstring(hs.updated) + L" updated, " + std::to_wstring(hs.skipped) +
+                             L" skipped, " + std::to_wstring(hs.failed) + L" failed";
+            if (hs.failed > 0) {
+                for (const auto& it : hs.items) {
+                    if (it.status == "failed" && !it.error.empty()) {
+                        s += L" (" + utf8_to_wide(it.error) + L")";
+                        break;
+                    }
+                }
+            }
+            app->statusHarvest = s;
+            if (hs.exported + hs.updated > 0) refresh_file_list(app);
+        }
+    }
     if (o.has_capture) {
         const CaptureResult& cr = o.cap;
         std::wstring m = utf8_to_wide(cr.match_id);
@@ -975,6 +1156,7 @@ void on_worker_done(App* app) {
                     refresh_ui(app);
                     MessageBoxW(app->hwnd, serr.c_str(), L"iris", MB_OK | MB_ICONWARNING);
                 } else {
+                    start_overlay_injector(app);
                     refresh_ui(app);
                 }
             }
@@ -1017,27 +1199,33 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                 CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
                                 L"Segoe UI");
         HFONT f = app->font;
-        // Client area 520x328
-        app->lblStatus = make_child(hwnd, L"STATIC", L"", SS_LEFT, 12, 8, 496, 92, IDC_STATUS, f, app->inst);
-        app->btnPlay = make_child(hwnd, L"BUTTON", L"Play Offline", BS_PUSHBUTTON | WS_TABSTOP, 12, 104, 104, 28,
+        // Client area 588x328
+        app->lblStatus = make_child(hwnd, L"STATIC", L"", SS_LEFT, 12, 8, 564, 92, IDC_STATUS, f, app->inst);
+        app->btnPlay = make_child(hwnd, L"BUTTON", L"Play Offline", BS_PUSHBUTTON | WS_TABSTOP, 12, 104, 96, 28,
                                   IDC_BTN_PLAY, f, app->inst);
-        app->btnStop = make_child(hwnd, L"BUTTON", L"Stop", BS_PUSHBUTTON | WS_TABSTOP, 122, 104, 64, 28, IDC_BTN_STOP,
+        app->btnStop = make_child(hwnd, L"BUTTON", L"Stop", BS_PUSHBUTTON | WS_TABSTOP, 114, 104, 56, 28, IDC_BTN_STOP,
                                   f, app->inst);
-        app->btnCapture = make_child(hwnd, L"BUTTON", L"Capture Replay", BS_PUSHBUTTON | WS_TABSTOP, 192, 104, 116,
+        app->btnCapture = make_child(hwnd, L"BUTTON", L"Capture Replay", BS_PUSHBUTTON | WS_TABSTOP, 176, 104, 110,
                                      28, IDC_BTN_CAPTURE, f, app->inst);
-        app->btnOpen = make_child(hwnd, L"BUTTON", L"Open Replays Folder", BS_PUSHBUTTON | WS_TABSTOP, 314, 104, 130,
+        app->btnOpen = make_child(hwnd, L"BUTTON", L"Open Replays Folder", BS_PUSHBUTTON | WS_TABSTOP, 292, 104, 122,
                                   28, IDC_BTN_OPEN, f, app->inst);
+        app->btnHarvest = make_child(hwnd, L"BUTTON", L"Harvest Local Replays", BS_PUSHBUTTON | WS_TABSTOP, 420, 104,
+                                     156, 28, IDC_BTN_HARVEST, f, app->inst);
         app->btnEditor = make_child(hwnd, L"BUTTON", L"Play in Editor", BS_PUSHBUTTON | WS_TABSTOP, 12, 138, 108, 28,
                                     IDC_BTN_EDITOR, f, app->inst);
         app->btnImport = make_child(hwnd, L"BUTTON", L"Import to Offline Server", BS_PUSHBUTTON | WS_TABSTOP, 126, 138,
                                     170, 28, IDC_BTN_IMPORT, f, app->inst);
-        app->chkAuto = make_child(hwnd, L"BUTTON", L"Auto-monitor (streamed replays)", BS_AUTOCHECKBOX | WS_TABSTOP,
-                                  304, 143, 204, 20, IDC_CHK_AUTO, f, app->inst);
+        app->chkAuto = make_child(hwnd, L"BUTTON", L"Auto-monitor", BS_AUTOCHECKBOX | WS_TABSTOP, 302, 143, 120, 20,
+                                  IDC_CHK_AUTO, f, app->inst);
         if (app->cfg.auto_monitor) SendMessageW(app->chkAuto, BM_SETCHECK, BST_CHECKED, 0);
-        app->lblFiles = make_child(hwnd, L"STATIC", L"Exported replays (data\\replays):", SS_LEFT, 12, 172, 496, 18,
+        app->chkHarvest = make_child(hwnd, L"BUTTON", L"Auto-harvest local", BS_AUTOCHECKBOX | WS_TABSTOP, 432, 143, 144,
+                                     20, IDC_CHK_HARVEST, f, app->inst);
+        if (app->cfg.harvest_local_auto) SendMessageW(app->chkHarvest, BM_SETCHECK, BST_CHECKED, 0);
+        app->lblFiles = make_child(hwnd, L"STATIC", L"Exported replays (data\\replays):", SS_LEFT, 12, 172, 564, 18,
                                    IDC_LBL_FILES, f, app->inst);
         app->lstFiles = make_child(hwnd, L"LISTBOX", L"", WS_VSCROLL | WS_BORDER | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
-                                   12, 192, 496, 124, IDC_LIST, f, app->inst);
+                                   12, 192, 564, 124, IDC_LIST, f, app->inst);
+        if (!app->cfg.harvest_local_auto) app->statusHarvest = L"Local replays: auto-harvest off";
         refresh_file_list(app);
         update_live_lines(app);
         refresh_ui(app);
@@ -1067,12 +1255,27 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 play_in_editor(app);
             } else if (id == IDC_BTN_IMPORT && code == BN_CLICKED) {
                 on_import_clicked(app);
+            } else if (id == IDC_BTN_HARVEST && code == BN_CLICKED) {
+                on_harvest_clicked(app);
             } else if (id == IDC_CHK_AUTO && code == BN_CLICKED) {
                 bool on = SendMessageW(app->chkAuto, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 app->cfg.auto_monitor = on;
                 std::string e2;
                 save_config(app->base, app->cfg, e2);
                 if (on) auto_capture_if_needed(app);
+                refresh_ui(app);
+            } else if (id == IDC_CHK_HARVEST && code == BN_CLICKED) {
+                bool on = SendMessageW(app->chkHarvest, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                app->cfg.harvest_local_auto = on;
+                std::string e2;
+                save_config(app->base, app->cfg, e2);
+                if (on) {
+                    app->haveHarvestSig = false;
+                    app->statusHarvest = L"Local replays: auto-harvest on";
+                    auto_harvest_if_needed(app);
+                } else {
+                    app->statusHarvest = L"Local replays: auto-harvest off";
+                }
                 refresh_ui(app);
             } else if (id == IDC_LIST && code == LBN_SELCHANGE) {
                 int sel = (int)SendMessageW(app->lstFiles, LB_GETCURSEL, 0, 0);
@@ -1096,7 +1299,12 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     s = app->progressText;
                 }
                 if (!s.empty()) {
-                    app->statusCapture = (app->workerOp == 4) ? s : (L"Capture: " + s);
+                    if (app->workerOp == 4)
+                        app->statusCapture = s;
+                    else if (app->workerOp == 5)
+                        app->statusHarvest = L"Local replays: " + s;
+                    else
+                        app->statusCapture = L"Capture: " + s;
                     refresh_ui(app);
                 }
             }
@@ -1105,6 +1313,18 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_APP_WORKER_DONE:
             if (app) on_worker_done(app);
             return 0;
+        case WM_APP_OVERLAY_DONE: {
+            if (app) {
+                std::wstring msg;
+                {
+                    std::lock_guard<std::mutex> lk(app->overlayMu);
+                    msg = app->overlayMsg;
+                }
+                if (!msg.empty() && msg != L"Overlay: cancelled") app->footer_note = msg;
+                refresh_ui(app);
+            }
+            return 0;
+        }
         case WM_CLOSE:
             DestroyWindow(hwnd);
             return 0;
@@ -1113,6 +1333,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 KillTimer(hwnd, TIMER_POLL);
                 app->cancel.store(true);
                 if (app->worker.joinable()) app->worker.join();
+                join_overlay_thread(app);
                 if (app->childRunning) {
                     if (app->job && app->jobAssigned)
                         TerminateJobObject(app->job, 1);
@@ -1174,7 +1395,7 @@ int run_gui(HINSTANCE hInst, int nCmdShow, const std::wstring& game_override) {
         return 1;
     }
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT rc{0, 0, 520, 328};
+    RECT rc{0, 0, 588, 328};
     AdjustWindowRect(&rc, style, FALSE);
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"iris", style, CW_USEDEFAULT, CW_USEDEFAULT,
                                 rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, hInst, nullptr);

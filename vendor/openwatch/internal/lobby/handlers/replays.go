@@ -320,7 +320,10 @@ func refreshRecentEndorsementBadges(s *lobby.Server, account, skip uint64, now t
 				continue
 			}
 			viewer := s.SessionOf(peer)
-			if viewer == nil || !viewer.LoggedIn() || !viewer.ReplaysSent[e.Match] {
+			if viewer == nil || !viewer.LoggedIn() {
+				continue
+			}
+			if _, sent := viewer.ReplaysSent[e.Match]; !sent {
 				continue
 			}
 			if recent, _, ok := lastMatch(s, peer, now); ok && recent == match && jamcodec.BoolAt(matchSummary(e, peer, finished), "+0x58") {
@@ -390,8 +393,10 @@ func savedList(sess *lobby.Session, entries []replays.Entry) content.Msg {
 }
 
 // rowsOf sends recent match rows and the saved list. Training replays use only the saved list because 51800 feeds Recent Players.
-// The caller holds the state lock.
-func rowsOf(sess *lobby.Session, add, all []replays.Entry, atLogin bool) []content.Msg {
+// ReplaysSent records whether the client is known to show the match's 51800 row: true when the rows are part of the login or
+// were rebuilt for an explicit tab refresh (confirmed), false for a row first sent at match end, which the client may ignore
+// while it is still in the match and so 51902 sends again. The caller holds the state lock.
+func rowsOf(sess *lobby.Session, add, all []replays.Entry, atLogin, confirmed bool) []content.Msg {
 	account, own := sess.Account().ID, ownCard(sess)
 	if sess.ReplaysSent == nil {
 		sess.ReplaysSent = map[[2]uint64]bool{}
@@ -406,7 +411,7 @@ func rowsOf(sess *lobby.Session, add, all []replays.Entry, atLogin bool) []conte
 	latestReplay := true // The first 51800 is the newest match the client can show.
 	for _, e := range add {
 		record := replayMsg(replayRecord, content.Message{"+0x78": replayRecordOf(e)})
-		sess.ReplaysSent[e.Match] = true
+		sess.ReplaysSent[e.Match] = confirmed
 		if e.Training() {
 			savedOnly = append(savedOnly, record)
 			continue
@@ -475,7 +480,7 @@ func withReplayLists(sess *lobby.Session, messages []content.Msg) []content.Msg 
 			}
 			out = append(out, m)
 		case replaySaved:
-			out = append(out, rowsOf(sess, all, all, true)...)
+			out = append(out, rowsOf(sess, all, all, true, true)...)
 		case replayNotes:
 			out = append(out, notes)
 		case replayImported:
@@ -500,10 +505,9 @@ func sendReplays(sess *lobby.Session, why string, messages []content.Msg) {
 	sess.Logf("[>>>] Replays, %s: %s", why, strings.Join(ids, " "))
 }
 
-// sendNewReplays updates the rows and saved entries held by this connection.
+// pruneReplays removes saved entries no longer pinned and recent rows no longer kept, returning their removal notices.
 // The caller holds the state lock.
-func sendNewReplays(sess *lobby.Session, why string) {
-	all := recentReplays(sess)
+func pruneReplays(sess *lobby.Session, all []replays.Entry) []content.Msg {
 	account := sess.Account().ID
 	var out []content.Msg
 	for match := range sess.ReplayPinsSent {
@@ -518,30 +522,42 @@ func sendNewReplays(sess *lobby.Session, why string) {
 			out = append(out, replayMsg(replayRemoved, content.Message{"+0x78": matchUUID(match)}))
 		}
 	}
+	return out
+}
+
+// sendNewReplays updates the rows and saved entries held by this connection. Entries never sent get both a 51800 row and a
+// 51802 record; an explicit refresh (confirmed) also resends match-end rows not yet confirmed by it (ReplaysSent false).
+// confirmed marks the rows as held by the client (true for 51900/51902, false for match end, which 51902 will confirm).
+// The caller holds the state lock.
+func sendNewReplays(sess *lobby.Session, why string, confirmed bool) {
+	all := recentReplays(sess)
+	out := pruneReplays(sess, all)
 	var add []replays.Entry
 	for _, e := range all {
-		if !sess.ReplaysSent[e.Match] {
+		if _, sent := sess.ReplaysSent[e.Match]; !sent || (confirmed && !sess.ReplaysSent[e.Match]) {
 			add = append(add, e)
 		}
 	}
 	if len(add) != 0 {
-		out = append(out, rowsOf(sess, add, all, false)...)
+		out = append(out, rowsOf(sess, add, all, false, confirmed)...)
 	}
 	if len(out) != 0 {
 		sendReplays(sess, fmt.Sprintf("%s, %d new", why, len(add)), out)
 	}
 }
 
-// replayRefreshRequest answers 51900 with the replays the connection has not had.
+// replayRefreshRequest answers 51900 with a row and record for every recent replay the connection has not had or has not
+// had confirmed by an explicit refresh, and the saved list.
 func replayRefreshRequest(sess *lobby.Session, _ jamcodec.Message) {
 	if replayStore(sess.Server) != nil {
-		sendNewReplays(sess, "51900")
+		sendNewReplays(sess, "51900", true)
 	}
 }
 
 // replayStaleRequest answers 51902, which the client sends when it opens the tab after a match of its own: first a 51802
 // for every row this connection holds (51902 put them in state 1, and the list shows nothing until each is filled again),
-// then the new rows.
+// then the saved list and complete rows+records for new entries and for match-end rows that were never confirmed by a tab
+// refresh (which the client may have missed while still in the match).
 func replayStaleRequest(sess *lobby.Session, _ jamcodec.Message) {
 	if replayStore(sess.Server) == nil {
 		return
@@ -555,7 +571,7 @@ func replayStaleRequest(sess *lobby.Session, _ jamcodec.Message) {
 	if len(held) > 0 {
 		sendReplays(sess, fmt.Sprintf("51902, %d held record(s)", len(held)), held)
 	}
-	sendNewReplays(sess, "51902")
+	sendNewReplays(sess, "51902", true)
 }
 
 // --- the end of a match -------------------------------------------------------------------------------------------------
@@ -609,7 +625,7 @@ func GameReplaySaved(s *lobby.Server, mm *matchmaker.Matchmaker, ev gamehost.Rep
 				continue
 			}
 			if sess := s.SessionOf(p.Account); sess != nil && sess.LoggedIn() {
-				sendNewReplays(sess, "match end")
+				sendNewReplays(sess, "match end", false)
 			}
 		}
 	})

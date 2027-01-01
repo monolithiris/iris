@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -214,8 +215,30 @@ func TestTheViewRouteServesTheExactBytesAndAnswersAnythingElseWithA404(t *testin
 	}
 }
 
-// Catches (review of #651): a download cut off by the server's write timeout while it waits for its turn, and a download that does
-// not wait for its turn.
+// remoteAddrConn and remoteAddrListener make httptest's loopback server see every connection as coming from addr, so tests
+// can exercise the remote-client pacing without binding a second interface.
+type remoteAddrConn struct {
+	net.Conn
+	addr net.Addr
+}
+
+func (c remoteAddrConn) RemoteAddr() net.Addr { return c.addr }
+
+type remoteAddrListener struct {
+	net.Listener
+	addr net.Addr
+}
+
+func (l remoteAddrListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return remoteAddrConn{c, l.addr}, nil
+}
+
+// Catches (review of #651): a remote download cut off by the server's write timeout while it waits for its turn, and a remote
+// download that does not wait for its turn. Loopback is exempt from pacing (the PC's own viewer).
 func TestADownloadThatWaitsForItsTurnIsNotCutOff(t *testing.T) {
 	was := downloads
 	defer func() { downloads = was }()
@@ -227,6 +250,7 @@ func TestADownloadThatWaitsForItsTurnIsNotCutOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := httptest.NewUnstartedServer(s.Handler())
+	srv.Listener = remoteAddrListener{srv.Listener, &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 50000}}
 	srv.Config.WriteTimeout = 200 * time.Millisecond
 	srv.Start()
 	defer srv.Close()
@@ -241,6 +265,33 @@ func TestADownloadThatWaitsForItsTurnIsNotCutOff(t *testing.T) {
 	}
 	if took := time.Since(start); took < 400*time.Millisecond {
 		t.Errorf("the download came after %v, want it to wait for its turn", took)
+	}
+}
+
+// TestLoopbackDownloadIsNotPaced: the PC's own game viewer fetches local chunks without waiting on the shared remote pacer.
+func TestLoopbackDownloadIsNotPaced(t *testing.T) {
+	was := downloads
+	defer func() { downloads = was }()
+	downloads = sendpace.New(sendpace.Slice)                 // a slice a second
+	downloads.Wait(context.Background(), sendpace.Slice*3/4) // a remote download's: a paced loopback request would wait 750 ms
+	s := openStore(t, 0)
+	stored, _, err := s.File(match(8, t0, 10), writeReel(t, t.TempDir(), reelFile(t, 400, heroSelect)), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.Handler()) // 127.0.0.1
+	defer srv.Close()
+	start := time.Now()
+	resp, err := http.Get(srv.URL + "/" + StreamPath(stored.Match) + "manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, err := io.ReadAll(resp.Body); err != nil || int64(len(body)) != resp.ContentLength || len(body) == 0 {
+		t.Fatalf("%d of %d bytes: %v", len(body), resp.ContentLength, err)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("loopback download took %v, want it unpaced", took)
 	}
 }
 

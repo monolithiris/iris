@@ -8,7 +8,7 @@ start. No Python runtime and no separate OpenWatch build are needed by end users
 ```text
 <base>\
   iris.exe
-  payload-manifest.json        prepare_payload metadata; safe to delete at runtime
+  payload-manifest.json        prepare_payload metadata; safe to delete at runtime (includes overlay files)
   config.json                  optional; from --game-exe (or --write-config), or minimal from installer /GAMEEXE= when missing
   openwatch\
     openwatch.exe
@@ -21,11 +21,19 @@ start. No Python runtime and no separate OpenWatch build are needed by end users
       LicenseRef-OpenWatch-Snapshot-1.0.txt
       MIT.txt
     data\*.json, data\*.csv   (32 files, 3,543,984 bytes for build 104319; .pb copied if present)
+  overlay\
+    ow2_overlay.dll            (required; 11,261,952 bytes, SHA-256 d53cdd17...5208f0; copied byte-for-byte)
+    NOTICE.txt                 (copied when present; Dear ImGui MIT + MinHook/HDE BSD-2 notices)
 ```
 
 `src\release\prepare_payload.py` produces this folder from the iris repo; nothing
 else is copied (no Go/C++/Python source, `tools\`, `docs\`, tests, `state\`, profiles,
-logs, cache, replays, addons, `build\`, or `OpenWatchServer.exe` alias).
+logs, cache, replays, addons, `build\`, or `OpenWatchServer.exe` alias). The overlay DLL
+is a required release payload file: `prepare_payload.py` fails clearly if
+`<repo>\overlay\ow2_overlay.dll` is missing, and validation allows only
+`overlay\ow2_overlay.dll` and `overlay\NOTICE.txt` under `overlay\`. OpenWatch itself does
+not need the overlay to start; the launcher auto-injects it into the game after Play
+Offline (see `docs\OVERLAY.md`).
 
 ## Root discovery and required runtime files (verified in source + live test)
 
@@ -56,32 +64,44 @@ logs, cache, replays, addons, `build\`, or `OpenWatchServer.exe` alias).
   (SHA-256 `85A6CAD1...6B6F09`); the alias is omitted, saving ~44.3 MiB.
 - `LICENSE`, `NOTICE`, `LICENSES\` (4 files) are included for license compliance; the
   binaries do not need them to start.
+- `overlay\ow2_overlay.dll` (11.26 MB / 10.74 MiB) is the bundled replay editor overlay,
+  required in the release payload (v1.0.1); `overlay\NOTICE.txt` carries its third-party
+  notices. It is copied byte-for-byte and never brand-transformed.
 
-## Payload sizes (current build of 2026-12-31)
+## Payload sizes (1.0.1 build of 2026-12-31)
 
 | Part | Files | Bytes | MiB |
 | --- | ---: | ---: | ---: |
-| `iris.exe` | 1 | 872,448 | 0.83 |
+| `iris.exe` | 1 | 968,704 | 0.92 |
 | `openwatch\openwatch.exe` | 1 | 46,460,928 | 44.31 |
 | `openwatch\openwatch.dll` | 1 | 254,976 | 0.24 |
 | `openwatch\LICENSE` + `NOTICE` | 2 | 64,762 | 0.06 |
 | `openwatch\LICENSES\*` | 4 | 17,358 | 0.02 |
 | `openwatch\data\*` (32 json/csv) | 32 | 3,543,984 | 3.38 |
-| **Payload total** | **41** | **51,214,456** | **48.84** |
+| `overlay\ow2_overlay.dll` | 1 | 11,261,952 | 10.74 |
+| `overlay\NOTICE.txt` | 1 | 4,989 | 0.00 |
+| **Payload total** | **43** | **62,577,653** | **59.68** |
 
-`prepare_payload.py` writes `<payload>\payload-manifest.json` (6,888 bytes; schema 1,
-`total_files: 41`, `total_bytes: 51,214,456`, relative path + size + SHA-256 of every
-payload file, excluding itself). `release\build_installer.py` validates the staging folder
-and writes its own `release\dist\payload-manifest.json` with `file_count: 42` /
-`total_bytes: 51,221,344` because it also counts the nested payload manifest as payload
-content installed into `{app}`; the portable zip contains the same 42 files at its root.
+Delta vs the 1.0.0 payload (41 files / 51,214,456 bytes / 48.84 MiB): **+2 files,
++11,363,197 bytes (+10.84 MiB)**, mostly the 10.74 MiB overlay DLL plus the 4,989-byte
+overlay notice and the changed launcher binary.
+
+`prepare_payload.py` writes `<payload>\payload-manifest.json` (7,185 bytes; schema 1,
+`total_files: 43`, `total_bytes: 62,577,653`, relative path + size + SHA-256 of every
+payload file including `overlay\ow2_overlay.dll` and `overlay\NOTICE.txt`, excluding
+itself). `release\build_installer.py` validates the staging folder and writes its own
+`release\dist\payload-manifest.json` with `file_count: 44` / `total_bytes: 62,584,838`
+because it also counts the nested payload manifest as payload content installed into
+`{app}`; the portable zip contains the same 44 files at its root.
 `payload-manifest.json` is installer metadata only and safe to delete at runtime.
 
-Trimming notes: the OpenWatch executable is ~91% of the payload. `data\` is already minimal
-(3.38 MiB total) and individual files are read by lobby/game loaders, so all 32 are kept;
-only `data\schemas_174.json` is strictly required as the discovery marker but the rest are
-loaded during play. `openwatch.dll` cannot be trimmed (needed by `play`). No other
-meaningful trim is available without rebuilding `openwatch.exe` smaller.
+Trimming notes: the OpenWatch executable is ~74% of the payload and the overlay DLL is
+~18%. `data\` is already minimal (3.38 MiB total) and individual files are read by
+lobby/game loaders, so all 32 are kept; only `data\schemas_174.json` is strictly required
+as the discovery marker but the rest are loaded during play. `openwatch.dll` cannot be
+trimmed (needed by `play`); `overlay\ow2_overlay.dll` is required for the bundled editor
+overlay and is shipped prebuilt/byte-identical. No other meaningful trim is available
+without rebuilding `openwatch.exe` smaller.
 
 ## State / cache and first-run preparation
 
@@ -132,14 +152,17 @@ to `PATH`), and optional config generation:
   the bundle). `--write-config --config-base <install base>` writes absolute paths rooted at
   `<install base>` instead. The template carries the standard isolated ports
   (1119/23726/21119/23724/23730/23728/23727), `replay_root:
-  http://127.0.0.1:13728/`, `export_dir: data\replays`; `game_path` is empty (auto-detect)
-  unless `--game-exe PATH` is given. `config.json` is unnecessary for normal installs
-  because of auto-detection.
+  http://127.0.0.1:13728/`, `export_dir: data\replays`, `harvest_local_auto: true`,
+  `overlay_enabled: true`, `overlay_dll: overlay\ow2_overlay.dll`, `overlay_wait_ms: 60000`;
+  `game_path` is empty (auto-detect) unless `--game-exe PATH` is given. `config.json` is
+  unnecessary for normal installs because of auto-detection.
 
-The script is stdlib-only, verifies required files, rejects forbidden source/state/log
-paths and file types (`.go/.py/.cpp/.md/...`, `state/logs/src/vendor/tools/...`), and by
-default smoke-tests `openwatch.exe version` + `openwatch.exe addons` (exercises root
-discovery) from `out\openwatch` with a throwaway `OPENWATCH_CONFIG_DIR`.
+The script is stdlib-only, verifies required files (including `overlay\ow2_overlay.dll`),
+rejects forbidden source/state/log paths and file types (`.go/.py/.cpp/.md/...`,
+`state/logs/src/vendor/tools/...`), allows only `ow2_overlay.dll` / `NOTICE.txt` under
+`overlay\`, and by default smoke-tests `openwatch.exe version` + `openwatch.exe addons`
+(exercises root discovery) from `out\openwatch` with a throwaway `OPENWATCH_CONFIG_DIR`
+(unchanged by the overlay; no overlay execution during payload assembly).
 
 ## Test results
 
@@ -160,9 +183,11 @@ discovery) from `out\openwatch` with a throwaway `OPENWATCH_CONFIG_DIR`.
   - Serve with a fresh empty state dir started and created
     `state\local\cache\graphs-104319-d130-8681b904.json.gz.lock` before being stopped
     after 8 s, confirming first-run cache rebuild from the install on demand.
-- `prepare_payload.py --out <temp>\payload --force`: exit 0, 41 files + manifest,
-  50,979,448 bytes with the earlier launcher; current build 51,214,456 bytes (48.84 MiB),
-  selftest OK.
+- `prepare_payload.py --out <temp>\payload --force`: 1.0.1 exit 0, 43 files + manifest,
+  62,577,653 bytes (59.68 MiB) including `overlay\ow2_overlay.dll` (11,261,952 bytes,
+  SHA-256 `d53cdd1789b78cf9e804d5b88fd6b80c1cd0c2a4ac80ea024ade08336e5208f0`) and
+  `overlay\NOTICE.txt` (4,989 bytes); both present in `payload-manifest.json`; OpenWatch
+  `version` + `addons` selftest OK. (1.0.0 baseline was 41 files, 51,214,456 bytes.)
 - `iris.exe` run from a copy of the payload with `IRIS_HOME=<payload>` (so
   base = exe folder, simulating an installed layout): `--status` created `config.json`
   and resolved `openwatch_exe=<payload>\openwatch\openwatch.exe`,

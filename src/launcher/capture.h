@@ -21,7 +21,7 @@
 namespace ct {
 
 constexpr const wchar_t* kToolName = L"iris";
-constexpr const wchar_t* kToolVersion = L"1.0.0";
+constexpr const wchar_t* kToolVersion = L"1.0.1";
 // Default candidate kept only to migrate older config.json files; detection is generic.
 constexpr const wchar_t* kDefaultGamePath = L"C:\\Overwatch\\_retail_\\mygame.exe";
 constexpr const wchar_t* kDefaultAccount = L"Player";
@@ -60,6 +60,12 @@ struct Config {
     std::wstring openwatch_dir;      // empty = folder of the resolved openwatch_exe
     OpenwatchPorts openwatch_ports;
     std::wstring log_dir = kDefaultLogDir;  // relative to base unless absolute
+    // Headless local-store harvesting (default on; reads <state>\local\replays only).
+    bool harvest_local_auto = true;
+    // Editor overlay injection (Play Offline -> wait for game -> LoadLibraryW).
+    bool overlay_enabled = true;
+    std::wstring overlay_dll = L"overlay\\ow2_overlay.dll";  // relative to base/exe_dir/repo unless absolute
+    int overlay_wait_ms = 60000;
 };
 
 JValue config_to_json(const Config& cfg);

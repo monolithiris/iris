@@ -7,7 +7,7 @@ iris installs everything it needs for offline play into its own folder and keeps
 1. Download `iris-Setup-<version>.exe` from the latest Release.
 2. Run it (per-user, no admin required; Windows 10 x64+). Default folder: `%USERPROFILE%\Documents\Overwatch\iris` (changeable in the directory page or with `/DIR=...`). It adds Start Menu entries and an optional Desktop shortcut, installs no drivers or services, and does not launch iris automatically.
 3. There is no game-executable wizard page. On first launch, iris auto-detects `mygame.exe` / `Overwatch.exe`; change it later with `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` or by editing `game_path` in `config.json`.
-4. Launch **iris** from the Start Menu (or install folder). Click **Play Offline**; on first use it prepares the OpenWatch client profile for the resolved executable and the data cache/collision from your own Overwatch 1.74 install (a few minutes, ~1 GB, one-time). No Python or separate OpenWatch build is required.
+4. Launch **iris** from the Start Menu (or install folder). Click **Play Offline**; on first use it prepares the OpenWatch client profile for the resolved executable and the data cache/collision from your own Overwatch 1.74 install (a few minutes, ~1 GB, one-time), then starts the game and auto-injects the bundled replay editor overlay. Press **Insert** in game to open/close the editor controls. No Python or separate OpenWatch build is required.
 
 For unattended installs / pre-setting the game executable:
 
@@ -30,13 +30,21 @@ Installed layout:
 %USERPROFILE%\Documents\Overwatch\iris\
   iris.exe            launcher (native C++17, no Python)
   openwatch\                 bundled runtime: openwatch.exe, openwatch.dll, data\, licenses
+  overlay\ow2_overlay.dll    bundled replay editor overlay (+ NOTICE.txt); Insert toggles menu
   config.json                optional: minimal from /GAMEEXE= or payload --game-exe; otherwise created on first run
   state\                     OpenWatch state: profile, local\replays, cache, collision
-  data\replays\              captured/exported .prp files
-  logs\                      launcher / OpenWatch logs
+  data\replays\              captured/exported .prp files (+ <match>.manifest.json sidecars)
+  logs\                      launcher / OpenWatch logs, overlay-inject.log
 ```
 
 Uninstalling removes the app files; `config.json`, `state\`, `data\`, and `logs\` are preserved.
+
+### What's new in 1.0.1
+
+- **Replay editor overlay**: bundled `overlay\ow2_overlay.dll` is auto-injected after **Play Offline** (`overlay_enabled`, default `true`; `overlay_dll`, default `overlay\ow2_overlay.dll`; `overlay_wait_ms`, default `60000`). Press **Insert** in game for camera/replay editor controls. Manual: `iris.exe --inject-overlay [--pid N] [--game PATH] [--overlay PATH]`; log at `logs\overlay-inject.log`. Disable automatic injection by setting `"overlay_enabled": false` in `config.json`. The overlay uses the standard Microsoft Visual C++ 2015-2022 x64 runtime and Direct3D 11 / D3DCompiler_47 components (normally already present on Windows 10+ with the game); third-party notices are in `overlay\NOTICE.txt`.
+- **Headless replay harvest/export**: `iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]` exports finished matches from `state\local\replays\index.json` + `.prp` files to `data\replays\<match>.prp` + sidecar without opening the game; `--harvest-match <matchid> [--root URL] [--out DIR]` fetches manifest + chunks over HTTP. GUI adds the **Harvest Local Replays** button and **Auto-harvest local** checkbox (`harvest_local_auto`, default `true`). `--capture-once` and viewer capture remain for live server-streamed replays.
+- **Fast local replay loading**: the OpenWatch replay HTTP route no longer throttles loopback to the shared 2 MiB/s limit, so local chunks load near-instantly.
+- **Replay list refresh fix**: replay rows refresh when returning to the menu or opening Career > Replays without creating another custom game.
 
 ## Game executable resolution
 
@@ -74,7 +82,7 @@ python release\build_installer.py
 python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-`release\build_installer.py` assembles the minimal OpenWatch payload (`src\release\prepare_payload.py`: `openwatch.exe`, `openwatch.dll`, `data\*.json|csv`, licenses), compiles `release\iris.iss` with Inno Setup (auto-downloaded to `tools\innosetup` if missing), writes SHA-256 checksums and a portable zip. `--game-exe PATH` is passed through to `prepare_payload.py --game-exe PATH`, which writes `game_path` into the payload's `config.json`; the installer copies that payload config on a fresh install (unless `/GAMEEXE=` is given) and uninstall preserves it.
+`release\build_installer.py` assembles the minimal runtime payload (`src\release\prepare_payload.py`: `iris.exe`, `openwatch.exe`, `openwatch.dll`, `data\*.json|csv`, licenses, and the required bundled `overlay\ow2_overlay.dll`), compiles `release\iris.iss` with Inno Setup (auto-downloaded to `tools\innosetup` if missing), writes SHA-256 checksums and a portable zip. `--game-exe PATH` is passed through to `prepare_payload.py --game-exe PATH`, which writes `game_path` into the payload's `config.json`; the installer copies that payload config on a fresh install (unless `/GAMEEXE=` is given) and uninstall preserves it. The prebuilt `overlay\ow2_overlay.dll` is tracked in the repository; no overlay rebuild is needed to build a release.
 
 ## Isolation checklist
 
@@ -94,4 +102,4 @@ All ports are configurable under `openwatch_ports` in `config.json`. Play Offlin
 
 ## Releases after new commits
 
-`.github\workflows\release.yml` runs on pushes to `main`, `v*` tags, and manual dispatch: it rebuilds the launcher and OpenWatch from source, checks the release tag/version against existing releases, and publishes a new Release with the installer, portable zip, manifest and checksums. See `release\README.md` for build details.
+`.github\workflows\release.yml` runs on pushes to `main`, `v*` tags, and manual dispatch: it rebuilds the launcher and OpenWatch from source, checks the release tag/version against existing releases, and publishes a new Release with the installer, portable zip, manifest and checksums (current version in `release\VERSION`: `1.0.1`). See `release\README.md` for build details.

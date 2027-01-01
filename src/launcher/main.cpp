@@ -14,10 +14,12 @@
 
 #include "capture.h"
 #include "gui.h"
+#include "harvest.h"
 #include "http.h"
 #include "import.h"
 #include "json.h"
 #include "memory.h"
+#include "overlay.h"
 #include "prp.h"
 #include "selftest.h"
 #include "util.h"
@@ -235,6 +237,13 @@ void print_usage() {
         L"  iris.exe --fetch-match <match> [--root URL] [--out DIR] [--manifest PATH]\n"
         L"                                  [--retries N] [--retry-delay S] [--timeout S]\n"
         L"                                      fetch + verify + assemble without the game\n"
+        L"  iris.exe --harvest-match <match> [--root URL] [--out DIR] [--manifest FILE]\n"
+        L"                                  [--retries N] [--retry-delay S] [--timeout S]\n"
+        L"                                      headless HTTP harvest alias for --fetch-match\n"
+        L"  iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]\n"
+        L"                                      export finished local OpenWatch replays (no game/server needed)\n"
+        L"  iris.exe --inject-overlay [--pid N] [--game PATH] [--overlay PATH]\n"
+        L"                                      inject the editor overlay DLL into a running game now\n"
         L"  iris.exe --print-play-command [--game PATH]\n"
         L"                                      print the exact OpenWatch Play Offline command + ports (JSON)\n"
         L"  iris.exe --import <file.prp> [--state-dir DIR] [--account NAME] [--allow-running]\n"
@@ -535,7 +544,8 @@ int cli_fetch_match(const CliArgs& a) {
         cfg.export_dir = effective_export_dir(base, cfg);
         cli_err(L"[config] " + utf8_to_wide(cfg_err) + L" (using defaults)\n");
     }
-    std::string match = lower_s(wide_to_utf8(a.value(L"--fetch-match")));
+    std::string match = lower_s(wide_to_utf8(
+        a.has(L"--fetch-match") ? a.value(L"--fetch-match") : a.value(L"--harvest-match")));
     std::wstring manifest_arg = a.value(L"--manifest");
     std::string local_raw;
     bool have_local = false;
@@ -552,7 +562,7 @@ int cli_fetch_match(const CliArgs& a) {
         }
     }
     if (!is_match_id(match)) {
-        cli_err(L"[fetch] --fetch-match needs a match id (16hex-16hex) or --manifest PATH\n");
+        cli_err(L"[fetch] --fetch-match/--harvest-match needs a match id (16hex-16hex) or --manifest PATH\n");
         return 2;
     }
     CaptureInput ci;
@@ -568,6 +578,125 @@ int cli_fetch_match(const CliArgs& a) {
     CaptureResult cr = capture_replay(ci);
     print_capture_result(cr);
     return cr.ok ? 0 : 3;
+}
+
+int cli_harvest_local(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+        cli_err(L"[config] " + utf8_to_wide(cfg_err) + L" (using defaults)\n");
+    }
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    std::wstring out_arg = a.value(L"--out");
+    std::wstring out = out_arg.empty() ? effective_export_dir(base, cfg) : resolve_path(base, out_arg);
+    bool force = a.has(L"--force");
+    HarvestSummary hs =
+        harvest_local_replays(state, out, force, nullptr, [](const std::wstring& s) { cli_out(L"[harvest] " + s + L"\n"); });
+    cli_out(L"[harvest] state_dir=" + hs.state_dir + L"\n");
+    cli_out(L"[harvest] out_dir=" + hs.out_dir + L"\n");
+    if (!hs.ok && !hs.error.empty()) cli_err(L"[harvest] error: " + utf8_to_wide(hs.error) + L"\n");
+    for (const auto& it : hs.items) {
+        std::wstring line = L"[harvest] match=" + (it.match_id.empty() ? L"(invalid)" : utf8_to_wide(it.match_id)) +
+                            L" status=" + utf8_to_wide(it.status);
+        if (!it.source_file.empty()) line += L" source=" + utf8_to_wide(it.source_file);
+        if (!it.dest_file.empty()) line += L" file=" + utf8_to_wide(it.dest_file);
+        if (it.bytes) line += L" bytes=" + std::to_wstring(it.bytes);
+        if (!it.sha256.empty()) line += L" sha256=" + utf8_to_wide(it.sha256);
+        if (!it.error.empty()) line += L" error=" + utf8_to_wide(it.error);
+        cli_out(line + L"\n");
+    }
+    cli_out(L"[harvest] total=" + std::to_wstring(hs.total) + L" exported=" + std::to_wstring(hs.exported) +
+            L" updated=" + std::to_wstring(hs.updated) + L" skipped=" + std::to_wstring(hs.skipped) +
+            L" failed=" + std::to_wstring(hs.failed) + L"\n");
+    return (hs.ok && hs.failed == 0) ? 0 : 1;
+}
+
+int cli_inject_overlay(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+        cli_err(L"[config] " + utf8_to_wide(cfg_err) + L" (using defaults)\n");
+    }
+    std::wstring game_arg = a.value(L"--game");
+    if (!game_arg.empty()) cfg.game_path = game_arg;
+    std::wstring pid_arg = a.value(L"--pid");
+    DWORD pid = 0;
+    if (!pid_arg.empty()) {
+        wchar_t* end = nullptr;
+        unsigned long v = wcstoul(pid_arg.c_str(), &end, 10);
+        if (end == pid_arg.c_str() || *end != 0 || v == 0) {
+            cli_err(L"[inject-overlay] error: invalid --pid value: " + pid_arg + L"\n");
+            return 1;
+        }
+        pid = (DWORD)v;
+    } else {
+        std::wstring exe = game_exe_name(cfg);
+        if (exe.empty()) {
+            cli_err(L"[inject-overlay] error: game executable is not configured (set game_path in config.json or pass --game PATH)\n");
+            return 1;
+        }
+        auto pids = find_processes(exe);
+        if (pids.empty()) {
+            cli_err(L"[inject-overlay] error: " + exe + L" is not running\n");
+            std::wstring line = L"cli failed pid=(none) game=" + exe + L" error=process not running";
+            log_overlay_inject(base, line);
+            return 1;
+        }
+        pid = pids[0];
+    }
+    std::wstring ov_arg = a.value(L"--overlay");
+    std::wstring ov;
+    if (!ov_arg.empty()) {
+        ov = ov_arg;
+        if (!is_abs_path(ov)) {
+            std::wstring b = resolve_path(base, ov);
+            if (file_exists(b)) ov = b;
+        }
+        if (!file_exists(ov)) {
+            cli_err(L"[inject-overlay] error: overlay DLL not found: " + ov + L"\n");
+            log_overlay_inject(base, L"cli failed pid=" + std::to_wstring(pid) + L" dll=" + ov +
+                                         L" error=overlay DLL not found");
+            return 1;
+        }
+    } else {
+        bool found = false;
+        ov = resolve_overlay_dll(base, cfg, &found);
+        if (!found) {
+            cli_err(L"[inject-overlay] error: overlay DLL not found: " + ov +
+                    L" (place it there, set overlay_dll in config.json, or pass --overlay PATH)\n");
+            log_overlay_inject(base, L"cli failed pid=" + std::to_wstring(pid) + L" dll=" + ov +
+                                         L" error=overlay DLL not found");
+            return 1;
+        }
+    }
+    InjectResult ir = inject_dll(pid, ov);
+    std::wstring line = L"cli pid=" + std::to_wstring(ir.pid) + L" dll=" + (ir.dll.empty() ? ov : ir.dll) +
+                        L" ok=" + (ir.ok ? L"true" : L"false") +
+                        (ir.already_loaded ? L" already_loaded=true" : L"");
+    if (!ir.preloaded.empty()) {
+        line += L" preloaded=";
+        for (size_t i = 0; i < ir.preloaded.size(); ++i) {
+            if (i) line += L",";
+            line += ir.preloaded[i];
+        }
+    }
+    if (!ir.error.empty()) line += L" error=" + utf8_to_wide(ir.error);
+    log_overlay_inject(base, line);
+    cli_out(L"[inject-overlay] " + line + L"\n");
+    if (!ir.ok) {
+        cli_err(L"[inject-overlay] error: " + utf8_to_wide(ir.error) + L"\n");
+        return 1;
+    }
+    return 0;
 }
 
 int cli_print_play_command(const CliArgs& a) {
@@ -760,7 +889,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     }
     if (a.has(L"--status")) return ct::cli_status(a);
     if (a.has(L"--capture-once")) return ct::cli_capture_once(a);
-    if (a.has(L"--fetch-match")) return ct::cli_fetch_match(a);
+    if (a.has(L"--fetch-match") || a.has(L"--harvest-match")) return ct::cli_fetch_match(a);
+    if (a.has(L"--harvest-local")) return ct::cli_harvest_local(a);
+    if (a.has(L"--inject-overlay")) return ct::cli_inject_overlay(a);
     if (a.has(L"--print-play-command")) return ct::cli_print_play_command(a);
     if (a.has(L"--import")) return ct::cli_import(a);
     if (a.has(L"--prepare")) return ct::cli_prepare(a);

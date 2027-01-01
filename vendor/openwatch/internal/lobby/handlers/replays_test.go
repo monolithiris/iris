@@ -970,6 +970,54 @@ func TestALoginListsTheRootsTheRowsBeforeTheSavedListAndTheCodes(t *testing.T) {
 	}
 }
 
+func TestStaleTabRequestResendsAMatchEndRowTheClientMissed(t *testing.T) {
+	f, _ := newReplayFixture(t)
+	a, b := f.login("Alpha"), f.login("Bravo")
+	saveReplay(f, a, b)
+	// the client was still in the match and did not keep the match-end row
+	row := jamcodec.MessageAt(a.Expect(jamgroups.Replays, 51800).Value, "+0x78")
+	if uuidOf(jamcodec.MessageAt(row, "+0x0")) != replayMatch {
+		t.Fatalf("match end row %v", row)
+	}
+	a.Expect(jamgroups.Replays, 51802)
+	a.Expect(jamgroups.Replays, 51807)
+
+	a.Send(jamgroups.ReplaysOut, 51902, jamcodec.Message{})
+	got := a.Collect(300 * time.Millisecond)
+	rows, records := messagesOf(got, jamgroups.Replays, 51800), messagesOf(got, jamgroups.Replays, 51802)
+	if len(rows) != 1 || uuidOf(jamcodec.MessageAt(jamcodec.MessageAt(rows[0], "+0x78"), "+0x0")) != replayMatch {
+		t.Fatalf("51902 did not resend the 51800 row: %d rows in %v", len(rows), got)
+	}
+	if len(records) != 1 || uuidOf(jamcodec.MessageAt(jamcodec.MessageAt(records[0], "+0x78"), "+0x98")) != replayMatch {
+		t.Fatalf("51902 did not resend the 51802 record: %d records in %v", len(records), got)
+	}
+
+	// once confirmed, another 51902 only refills the held row's record
+	a.Send(jamgroups.ReplaysOut, 51902, jamcodec.Message{})
+	got = a.Collect(300 * time.Millisecond)
+	if rows := messagesOf(got, jamgroups.Replays, 51800); len(rows) != 0 {
+		t.Fatalf("51902 repeated the 51800 row of a confirmed entry: %v", rows)
+	}
+	if records := messagesOf(got, jamgroups.Replays, 51802); len(records) != 1 {
+		t.Fatalf("51902 sent %d records for a held row, want 1", len(records))
+	}
+}
+
+func TestRefreshRequestResendsAMatchEndRowTheClientMissed(t *testing.T) {
+	f, _ := newReplayFixture(t)
+	a, b := f.login("Alpha"), f.login("Bravo")
+	saveReplay(f, a, b)
+	a.Expect(jamgroups.Replays, 51800)
+	a.Expect(jamgroups.Replays, 51802)
+	a.Expect(jamgroups.Replays, 51807)
+
+	a.Send(jamgroups.ReplaysOut, 51900, jamcodec.Message{})
+	got := a.Collect(300 * time.Millisecond)
+	if rows, records := messagesOf(got, jamgroups.Replays, 51800), messagesOf(got, jamgroups.Replays, 51802); len(rows) != 1 || len(records) != 1 {
+		t.Fatalf("51900 sent %d rows and %d records for the missed match-end row, want 1 and 1", len(rows), len(records))
+	}
+}
+
 func TestReplayRootUsesTheConnectionsSignIn(t *testing.T) {
 	f, _ := newReplayFixture(t)
 	referral, err := f.h.SignIn("Alpha")

@@ -1,13 +1,14 @@
 # iris -- launcher, native importer and read-only replay capture
 
-`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.0.0`)
-launcher for OpenWatch, a strictly read-only replay capture tool, and a built-in `.prp`
-importer for OW 1.74 build 104319. It is built on a vendored, patched OpenWatch v1.0.8
-snapshot. One executable, no Python at runtime, no runtime DLLs, no console window in GUI
-mode. Source: `src/launcher/`. The launcher works with `mygame.exe`, `Overwatch.exe`, or
-any compatible Overwatch 1.74 client executable name: the configured or auto-detected
-game executable's filename supplies the process/module name used by status, capture,
-attach, and conflict checks.
+`iris.exe` is a native Win32 (C++17, static CRT `/MT`, GUI subsystem, version `1.0.1`)
+launcher for OpenWatch, a strictly read-only replay capture tool, a headless local replay
+harvester/exporter, a bundled editor-overlay injector, and a built-in `.prp` importer for
+OW 1.74 build 104319. It is built on a vendored, patched OpenWatch v1.0.8 snapshot. One
+executable, no Python at runtime, no runtime DLLs, no console window in GUI mode. Source:
+`src/launcher/`. The launcher works with `mygame.exe`, `Overwatch.exe`, or any compatible
+Overwatch 1.74 client executable name: the configured or auto-detected game executable's
+filename supplies the process/module name used by status, capture, harvest, overlay
+injection/attach, and conflict checks.
 
 Evidence labels: **CONFIRMED** = executed/measured, **INFERRED**, **UNVERIFIED**.
 
@@ -26,12 +27,14 @@ where `iris.exe` lives. Installed / portable runtime layout:
     openwatch.dll
     data\*.json, data\*.csv      read-only data (schemas_174.json is the root marker)
     LICENSE, NOTICE, LICENSES\
+  overlay\ow2_overlay.dll        bundled replay editor overlay (+ NOTICE.txt); Insert toggles menu
   config.json                    created on first run, or minimal from installer /GAMEEXE= when missing; upgraded in place
   data\replays\                  exports: <match>.prp / <match>.partial.prp + <match>.manifest.json
     <match>\                     raw manifest.json, wire\<sha256>.zst, decoded\chunkNN.bin
   state\                         OPENWATCH_CONFIG_DIR: profiles, local\replays, local\cache, local\collision, logs
   logs\openwatch-dll\            --log-dir for the OpenWatch DLL log
   logs\openwatch-prep.log        first-run preparation log (written by the GUI)
+  logs\overlay-inject.log        overlay injection log (auto after Play Offline / --inject-overlay)
 ```
 
 Source/build repo:
@@ -39,12 +42,13 @@ Source/build repo:
 ```text
 <repo>\
   bin\iris.exe            build output (+ bin\obj\ intermediates)
+  overlay\ow2_overlay.dll        bundled replay editor overlay (+ NOTICE.txt)
   src\launcher\                  C++ sources + build.bat
   src\build\build_openwatch_win.py
-  src\release\prepare_payload.py assembles the runtime payload
+  src\release\prepare_payload.py assembles the runtime payload (including overlay\)
   vendor\openwatch\              OpenWatch source + patches; build\openwatch.exe (dev build)
   release\                       Inno Setup script, build_installer.py, VERSION
-  docs\                          these documents
+  docs\                          these documents (see OVERLAY.md for the overlay)
 ```
 
 `<repo>` is resolved by `repo_dir()`: `IRIS_REPO`, else the exe folder or its parent
@@ -58,8 +62,8 @@ src\launcher\build.bat
 ```
 
 Calls VS 2022 Build Tools `vcvars64.bat`, then compiles
-`util.cpp sha256.cpp zstdraw.cpp json.cpp prp.cpp http.cpp memory.cpp capture.cpp import.cpp
-selftest.cpp gui.cpp main.cpp` with
+`util.cpp sha256.cpp zstdraw.cpp json.cpp prp.cpp http.cpp memory.cpp capture.cpp harvest.cpp
+overlay.cpp import.cpp selftest.cpp gui.cpp main.cpp` with
 `cl /nologo /std:c++17 /O2 /MT /EHsc /Brepro /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /utf-8 /W3 /Gy`
 and links `/SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /INCREMENTAL:NO user32.lib gdi32.lib shell32.lib advapi32.lib winhttp.lib ws2_32.lib`.
 `/Brepro` makes builds deterministic. CI runs the same script, or a temporary copy with the
@@ -68,8 +72,10 @@ and links `/SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /INCREMENTAL:NO user32.lib gdi32
 Source modules: `util` (paths, atomic writes, env block, CLI output), `sha256`, `zstdraw`
 (raw-block zstd frame decoder), `json`, `prp` (0xa9 header, record-stream validator,
 assembler), `http` (WinHTTP GET + retry), `memory` (read-only game process + snapshot
-source), `capture` (config, capture pipeline, export listing), `import` (native importer,
-OpenWatch path resolution, first-run bootstrap, command builders), `selftest`, `gui`, `main`.
+source), `capture` (config, capture pipeline, export listing), `harvest` (headless local
+replay-store export + sidecars), `overlay` (overlay DLL resolution, remote-thread
+injection, injection log), `import` (native importer, OpenWatch path resolution, first-run
+bootstrap, command builders), `selftest`, `gui`, `main`.
 
 ## Configuration (`config.json`)
 
@@ -87,8 +93,12 @@ are used without overwriting it. UTF-8 BOM is accepted.
 | `replay_root` | `http://127.0.0.1:13728/` | replay server root (trailing `/` added); requests `r/<match>/manifest.json` and `r/<match>/<sha256>` |
 | `export_dir` | `<base>\data\replays` | export folder; relative values resolve against `<base>` (created config stores the absolute path) |
 | `repo_dir` | resolved, maybe empty | source/build repo path (see above) |
-| `editor_exe` | `""` | optional editor for "Play in Editor"; button disabled while empty/missing |
+| `editor_exe` | `""` | optional external editor for "Play in Editor"; button disabled while empty/missing |
 | `auto_monitor` | `false` | persisted Auto-monitor checkbox state |
+| `harvest_local_auto` | `true` | automatically harvest/export finished local OpenWatch replays from `state\local\replays` to `data\replays` (persisted Auto-harvest local checkbox; no game/replay viewer needed) |
+| `overlay_enabled` | `true` | auto-inject the bundled editor overlay into the game launched by Play Offline |
+| `overlay_dll` | `overlay\ow2_overlay.dll` | overlay DLL path for auto-injection and `--inject-overlay`; relative paths resolve against `<base>`, then exe folder, then repo |
+| `overlay_wait_ms` | `60000` | how long Play Offline waits for the game process before injecting the overlay (1000..600000) |
 | `poll_ms` | `1000` | UI poll interval (200..60000) |
 | `http_timeout_s` | `15` | per-request timeout (1..300) |
 | `http_retries` | `3` | attempts for transient HTTP errors (1..10); HTTP 404 is terminal |
@@ -169,13 +179,15 @@ write the log file). Missing OpenWatch binary fails with a clear reinstall messa
 
 ## GUI (no arguments)
 
-Fixed 536x367 outer window (client 520x328) titled `iris`:
+Fixed window (client 588x328) titled `iris`:
 
 - **Status lines**: game (`<resolved exe filename> PID n | base 0x... | build 104319` or not running),
   replay (`STREAMED <match> -- decoded buffers ready a/b`, `local file ...`, `controller
-  idle`, ...), capture/import/prep result, footer (`OpenWatch: not running | running (PID n)
-  | external server running (PID n)`, optional `[openwatch.exe MISSING]`, replay root,
-  `editor set`, footer notes, `config error (defaults used)`).
+  idle`, ...), capture/import/prep result, `Local replays:` harvest status
+  (`harvesting ...`, counts, `auto-harvest on/off`, `index is empty`), footer (`OpenWatch:
+  not running | running (PID n) | external server running (PID n)`, optional
+  `[openwatch.exe MISSING]`, replay root, `editor set`, footer notes incl. overlay
+  waiting/loaded/failed, `config error (defaults used)`).
 - **Play Offline** -- enabled only when the resolved game executable is not running, no `openwatch.exe` is
   running, no iris child is active and no worker is busy. Refuses if the resolved game executable is
   already running (one game at a time) or another `openwatch.exe` is running. Missing
@@ -186,6 +198,11 @@ Fixed 536x367 outer window (client 520x328) titled `iris`:
   `OPENWATCH_CONFIG_DIR=<base>\state`, `CREATE_NO_WINDOW | CREATE_SUSPENDED`, assigned to a
   job object (`KILL_ON_JOB_CLOSE`) then resumed. Only `<base>\state` (if missing) and the
   log directory are created; existing state contents are never touched by iris.
+  When `overlay_enabled` is true (default) and the game process appears (waits up to
+  `overlay_wait_ms`, default 60000 ms), the launcher injects `overlay_dll` (default
+  `overlay\ow2_overlay.dll`) into the launched game on a background thread and logs the
+  result to `<base>\logs\overlay-inject.log`; press **Insert** in game to toggle the
+  overlay editor controls (see `docs\OVERLAY.md`).
   **Why `--signon-port 23726`:** the live OpenWatchLauncher/SSH tunnel occupies loopback
   13724/13726/13728/13729/13731 (and 1120), and OpenWatch's embedded server always binds
   its password sign-in port (default 13726). `vendor\openwatch\cmd\openwatch\play.go` is
@@ -199,7 +216,18 @@ Fixed 536x367 outer window (client 520x328) titled `iris`:
   Offline (fallback `TerminateProcess` on the direct child if job assignment was refused).
   Closing iris also terminates its own OpenWatch child tree.
 - **Capture Replay** -- enabled while the resolved game executable runs and no worker is
-  busy; fresh read-only attach + memory scan + capture on a worker thread.
+  busy; fresh read-only attach + memory scan + capture on a worker thread (for live
+  server-streamed replays).
+- **Harvest Local Replays** -- button (row 1, right of Open Replays Folder): headless
+  export of finished matches from the OpenWatch local replay store
+  (`state\local\replays\index.json` + finished `.prp` files) to `<export_dir>\<match>.prp`
+  plus a `<match>.manifest.json` sidecar, without opening or playing a replay and without
+  any ReplayController/memory scan. Runs on a worker thread; shows progress/result in the
+  `Local replays:` status line and result dialog.
+- **Auto-harvest local** -- checkbox (row 2, right of Auto-monitor) persisted as
+  `harvest_local_auto` (default `true`): when the local replay `index.json` signature
+  changes, finished local replays are harvested automatically without clicking the button
+  (no memory scans).
 - **Open Replays Folder** -- `ShellExecute open <export_dir>`.
 - **Play in Editor** -- optional placeholder: `editor_exe "<selected .prp>"` (selected list
   row, else newest). Disabled while `editor_exe` is empty/missing, no `.prp` exists, or a
@@ -240,10 +268,13 @@ usage and exit 2.
 
 | command | behaviour |
 |---|---|
-| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade). Exit 0 iff all checks pass (45/45 on the current build). |
+| `--selftest [--fixture DIR]` | offline; default fixture `<parent of base>\ReplayArchive` (e.g. `%USERPROFILE%\Documents\Overwatch\ReplayArchive` for the default base; pass `--fixture` when `IRIS_HOME` changes base). Embedded vectors + fixture checks + in-process loopback HTTP capture (503 retry, resume, complete upgrade). Exit 0 iff all checks pass. |
 | `--status [--pid N]` | JSON status: tool/version, base_dir, config (current keys), config_created/config_error, resolved `openwatch_exe`/`openwatch_dir`/`openwatch_present`, editor presence, game (`running`, `pid`, `process_count`, `base`, `build`, `source`), scan stats, controller (`found`, `address`, `kind`, `active`, `source`, `match_id`, `duration_s`, `clock_s`, chunks, warnings), exports (name, size, partial). Accepts global `--game PATH`. |
 | `--capture-once [--pid N] [--root URL] [--out DIR] [--retries N] [--retry-delay S] [--timeout S]` | one fresh read-only attach + scan + poll against the resolved game process; streamed replay -> capture pipeline; local-file/idle -> clean report. Exit 0 report/capture ok, 2 attach/no controller, 3 capture failed. Accepts global `--game PATH`. |
 | `--fetch-match <match> [--root URL] [--out DIR] [--manifest PATH] [--retries N] [--retry-delay S] [--timeout S]` | no game: fetch manifest (unless `--manifest` given) + chunks from root, verify, decode, assemble. Exit 0 if a `.prp`/`.partial.prp` was assembled, 3 otherwise, 2 bad args/manifest. |
+| `--harvest-local [--state-dir DIR] [--out DIR] [--force]` | no game / no viewer / no memory scan: read the OpenWatch local replay store (`<state>\local\replays\index.json` + finished `.prp` files; default state `<base>\state`) and export each finished match to `<out>\<match>.prp` plus sidecar (default out `<base>\data\replays`). Validates size/header/record stream; same-content outputs are skipped unless `--force`; never writes to the state dir; `incoming\*.part` is never read. Prints `[harvest]` progress/results. Exit 0 if the harvest ran with no failed entries, 1 otherwise. |
+| `--harvest-match <matchid> [--root URL] [--out DIR] [--manifest FILE] [--retries N] [--retry-delay S] [--timeout S]` | headless HTTP harvest alias for `--fetch-match`: no game; fetch manifest (unless `--manifest FILE` given) + chunks from `<root>` (default `replay_root`) over HTTP, verify/decode/assemble to `<out>\<match>.prp` + sidecar. Exit 0 if a `.prp`/`.partial.prp` was assembled, 3 otherwise, 2 bad args/manifest. |
+| `--inject-overlay [--pid N] [--game PATH] [--overlay PATH]` | inject the bundled editor overlay (`--overlay` or config `overlay_dll`, default `overlay\ow2_overlay.dll`; relative to `<base>`, exe folder, or repo) into the running game process (`--pid N`, or the resolved game exe / `--game PATH`; refuses if not running). Idempotent if the module is already loaded. Logs `cli pid=... dll=... ok=...` to `<base>\logs\overlay-inject.log`; exit 0 on success, 1 on failure. |
 | `--print-play-command` | JSON with `base_dir`, resolved `openwatch_exe`/`openwatch_present`/`openwatch_dir`, `log_dir`, `state_dir`, `env` (`OPENWATCH_CONFIG_DIR=...`), `openwatch_ports`, exact `play_command` (using the resolved game path), current `openwatch_pids` and game pids, and `import_mode: "built-in"`. No Python fields. Accepts global `--game PATH`. |
 | `--import <file.prp> [--state-dir DIR] [--account NAME] [--account-id N] [--name NAME] [--match LO-HI] [--instance N] [--team N] [--winner N] [--when ISO] [--replace] [--dry-run] [--allow-running] [--allow-training]` | built-in importer (same code as the GUI button). Default state dir `<base>\state`, account `config.account`. Exit 0 ok, 2 validation/index error, 3 `local\admin.json` present without `--allow-running`, 1 I/O. See `docs/REPLAY_IMPORT.md`. |
 | `--prepare [--state-dir DIR] [--game PATH]` | prepare OpenWatch first-run client profile + data pack (`client prepare` / `data build`) using the resolved game executable. Defaults: state `<base>\state`, game `config.game_path` (auto-detected on config load when empty). Prints `[prepare]` progress/output; exit 0 ok, 1 failed, 130 cancelled. No log file is written by the CLI. |
@@ -262,6 +293,39 @@ loads and preserves `index.json` (refusing malformed JSON, refusing duplicate ma
 `--replace`), copies the file atomically to `<state>\local\replays\<32hex>.prp`, backs up
 `index.json` to `index.json.bak-<UTC stamp>`, and atomically replaces `index.json`.
 `--dry-run` prints the planned entry without creating directories or writing files.
+
+## Headless replay harvest (1.0.1)
+
+OpenWatch records every offline match to `state\local\replays\<id>.prp` and indexes it in
+`state\local\replays\index.json`. iris 1.0.1 exports finished local matches
+without launching the game or opening/playing a replay:
+
+- **CLI:** `iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]`
+  reads `index.json` + finished `.prp` files from the local replay store and writes
+  `<out>\<match>.prp` + `<match>.manifest.json` (defaults: state `<base>\state`, out
+  `<base>\data\replays`). Partial/unfinished files are skipped; `--force` overwrites
+  existing outputs.
+- **HTTP CLI:** `iris.exe --harvest-match <matchid> [--root URL] [--out DIR]`
+  fetches the manifest + chunks headlessly over HTTP from `<root>` (default
+  `replay_root`) and assembles the `.prp` + sidecar.
+- **GUI:** **Harvest Local Replays** button and **Auto-harvest local** checkbox; with
+  `harvest_local_auto` true (default) finished local replays are harvested automatically
+  when the local replay index changes (no memory scans).
+- No `ReplayController`, memory scan, or replay viewer is needed for local harvest;
+  `--capture-once` and the viewer capture path remain for live server-streamed replays.
+
+OpenWatch 1.0.1 also removes the shared 2 MiB/s throttle from the replay HTTP route for
+loopback requests, so local replay chunks load near-instantly, and fixes replay-list
+refresh (`51902`/refresh now resends complete rows+records) so rows refresh on returning
+to the menu or opening Career > Replays without creating another custom game.
+
+## Overlay injection (1.0.1)
+
+See `docs\OVERLAY.md` for the bundled `overlay\ow2_overlay.dll` (camera/replay editor
+controls; **Insert** toggles the menu). Auto-injected after Play Offline when
+`overlay_enabled` is true (default) using `overlay_dll` (default
+`overlay\ow2_overlay.dll`); manual CLI `--inject-overlay [--pid N] [--game PATH]
+[--overlay PATH]`; result logged to `logs\overlay-inject.log`.
 
 ## Capture logic
 
@@ -384,9 +448,19 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
 
 ## Limitations
 
-- Client-side only: captures streamed replays the running game exposes (live decoded
-  buffers) and/or that the replay server still serves during capture. Local mode-7 replays
-  are reported as `local-file` and not dumped. Expired server data (404) cannot be recovered.
+- Live capture is client-side only: it captures streamed replays the running game exposes
+  (live decoded buffers) and/or that the replay server still serves during capture. Local
+  mode-7 replays are reported as `local-file` and not dumped by live capture; use
+  `--harvest-local` / the GUI harvest buttons (no game needed) for finished matches in
+  the OpenWatch local replay store. Expired server data (404) cannot be recovered.
+- Headless harvest only exports finished matches present in the OpenWatch local replay
+  store (`state\local\replays\index.json` + `.prp`); it never launches/plays a replay,
+  uses no ReplayController, and needs no memory scan. `--harvest-match` requires the
+  manifest/chunks to be served by the given root.
+- The bundled overlay requires Windows 10 x64+, Direct3D 11 / D3DCompiler_47 (present on
+  Windows 10+), and the Microsoft Visual C++ 2015-2022 x64 runtime (normally present with
+  the game). Overlay injection failures are logged to `logs\overlay-inject.log` and do
+  not block normal game play. See `docs\OVERLAY.md`.
 - Only `channels[0]` is handled; one data source per session.
 - Wire chunks with real zstd compression are not decoded.
 - In-game playback of generated/imported `.prp` files remains UNVERIFIED here; validation
@@ -403,9 +477,24 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
 
 ## Verification Summary
 
-- **Selftest** — `iris.exe --selftest --fixture <ReplayArchive>` passes 45/45 checks
-  (fixture wire chunks -> decode -> SHA-256 -> assemble, loopback HTTP retry/404/resume,
-  complete upgrade path). With a custom `IRIS_HOME`, pass `--fixture` explicitly.
+- **Selftest** — `iris.exe --selftest --fixture <ReplayArchive>` runs the offline
+  checks (fixture wire chunks -> decode -> SHA-256 -> assemble, loopback HTTP
+  retry/404/resume, complete upgrade path). With a custom `IRIS_HOME`, pass
+  `--fixture` explicitly.
+- **Headless harvest (1.0.1)** — `--harvest-local` exports finished local store matches
+  to `<out>\<match>.prp` + sidecar without a game process; `--harvest-match` fetches
+  manifest + chunks headlessly over loopback HTTP; GUI **Harvest Local Replays** button
+  and **Auto-harvest local** checkbox (`harvest_local_auto`, default true) use the same
+  path.
+- **Fast local chunks / replay refresh (1.0.1)** — loopback replay HTTP requests are not
+  throttled to 2 MiB/s; replay rows refresh on menu return / Career > Replays open
+  (`51902` refresh resends complete rows+records).
+- **Overlay injection (1.0.1)** — `overlay\ow2_overlay.dll` is present in the payload and
+  installed layout; Play Offline auto-injects it (`overlay_enabled` default true,
+  `overlay_dll` default `overlay\ow2_overlay.dll`), manual `--inject-overlay [--pid N]
+  [--game PATH] [--overlay PATH]` injects into a running game, and both log to
+  `logs\overlay-inject.log`. The overlay itself exposes camera/replay controls and
+  **Insert** toggles the editor menu.
 - **Generic game executable** — auto-detection resolves `mygame.exe` or `Overwatch.exe`
   (case-insensitive) under common Overwatch install folders and persists `game_path`;
   a renamed dummy `Overwatch.exe` process is detected by `--status` and used by
@@ -430,3 +519,6 @@ the re-trim measurement are in `docs/REPLAY_IMPORT.md`.
 - Live streamed-replay auto-capture against a real replay server.
 - GUI `Play in Editor` and `Open Replays Folder` clicks.
 - In-game playback of imported/generated `.prp` files.
+- Interactive in-game overlay controls/keybindings after injection beyond the Insert
+  menu toggle; live overlay injection into a running game is tested separately from the
+  automated launcher selftest.

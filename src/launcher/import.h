@@ -89,4 +89,8 @@ struct ImportResult {
 ImportResult run_import_native(const std::wstring& base, const Config& cfg, const std::wstring& prp_path,
                                const ImportOptions& opt);
 
+// Validate a native/OpenWatch .prp reel file (0xa9 header + optional section + frame stream)
+// using the same read_reel parser as the importer. Read-only; does not modify the file.
+bool validate_prp_reel_file(const std::wstring& path, std::string& err);
+
 }  // namespace ct

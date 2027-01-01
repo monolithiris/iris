@@ -18,6 +18,7 @@ What it does
      vendor/openwatch/data/*.{json,csv,pb}     -> payload/openwatch/data/
      vendor/openwatch/addons/*                 -> payload/openwatch/addons/
      vendor/openwatch/{LICENSE,NOTICE,CREDITS.md} + LICENSES/ -> payload/openwatch/
+     overlay/ow2_overlay.dll (+ NOTICE.txt)    -> payload/overlay/
    Runtime state (state/, data/, logs/) and any Python runtime are rejected; an optional
    payload-root config.json (default config template from --game-exe) is allowed.
 2. License page: writes ``release/staging/LICENSE.txt`` (iris notice + the full
@@ -67,6 +68,12 @@ INNO_URL = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innos
 # Payload entries that must never be shipped (runtime state / bundled interpreter).
 # config.json is allowed at the payload root as a default-config template (from --game-exe).
 FORBIDDEN_ROOT_NAMES = {"state", "data", "logs"}
+# Top-level entries allowed in a release payload (plus optional config.json).
+ALLOWED_ROOT_NAMES = {"iris.exe", "payload-manifest.json", "config.json", "openwatch", "overlay"}
+OVERLAY_ALLOWED_FILES = {
+    "ow2_overlay.dll", "notice.txt",
+    "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
+}
 
 # Names that indicate a bundled Python runtime rather than a small helper script.
 PYTHON_RUNTIME_PATTERNS = [
@@ -334,6 +341,10 @@ def write_payload_config(root: Path, payload: Path, game_exe: str) -> None:
             "ingest": 23727,
         },
         "log_dir": "logs\\openwatch-dll",
+        "harvest_local_auto": True,
+        "overlay_enabled": True,
+        "overlay_dll": "overlay\\ow2_overlay.dll",
+        "overlay_wait_ms": 60000,
     }
     # Prefer the canonical DEFAULT_CONFIG from prepare_payload.py when it is present.
     script = root / "src" / "release" / "prepare_payload.py"
@@ -454,6 +465,18 @@ def assemble_payload_fallback(root: Path, dest: Path, version: str) -> None:
 
     copy_tree_filtered(ow / "addons", ow_dst / "addons")
 
+    overlay = root / "overlay" / "ow2_overlay.dll"
+    if not overlay.is_file():
+        raise SystemExit(f"build_installer: missing bundled overlay {overlay}; "
+                         "copy ow2_overlay.dll into overlay\\ow2_overlay.dll")
+    copy_file(overlay, dest / "overlay" / "ow2_overlay.dll")
+    for ov_name in ("NOTICE.txt", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        ov_src = root / "overlay" / ov_name
+        if ov_src.is_file():
+            copy_file(ov_src, dest / "overlay" / ov_name)
+        elif ov_name != "NOTICE.txt":
+            raise SystemExit(f"build_installer: missing bundled overlay runtime {ov_src}")
+
     for name in ("LICENSE", "NOTICE", "CREDITS.md"):
         p = ow / name
         if p.is_file():
@@ -474,8 +497,9 @@ def validate_payload(payload: Path) -> None:
         "openwatch/openwatch.dll",
         "openwatch/LICENSE",
         "openwatch/NOTICE",
+        "overlay/ow2_overlay.dll",
     ]
-    required_dirs = ["openwatch/data", "openwatch/LICENSES"]
+    required_dirs = ["openwatch/data", "openwatch/LICENSES", "overlay"]
     for rel in required_files:
         if not (payload / rel).is_file():
             errors.append(f"missing required file: {rel}")
@@ -487,6 +511,14 @@ def validate_payload(payload: Path) -> None:
     for name in FORBIDDEN_ROOT_NAMES:
         if (payload / name).exists():
             errors.append(f"payload root must not contain runtime state: {name}")
+    for entry in sorted(payload.iterdir()):
+        if entry.name.casefold() not in ALLOWED_ROOT_NAMES:
+            errors.append(f"unexpected payload root entry: {entry.name}")
+    overlay_dir = payload / "overlay"
+    if overlay_dir.is_dir():
+        for entry in sorted(overlay_dir.iterdir()):
+            if entry.is_dir() or entry.name.casefold() not in OVERLAY_ALLOWED_FILES:
+                errors.append(f"unexpected file in payload overlay folder: overlay/{entry.name}")
     cfg_file = payload / "config.json"
     if cfg_file.is_file():
         try:
@@ -539,6 +571,14 @@ This installer redistributes compiled OpenWatch binaries and runtime data
 (openwatch\\openwatch.exe, openwatch\\openwatch.dll and openwatch\\data\\) with
 the OpenWatch license notices under openwatch\\ (LICENSE, NOTICE and
 LICENSES\\). The same notices are installed into the application folder.
+
+iris 1.0.1 also bundles the replay editor overlay
+overlay\\ow2_overlay.dll. The launcher injects it into the game after Play
+Offline (or on request with --inject-overlay); press Insert in game to open
+or close the camera/replay editor controls. The overlay is iris code
+and includes Dear ImGui (MIT License, Copyright (c) 2014-2025 Omar Cornut)
+and MinHook / Hacker Disassembler Engine (BSD 2-Clause); full notices are
+installed as overlay\\NOTICE.txt.
 
 OpenWatch is source-available (non-commercial) software licensed under the
 OpenWatch Snapshot License, Version 1.0. It is provided AS IS, WITHOUT WARRANTY
@@ -658,6 +698,28 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append(f"Windows x64 installer and portable build of iris `{version}` "
                  f"(file version `{numeric}`).")
     notes.append("")
+    if version.split("-", 1)[0] == "1.0.1":
+        notes.append("## What's new in 1.0.1")
+        notes.append("")
+        notes.append("- **Bundled replay editor overlay** - `overlay\\ow2_overlay.dll` is installed with the "
+                     "app and auto-injected into the game after **Play Offline** (disable with "
+                     "`overlay_enabled: false`, override `overlay_dll`, or tune `overlay_wait_ms`, default 60000). "
+                     "Press **Insert** in game to open/close "
+                     "the camera/replay editor controls. Manual injection: "
+                     "`iris.exe --inject-overlay [--pid N] [--game PATH] [--overlay PATH]`; log at "
+                     "`logs\\overlay-inject.log`.")
+        notes.append("- **Headless replay harvest/export** - no game, memory scan, or replay viewer needed. "
+                     "CLI: `iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]` exports finished "
+                     "matches from the OpenWatch local replay store (`state\\local\\replays\\index.json` + `.prp`) to "
+                     "`data\\replays\\<match>.prp` plus sidecar; `--harvest-match <matchid> [--root URL] [--out DIR]` "
+                     "fetches manifest + chunks over HTTP. GUI adds the **Harvest Local Replays** button and "
+                     "**Auto-harvest local** checkbox (`harvest_local_auto`, default `true`). "
+                     "`--capture-once` / viewer capture remain for live server-streamed replays.")
+        notes.append("- **Fast local replay loading** - OpenWatch's replay HTTP route no longer applies the shared "
+                     "2 MiB/s throttle to loopback, so local replay chunks load near-instantly.")
+        notes.append("- **Replay list refresh fix** - OpenWatch replay rows now refresh when returning to the menu "
+                     "or opening Career > Replays instead of requiring another custom game to be created.")
+        notes.append("")
     notes.append("## New machine: what you need")
     notes.append("")
     notes.append("To play or capture replays on a fresh PC, download the installer "
@@ -665,15 +727,18 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
                  "It already contains the launcher and the complete bundled OpenWatch runtime "
                  "(`openwatch.exe`, `openwatch.dll`, `data\\`, licenses).")
     notes.append("")
-    notes.append("- Requirements: Windows x64 and a lawfully obtained Overwatch 1.74 (build 104319) install. "
+    notes.append("- Requirements: Windows 10 x64 or newer and a lawfully obtained Overwatch 1.74 (build 104319) install. "
                  "The launcher auto-detects the game executable under `C:\\Overwatch\\_retail_` "
                  "(`mygame.exe` or `Overwatch.exe`); a different compatible executable can be set with "
-                 "`iris.exe --set-game PATH` or via `game_path` in `config.json`.")
+                 "`iris.exe --set-game PATH` or via `game_path` in `config.json`. The bundled overlay "
+                 "uses the standard Microsoft Visual C++ 2015-2022 x64 runtime and Direct3D 11 / "
+                 "D3DCompiler_47 components (normally already present on Windows 10+ with the game).")
     notes.append("- No Python, Go, Git, Visual Studio, or separate OpenWatch download/build is needed to run it.")
     notes.append("- Run the installer, launch **iris**, click **Play Offline**. On first use it prepares "
                  "the OpenWatch data cache/collision from your game install (a few minutes, ~1 GB, one-time), then starts the game.")
-    notes.append("- **Capture Replay** grabs replays from another running OpenWatch server; **Import to Offline Server** "
-                 "adds captured `.prp` files to Career -> Replays.")
+    notes.append("- **Capture Replay** grabs streamed replays from another running OpenWatch server; **Import to Offline Server** "
+                 "adds `.prp` files to Career -> Replays. **Harvest Local Replays** exports finished local OpenWatch replays "
+                 "headlessly without opening the game.")
     notes.append("- The portable zip is an alternative if you do not want an installer (unzip anywhere and run `iris.exe`).")
     notes.append("- Building from source requires the repo plus Visual Studio 2022 C++ Build Tools, Python 3.12+, "
                  "Go 1.27.2+ and Git; see `docs/INSTALL.md` in the repository.")
@@ -721,12 +786,16 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
         notes.append("- `openwatch\\data\\` - OpenWatch runtime data files.")
     if any(f.startswith("openwatch/addons/") for f in files):
         notes.append("- `openwatch\\addons\\` - OpenWatch addons.")
+    if "overlay/ow2_overlay.dll" in fset:
+        notes.append("- `overlay\\ow2_overlay.dll` - bundled replay editor overlay (camera/replay editor controls; "
+                     "press **Insert** in game to toggle the menu; auto-injected after **Play Offline** or with "
+                     "`--inject-overlay`). Third-party notices: `overlay\\NOTICE.txt` (Dear ImGui MIT, MinHook BSD-2).")
     lic = [n for n in ("openwatch/LICENSE", "openwatch/NOTICE", "openwatch/CREDITS.md") if n in fset]
     if any(f.startswith("openwatch/LICENSES/") for f in files):
         lic.append("openwatch/LICENSES/")
     if lic:
         notes.append("- " + ", ".join(f"`{p}`" for p in lic) + " - OpenWatch Snapshot License 1.0 notices.")
-    extra_dirs = sorted({f.split("/", 1)[0] for f in files if "/" in f} - {"openwatch"})
+    extra_dirs = sorted({f.split("/", 1)[0] for f in files if "/" in f} - {"openwatch", "overlay"})
     for d in extra_dirs:
         notes.append(f"- `{d}\\` - bundled files.")
     if "config.json" in fset:

@@ -1048,6 +1048,11 @@ void append_std_line(std::string& out, const std::string& line) {
 
 }  // namespace
 
+bool validate_prp_reel_file(const std::wstring& path, std::string& err) {
+    ReelInfo info;
+    return read_reel(path, info, err);
+}
+
 // ---------------------------------------------------------------------------
 // OpenWatch path resolution, command builders, first-run bootstrap
 // ---------------------------------------------------------------------------
