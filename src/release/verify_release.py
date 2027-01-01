@@ -360,14 +360,14 @@ def verify_remote(tag: str, repo: str, version: str, gh: str,
     errors: list[str] = []
     info: dict = {"tag": tag, "repo": repo, "version": version}
     view = run([gh, "release", "view", tag, "--repo", repo,
-                "--json", "tagName,isPrerelease,isDraft,isLatest,assets,url"])
+                "--json", "tagName,isPrerelease,isDraft,assets,url"])
     if view.returncode != 0:
         return [f"gh release view {tag} failed: {(view.stderr or view.stdout).strip()}"], info
     try:
         meta = json.loads(view.stdout)
     except ValueError as exc:
         return [f"gh release view returned invalid JSON: {exc}"], info
-    info["release"] = {k: meta.get(k) for k in ("tagName", "isPrerelease", "isDraft", "isLatest", "url")}
+    info["release"] = {k: meta.get(k) for k in ("tagName", "isPrerelease", "isDraft", "url")}
     require(meta.get("tagName") == tag, f"remote tagName {meta.get('tagName')!r} != {tag!r}", errors)
     require(not meta.get("isDraft"), "remote release is still a draft", errors)
     require(bool(meta.get("isPrerelease")) == ("-" in version),
