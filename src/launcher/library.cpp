@@ -1,4 +1,4 @@
-// library.cpp -- iris v1.2.0 Add Demo, Export Bundle, offline store and live check.
+// library.cpp -- iris v1.2.1 Add Demo, Export Bundle, offline store/sync and live check.
 #include "library.h"
 
 #include <algorithm>
@@ -12,6 +12,7 @@
 #include "import.h"
 #include "json.h"
 #include "live.h"
+#include "memory.h"
 #include "prp.h"
 #include "sha256.h"
 #include "util.h"
@@ -825,6 +826,130 @@ AddOfflineResult add_to_offline_store(const std::wstring& base, const Config& cf
     }
     res.ok = im.ok;
     if (!im.ok) res.error = "native import failed";
+    return res;
+}
+
+// ===========================================================================
+// Library <-> offline store auto-sync + delete demo (v1.2.1)
+// ===========================================================================
+bool offline_store_server_running(const std::wstring& state_dir) {
+    std::wstring admin_file = join_path(join_path(state_dir, L"local"), L"admin.json");
+    if (file_exists(admin_file)) return true;
+    return !find_processes(L"openwatch.exe").empty();
+}
+
+namespace {
+
+void append_sync_log(const std::wstring& base, const std::string& line) {
+    std::wstring log_dir = join_path(base, L"logs");
+    ensure_dir(log_dir);
+    std::wstring path = join_path(log_dir, L"library-offline-sync.log");
+    HANDLE h = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    std::string out = "[" + now_iso_utc() + "] " + line + "\n";
+    DWORD wrote = 0;
+    WriteFile(h, out.data(), (DWORD)out.size(), &wrote, nullptr);
+    CloseHandle(h);
+}
+
+}  // namespace
+
+SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const Config& cfg,
+                                                const std::wstring& state_dir, const std::wstring& lib_dir,
+                                                bool check_running, const std::wstring& account) {
+    SyncOfflineResult res;
+    std::wstring state = state_dir.empty() ? join_path(base, L"state") : state_dir;
+    if (check_running && offline_store_server_running(state)) {
+        res.skipped_running = true;
+        res.ok = true;
+        return res;
+    }
+    migrate_replay_library(lib_dir, nullptr, nullptr);
+    auto entries = list_replay_entries(lib_dir, false);
+    std::wstring acct = account.empty() ? cfg.account : account;
+    for (const auto& e : entries) {
+        if (e.file.partial) {
+            ++res.skipped_partial;
+            continue;
+        }
+        if (check_running && offline_store_server_running(state)) {
+            res.skipped_running = true;
+            break;
+        }
+        std::string mid = lower_s(e.meta.match_id.empty() ? e.file.match_id : e.meta.match_id);
+        if (!is_match_id(mid)) {
+            ++res.failed;
+            res.failed_matches.push_back(mid.empty() ? wide_to_utf8(e.file.name) : mid);
+            if (res.error.empty()) res.error = wide_to_utf8(e.file.name) + ": not a match id";
+            continue;
+        }
+        if (offline_store_contains(state, mid)) {
+            ++res.already;
+            continue;
+        }
+        AddOfflineResult ar = add_to_offline_store(base, cfg, state, e.file.full_path, mid, acct, false, false);
+        if (ar.ok) {
+            if (ar.already) {
+                ++res.already;
+            } else {
+                ++res.added;
+                res.added_matches.push_back(mid);
+            }
+        } else if (ar.exit_code == 3 && check_running) {
+            // admin.json appeared mid-sync (server started): stop safely.
+            res.skipped_running = true;
+            break;
+        } else {
+            ++res.failed;
+            res.failed_matches.push_back(mid);
+            if (res.error.empty()) res.error = mid + ": " + (ar.error.empty() ? std::string("native import failed") : ar.error);
+        }
+    }
+    res.ok = (res.failed == 0);
+    if (res.added > 0 || res.failed > 0 || res.skipped_running) {
+        std::string line = "sync state=" + wide_to_utf8(state) + " lib=" + wide_to_utf8(lib_dir) +
+                           " added=" + std::to_string(res.added) + " already=" + std::to_string(res.already) +
+                           " skipped_partial=" + std::to_string(res.skipped_partial) +
+                           " failed=" + std::to_string(res.failed) +
+                           (res.skipped_running ? " skipped_running=1" : "");
+        if (!res.added_matches.empty()) {
+            line += " added_ids=";
+            for (size_t i = 0; i < res.added_matches.size(); ++i) line += (i ? "," : "") + res.added_matches[i];
+        }
+        if (!res.error.empty()) line += " error=" + res.error;
+        append_sync_log(base, line);
+    }
+    return res;
+}
+
+DeleteDemoResult delete_library_demo(const std::wstring& state_dir, const std::wstring& lib_dir, const ExportFile& ef,
+                                     const std::string& match_id, bool allow_running) {
+    DeleteDemoResult res;
+    if (!ef.partial && !allow_running && offline_store_server_running(state_dir)) {
+        res.refused_running = true;
+        res.error = "Play Offline/OpenWatch is running; close Play Offline/game first so its Play Offline copy can be removed too";
+        return res;
+    }
+    std::string derr;
+    if (!delete_replay_entry(lib_dir, ef, &derr)) {
+        res.error = derr.empty() ? std::string("delete failed") : derr;
+        return res;
+    }
+    res.library_removed = true;
+    res.ok = true;
+    if (!ef.partial) {
+        std::string mid = lower_s(!match_id.empty() ? match_id : ef.match_id);
+        if (is_match_id(mid) && offline_store_contains(state_dir, mid)) {
+            RemoveOfflineResult rr = remove_from_offline_store(state_dir, mid, allow_running);
+            if (rr.ok) {
+                res.store_removed = true;
+                res.store_entries_removed = rr.removed;
+            } else if (rr.exit_code != 2) {
+                res.warning = rr.error.empty() ? std::string("offline store cleanup failed") : rr.error;
+            }
+        }
+    }
     return res;
 }
 

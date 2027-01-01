@@ -1,11 +1,12 @@
 # Replay Editor Overlay (`overlay\ow2_overlay.dll`)
 
-iris 1.2.0 bundles the native camera/replay editor overlay as
+iris 1.2.1 bundles the native camera/replay editor overlay as
 `overlay\ow2_overlay.dll`. It is copied byte-for-byte from the prebuilt OW2 camera
 editor overlay, shipped in the installer/portable zip, and installed next to the
 launcher. No overlay build step is required for a iris release. The overlay DLL,
-its injection behavior, config keys, and notices are unchanged in 1.2.0; the in-overlay
-`REPLAYS` tab is separate from the launcher's Replay Library (see `docs\LIBRARY.md`).
+its injection behavior, config keys, and notices are unchanged in 1.2.1 (and 1.2.0);
+the in-overlay `REPLAYS` tab is separate from the launcher's Replay Library (see
+`docs\LIBRARY.md`).
 
 ## What it does
 

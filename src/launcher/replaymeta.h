@@ -1,4 +1,4 @@
-// replaymeta.h -- iris v1.2.0 replay library layout, metadata, migration and tags.
+// replaymeta.h -- iris v1.2.1 replay library layout, metadata, migration and tags.
 //
 // Canonical library layout (one folder per demo):
 //   <library>\<match-id>\replay.prp
@@ -67,22 +67,25 @@ struct ReplayEntry {
     ReplayMeta meta;
 };
 
-// Primary/secondary availability tags.
+// Availability tags (v1.2.1): primary tags are LIVE, OFFLINE, LIVE + OFFLINE;
+// warnings are PARTIAL and EXPIRED. Offline-store presence is kept only as a
+// separate boolean (offline_ready), never as a tag/badge.
 struct AvailabilityTags {
     bool live = false;     // live origin present and last known live/reachable
     bool offline = false;  // library file present
     bool partial = false;
     bool expired = false;  // live origin status expired/404
-    bool in_game = false;  // match exists in offline OpenWatch store index.json
-    bool library_only = false;  // offline && !in_game
+    bool offline_ready = false;  // match exists in offline OpenWatch store index.json (not a tag)
     std::string primary;   // "LIVE", "OFFLINE", "LIVE + OFFLINE" (may be empty)
-    std::vector<std::string> tags;  // primary (if any), PARTIAL, EXPIRED, IN GAME / LIBRARY ONLY
+    std::vector<std::string> tags;  // primary (if any), PARTIAL, EXPIRED
 
     std::string joined(const char* sep = " · ") const;
 };
 
 // Tags for a library entry (offline=true) or live-only entry (offline=false).
-AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool in_game);
+AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready);
+// Replays filter semantics: 0 All, 1 Live, 2 Offline (all library entries), 3 Live + Offline.
+bool availability_matches_filter(const AvailabilityTags& t, int filter);
 bool is_live_origin_live(const LiveOrigin& lo);
 bool is_live_origin_expired(const LiveOrigin& lo);
 

@@ -6,7 +6,7 @@
 - **DeepSeek V4.1 Flash 1214** — AI coding assistant / model contributor
   - Provider: OpenRouter (`openrouter`)
   - Model ID: `deepseek/deepseek-v4.1-flash-1214`
-  - Contributions: launcher and replay-capture implementation, native replay importer, bundled OpenWatch runtime payload, Live Game scan + strict HTTP harvest, Replay Library redesign (per-demo folders, legacy migration, availability tags, location cards, Add Demo, Export Bundle, offline-store add/remove, library CLI), Replay Manager + metadata sidecars, live full-suite injection risk flow, redesigned purple GUI, installer and release pipeline, documentation, and the public `iris` branding.
+  - Contributions: launcher and replay-capture implementation, native replay importer, bundled OpenWatch runtime payload, Live Game scan + strict HTTP harvest, Replay Library redesign (per-demo folders, legacy migration, availability tags, Add Demo, Export Bundle, library CLI), Replays simplification + automatic offline-store sync + modern Explorer-style dialogs, Replay Manager + metadata sidecars, live full-suite injection risk flow, redesigned purple GUI, installer and release pipeline, documentation, and the public `iris` branding.
 - **MonolithIris** — project author and maintainer
 
 ## Built on OpenWatch

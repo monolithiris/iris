@@ -1,5 +1,5 @@
-// library.h -- iris v1.2.0 replay library operations: manual Add Demo, export bundle,
-// offline OpenWatch store add/remove and live-origin check.
+// library.h -- iris v1.2.1 replay library operations: manual Add Demo, export bundle,
+// offline OpenWatch store add/remove/sync and live-origin check.
 #pragma once
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -106,6 +106,48 @@ struct AddOfflineResult {
 AddOfflineResult add_to_offline_store(const std::wstring& base, const Config& cfg, const std::wstring& state_dir,
                                       const std::wstring& prp_path, const std::string& match_id,
                                       const std::wstring& account, bool allow_running, bool replace = false);
+
+// True when state\local\admin.json exists or openwatch.exe is running.
+bool offline_store_server_running(const std::wstring& state_dir);
+
+// ---- Library <-> offline store auto-sync (v1.2.1) --------------------------
+struct SyncOfflineResult {
+    bool ok = true;
+    bool skipped_running = false;  // server appears running; nothing written
+    int added = 0;
+    int already = 0;
+    int skipped_partial = 0;
+    int failed = 0;
+    std::string error;
+    std::vector<std::string> added_matches;
+    std::vector<std::string> failed_matches;
+};
+
+// Best-effort sync of every complete library demo (<lib>\<match>\replay.prp) missing
+// from the offline OpenWatch store. Preserves existing store entries, skips partial
+// exports, skips all writes while a server appears to be running, and logs a summary
+// to <base>\logs\library-offline-sync.log when anything is added or fails.
+SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const Config& cfg,
+                                                const std::wstring& state_dir, const std::wstring& lib_dir,
+                                                bool check_running = true, const std::wstring& account = L"");
+
+// ---- Delete Demo (v1.2.1): library + offline store copy --------------------
+struct DeleteDemoResult {
+    bool ok = false;
+    bool refused_running = false;
+    bool library_removed = false;
+    bool store_removed = false;
+    int store_entries_removed = 0;
+    std::string error;
+    std::string warning;  // library deleted but offline store cleanup failed
+};
+
+// Complete demo: refuses while a server appears running (unless allow_running);
+// otherwise removes the library folder AND its offline-store entry/.prp copy when
+// present (unrelated store entries are preserved). Partial: removes only the partial
+// files, keeping any complete sibling and the offline store untouched.
+DeleteDemoResult delete_library_demo(const std::wstring& state_dir, const std::wstring& lib_dir,
+                                     const ExportFile& ef, const std::string& match_id, bool allow_running = false);
 
 // ---- Live origin check -----------------------------------------------------
 struct CheckLiveResult {

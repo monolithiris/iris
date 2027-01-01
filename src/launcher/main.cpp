@@ -261,8 +261,8 @@ void print_usage() {
         L"                                      migrate/list library folders + tags/availability (creates meta.json when missing)\n"
         L"  iris.exe --set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]\n"
         L"                                      set display name and/or happened date (YYYY-MM-DD or \"YYYY-MM-DD HH:MM\", local)\n"
-        L"  iris.exe --delete-replay <match> [--out DIR]\n"
-        L"                                      delete a library replay folder (partial delete keeps complete sibling)\n"
+        L"  iris.exe --delete-replay <match> [--out DIR] [--state-dir DIR] [--allow-running]\n"
+        L"                                      delete a library replay folder (and its Play Offline copy when stopped; partial keeps complete)\n"
         L"  iris.exe --add-demo <file.prp|folder> [--out DIR] [--name NAME] [--date DATE]\n"
         L"                      [--import] [--account NAME] [--state-dir DIR] [--allow-running] [--json]\n"
         L"                                      manually add a .prp or demo folder to the library (strict validation)\n"
@@ -724,8 +724,8 @@ int cli_scan_live(const CliArgs& a) {
         lo.status = m.verified ? "live" : (m.status == "expired" ? "expired" : "unreachable");
         if (m.verified || m.status == "expired") lo.last_seen_utc = now_iso_utc();
         bool in_lib = lib_matches.count(lower_s(m.match_id)) != 0;
-        bool in_game = offline_matches.count(lower_s(m.match_id)) != 0;
-        return compute_availability(in_lib, false, lo, in_game);
+        bool offline_ready = offline_matches.count(lower_s(m.match_id)) != 0;
+        return compute_availability(in_lib, false, lo, offline_ready);
     };
     if (json_out) {
         JValue j = JValue::make_object();
@@ -769,7 +769,7 @@ int cli_scan_live(const CliArgs& a) {
             {
                 AvailabilityTags t = scan_tags(m);
                 o.set("in_library", JValue::boolean(lib_matches.count(lower_s(m.match_id)) != 0));
-                o.set("offline_present", JValue::boolean(offline_matches.count(lower_s(m.match_id)) != 0));
+                o.set("offline_ready", JValue::boolean(offline_matches.count(lower_s(m.match_id)) != 0));
                 o.set("primary_tag", JValue::string(t.primary));
                 o.set("tags", string_array(t.tags));
             }
@@ -1027,8 +1027,7 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
     o.set("manifest_path", JValue::string(wide_to_utf8(replay_manifest_path_for_entry(dir, e.file))));
     o.set("meta", JValue::string(wide_to_utf8(e.meta.meta_path)));
     o.set("meta_exists", JValue::boolean(e.meta.has_meta_file));
-    o.set("offline_present", JValue::boolean(offline_present));
-    o.set("in_game", JValue::boolean(offline_present));
+    o.set("offline_ready", JValue::boolean(offline_present));
     o.set("tags", string_array(t.tags));
     o.set("primary_tag", JValue::string(t.primary));
     JValue av = JValue::make_object();
@@ -1036,8 +1035,7 @@ JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const
     av.set("offline", JValue::boolean(t.offline));
     av.set("partial", JValue::boolean(t.partial));
     av.set("expired", JValue::boolean(t.expired));
-    av.set("in_game", JValue::boolean(t.in_game));
-    av.set("library_only", JValue::boolean(t.library_only));
+    av.set("offline_ready", JValue::boolean(t.offline_ready));
     av.set("offline_present", JValue::boolean(offline_present));
     av.set("live_only", JValue::boolean(false));
     o.set("availability", std::move(av));
@@ -1183,12 +1181,23 @@ int cli_delete_replay(const CliArgs& a) {
         cli_err(L"[delete-replay] replay not found in " + dir + L": " + match_arg + L"\n");
         return 2;
     }
-    std::string err;
-    bool ok = delete_replay_entry(dir, ef, &err);
-    cli_out(L"[delete-replay] " + std::wstring(ok ? L"ok" : L"FAILED") + L" file=" + ef.name +
-            (err.empty() ? L"" : L" error=" + utf8_to_wide(err)) + L"\n");
-    if (!ok) cli_err(L"[delete-replay] error: " + utf8_to_wide(err) + L"\n");
-    return ok ? 0 : 1;
+    ReplayMeta m;
+    std::string lerr;
+    load_replay_meta(dir, ef, m, false, &lerr);
+    std::string mid = !m.match_id.empty() ? m.match_id : ef.match_id;
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    bool allow = a.has(L"--allow-running") || a.has(L"--server-stopped");
+    DeleteDemoResult dr = delete_library_demo(state, dir, ef, mid, allow);
+    if (dr.ok) {
+        cli_out(L"[delete-replay] ok file=" + ef.name +
+                (ef.partial ? L" partial=1" : (dr.store_removed ? L" offline_store_removed=" + std::to_wstring(dr.store_entries_removed) : L" offline_store_removed=0")) +
+                (dr.warning.empty() ? L"" : L" warning=" + utf8_to_wide(dr.warning)) + L"\n");
+    } else {
+        cli_err(L"[delete-replay] error: " + utf8_to_wide(dr.error) + L"\n");
+        return dr.refused_running ? 3 : 1;
+    }
+    return 0;
 }
 
 int cli_add_demo(const CliArgs& a) {

@@ -61,7 +61,7 @@ iris-Setup-<version>.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.e
 | --- | --- |
 | 🎮 **Play** | Play offline with bots and custom games |
 | 📡 **Live Game** | Find and harvest replays from live OpenWatch servers |
-| 📚 **Replays** | Your Replay Library: view, rename, add, export, delete |
+| 📚 **Replays** | Your Replay Library: view, add, export, delete; Settings for automation & tools |
 
 ---
 
@@ -93,6 +93,8 @@ iris-Setup-<version>.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.e
 
 ## 📚 Replay Library (Replays tab)
 
+The **Replays** tab has two sub-tabs: **Library** and **Settings**.
+
 - **One folder per demo:** `data\replays\<match-id>\` (`replay.prp` + `meta.json` + `manifest.json` when available + optional `raw\`). Partials live beside the complete replay as `replay.partial.prp` / `meta.partial.json` and never overwrite it.
 - Old flat files auto-upgrade on the first scan — nothing is lost, conflicts are left in place and logged. ✅
 
@@ -100,25 +102,31 @@ iris-Setup-<version>.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.e
 
 | Tag | Meaning |
 | --- | --- |
-| `LIVE` | A verified live scan row not saved yet (virtual until you **Harvest Replay**) |
-| `OFFLINE` | In your library, with no available live link (includes `EXPIRED`/`PARTIAL`) |
-| `LIVE + OFFLINE` | In your library **and** its live server link still works |
-| `IN GAME` | Also in the offline OpenWatch store (shows in Career → Replays) |
-| `LIBRARY ONLY` | In your library, not added to the offline game store |
-| `PARTIAL` | Incomplete capture (read-only; your complete copy is safe) |
-| `EXPIRED` | Live link is gone (404 on **Check Live**) |
+| `LIVE` | From a live server (a live-only row is a preview until you **Harvest Replay**) |
+| `OFFLINE` | Saved locally in your iris library (includes `EXPIRED`/`PARTIAL`) |
+| `LIVE + OFFLINE` | Saved in your library **and** the live server link still works |
+| `PARTIAL` | Warning: incomplete capture (read-only; your complete copy is safe) |
+| `EXPIRED` | Warning: live link is gone (404 on **Check Live**) |
 
-Use the filter chips: **All · Live · Live + Offline · Offline · In Game** (In Game = in the offline store; Offline = everything in your library).
+Use the filter chips: **All · Live · Offline · Live + Offline**
 
-### ✏️ Things you can do
+💡 **Offline copies are automatic.** Behind the scenes your replays still have three places (live server, iris library, offline OpenWatch store), but you only see **Live** / **Offline** tags. Complete library demos are copied into the Play Offline store automatically, so they show up in **Career → Replays** in game — no extra buttons to click.
 
-- **Rename / change date:** click **Name** or **Happened** in the details pane → **Save Details**
-- **Add Demo…** (or drag/drop a `.prp` or demo folder): copies into your library. Tick **Also add to Offline Game** to make it show in game too. Same file again = skipped safely; different file with the same match id = refused (nothing overwritten).
-- **Add to Offline Game / Remove from Offline Game:** Remove asks first; both need OpenWatch closed, and a restart to see changes in **Career → Replays**.
-- **Export Bundle…**: makes a friendly share folder `<Name>\<Name>.prp` + `meta.json` for complete library replays (live-only/partial rows can't be exported; live link info is cleared from the bundle).
+### ✏️ Things you can do (Library)
+
+- **Rename / change date:** click **Name** or **Date** in the details pane → **Save Details**
+- **Add Demo…** (or drag/drop a `.prp` or demo folder): opens a small dialog with **Add .prp Files…** (modern Windows Explorer-style multi-select picker) and **Add Demo Folder…** (modern Explorer-style folder picker). Copies into your library; complete demos auto-sync to the offline store so they show in game too. Same file again = skipped safely; different file with the same match id = refused (nothing overwritten).
+- **Export Bundle…**: opens a modern Windows Explorer-style folder picker and makes a friendly share folder `<Name>\<Name>.prp` + `meta.json` for complete library replays (live-only/partial rows can't be exported; live link info is cleared from the bundle).
 - **Check Live 🔄:** re-checks a live replay (404 → `EXPIRED`; network errors keep the last state)
-- **Delete Library Copy 🗑️** (partials: **Delete Partial**): removes only your library copy (offline copies elsewhere are untouched)
-- **Play in Editor 🎬:** opens the replay in your editor (set `editor_exe` in `config.json` first; complete library replays only)
+- **Delete Library Copy 🗑️:** removes your library copy **and** its offline-store copy (when Play Offline/server is stopped; otherwise it asks you to close Play Offline first). Partials use **Delete Partial** (keeps your complete copy).
+- **Play in Editor 🎬:** opens the replay in your editor (set `editor_exe` in `config.json` first; complete library replays only) — in **Settings → Play & Tools**
+
+### ⚙️ Settings sub-tab
+
+- **Automation & Capture:** **Auto-harvest local replays**, **Auto-monitor live capture**, **Capture Replay**, **Harvest Local**
+- **Play & Tools:** **Open Replays Folder**, **Play in Editor**, **Sync Library to Offline Game Now** (manually re-run the automatic library → Play Offline store sync; close Play Offline first)
+- **Status & Log:** last harvest/capture/sync results and log paths
+- Complete demos sync automatically before **Play Offline** starts (and after adding/harvesting while the server is stopped). Partials are skipped, and store entries that aren't in your library are kept.
 
 💡 Live-only rows are just previews from verified scan results — nothing is saved to disk until **Harvest Replay** succeeds. Old flat `data\replays` files auto-upgrade on first scan; moved entries are logged to `data\replays\migration.log`.
 
@@ -127,7 +135,7 @@ Use the filter chips: **All · Live · Live + Offline · Offline · In Game** (I
 ## ❓ FAQ / Troubleshooting
 
 **My replay isn't showing up in game?**
-Open **Career → Replays**. If you just added/removed an offline copy, restart OpenWatch first. For live replays, run **Scan Live Game** again.
+Open **Career → Replays**. Complete library demos sync into the Play Offline store automatically when Play Offline starts. If Play Offline is still running, close it (or stop the server) and start it again. For live replays, run **Scan Live Game** again.
 
 **The game feels laggy or weird?**
 Close the game before updating iris or changing files. iris only scans game memory when you click **Scan Live Game**.
@@ -155,7 +163,7 @@ Yep! Run `iris.exe --help`, or see [docs/LAUNCHER.md](docs/LAUNCHER.md).
 | Doc | What's inside |
 | --- | --- |
 | [docs/INSTALL.md](docs/INSTALL.md) | Full install, portable, build steps, isolation checklist |
-| [docs/LIBRARY.md](docs/LIBRARY.md) | Replay Library: locations, tags, Add Demo, Export Bundle, CLI |
+| [docs/LIBRARY.md](docs/LIBRARY.md) | Replay Library: tags/filters, auto-sync, Settings, Add Demo, Export Bundle, CLI |
 | [docs/LAUNCHER.md](docs/LAUNCHER.md) | Every tab, button, config key, and CLI flag |
 | [docs/OVERLAY.md](docs/OVERLAY.md) | The in-game editor overlay (Insert menu) |
 | [docs/REPLAY_IMPORT.md](docs/REPLAY_IMPORT.md) | Offline replay store + importer details |

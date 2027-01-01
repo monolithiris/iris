@@ -6,6 +6,7 @@
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <windowsx.h>
 #ifdef small
 #undef small
@@ -106,7 +107,6 @@ enum {
     ACT_LIVE_HARVEST,
     ACT_LIVE_ITEM_BASE = 1000,
     ACT_REPLAYS_HARVEST,
-    ACT_REPLAYS_IMPORT,
     ACT_REPLAYS_EDITOR,
     ACT_REPLAYS_CAPTURE,
     ACT_REPLAYS_ADD_DEMO,
@@ -114,7 +114,9 @@ enum {
     ACT_REPLAYS_EXPORT_BUNDLE,
     ACT_REPLAYS_CHECK_LIVE,
     ACT_REPLAYS_HARVEST_SELECTED,
-    ACT_REPLAYS_REMOVE_OFFLINE,
+    ACT_REPLAYS_SUBTAB_LIBRARY,
+    ACT_REPLAYS_SUBTAB_SETTINGS,
+    ACT_REPLAYS_SYNC_OFFLINE,
     ACT_REPLAYS_ITEM_BASE = 2000,
     ACT_TOGGLE_AUTO_MONITOR = 3001,
     ACT_TOGGLE_AUTO_HARVEST,
@@ -124,9 +126,6 @@ enum {
     ACT_DELETE_REPLAY,
     ACT_DELETE_CANCEL,
     ACT_DELETE_CONFIRM,
-    ACT_REMOVE_OFFLINE_CANCEL,
-    ACT_REMOVE_OFFLINE_CONFIRM,
-    ACT_ADD_DEMO_TOGGLE_IMPORT,
     ACT_ADD_DEMO_FILES,
     ACT_ADD_DEMO_FOLDER,
     ACT_ADD_DEMO_CANCEL,
@@ -166,7 +165,7 @@ struct ReplayRow {
 };
 
 struct WorkerOutcome {
-    int op = 0;  // 1 controller scan, 2 capture, 3 offline add, 4 prep, 5 local harvest, 6 live scan, 7 strict harvest, 8 check live, 9 add demo
+    int op = 0;  // 1 controller scan, 2 capture, 4 prep, 5 local harvest, 6 live scan, 7 strict harvest, 8 check live, 9 add demo
     bool scan_performed = false;
     bool game_present = false;
     DWORD pid = 0;
@@ -201,9 +200,6 @@ struct WorkerOutcome {
     std::string check_live_match;
     std::wstring check_live_key;
     std::wstring check_live_root;
-    bool has_offline_add = false;
-    AddOfflineResult offline_add;
-    std::string offline_match;
     bool has_add_demo = false;
     std::vector<AddDemoResult> add_demo_results;
     std::wstring message;
@@ -351,13 +347,11 @@ struct App {
     std::vector<ReplayEntry> replays;
     std::vector<ReplayRow> rows;
     std::set<std::string> offlineStoreMatches;
-    int filterCounts[5] = {0, 0, 0, 0, 0};
-    int replaysFilter = 0;  // 0 All, 1 Live, 2 Live+Offline, 3 Offline, 4 In Game
-    int exportSel = -1;     // index into rows
-    bool confirmRemoveOffline = false;
-    std::string confirmRemoveMatch;
+    int filterCounts[4] = {0, 0, 0, 0};
+    int replaysFilter = 0;   // 0 All, 1 Live, 2 Offline, 3 Live + Offline
+    int replaysSubTab = 0;   // 0 Library, 1 Settings
+    int exportSel = -1;      // index into rows
     bool addDemoModal = false;
-    bool addDemoImport = false;
     bool pendingHarvestFromReplays = false;
     std::wstring pendingHarvestKey;
     std::wstring checkLiveRoot;
@@ -432,6 +426,59 @@ std::wstring editor_exe_path(App* app) { return resolve_path(app->base, app->cfg
 std::wstring export_dir_path(App* app) { return effective_export_dir(app->base, app->cfg); }
 
 std::wstring state_dir_path(App* app) { return join_path(app->base, L"state"); }
+
+// Server-running checks for library <-> offline store sync/delete.
+// Cached variant avoids a process snapshot per paint; full variant is used for actions.
+bool offline_server_running_cached(App* app) {
+    if (app->childRunning) return true;
+    if (!app->extOpenwatchProcs.empty()) return true;
+    std::wstring admin = join_path(join_path(state_dir_path(app), L"local"), L"admin.json");
+    return file_exists(admin);
+}
+bool offline_server_running_ui(App* app) {
+    if (offline_server_running_cached(app)) return true;
+    return offline_store_server_running(state_dir_path(app));
+}
+
+void refresh_file_list(App* app, const std::wstring& select_key, bool reset_edit);
+
+// Auto-sync library demos into the offline OpenWatch store. manual=true is the
+// Settings button (explicit status); manual=false is silent best-effort after
+// Add Demo/Harvest/Capture and appends a short note when demos were added.
+SyncOfflineResult sync_offline_now(App* app, bool manual) {
+    SyncOfflineResult sr = sync_library_to_offline_store(app->base, app->cfg, state_dir_path(app),
+                                                         export_dir_path(app), true, app->cfg.account);
+    if (manual) {
+        if (sr.skipped_running) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Sync skipped: Play Offline/OpenWatch is running — close it first.";
+        } else if (sr.failed > 0) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Sync: " + std::to_wstring(sr.added) + L" added, " + std::to_wstring(sr.failed) +
+                                L" failed" + (sr.error.empty() ? L"" : L" — " + truncate_text(utf8_to_wide(sr.error), 150));
+        } else if (sr.added > 0) {
+            app->statusImportKind = 1;
+            app->statusImport = L"Synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline store" +
+                                (sr.already ? L" (" + std::to_wstring(sr.already) + L" already present)" : L"") + L".";
+        } else {
+            app->statusImportKind = 1;
+            app->statusImport = L"Play Offline store is up to date (" + std::to_wstring(sr.already) +
+                                L" already present" +
+                                (sr.skipped_partial ? L", " + std::to_wstring(sr.skipped_partial) + L" partial skipped" : L"") +
+                                L").";
+        }
+        refresh_file_list(app, L"", false);
+    } else if (sr.added > 0) {
+        std::wstring note = L"synced " + std::to_wstring(sr.added) + L" to Play Offline";
+        if (app->statusImport.empty()) {
+            app->statusImportKind = 1;
+            app->statusImport = L"Library " + note + L".";
+        } else {
+            app->statusImport += L" · " + note;
+        }
+    }
+    return sr;
+}
 
 bool export_saved(App* app, const std::string& match_id) {
     std::string want = lower_s(match_id);
@@ -668,26 +715,19 @@ void rebuild_rows(App* app) {
         r.key = L"live:" + utf8_to_wide(id);
         all.push_back(std::move(r));
     }
-    int counts[5] = {0, 0, 0, 0, 0};
+    // Filter counts: All = library + verified live-only; Live = any live tag;
+    // Offline = all library entries; Live + Offline = library entries with live origin.
+    int counts[4] = {0, 0, 0, 0};
     for (const auto& r : all) {
         ++counts[0];
         if (r.tags.live) ++counts[1];
-        if (r.tags.live && r.tags.offline) ++counts[2];
-        if (r.tags.offline) ++counts[3];
-        if (r.tags.in_game) ++counts[4];
+        if (r.tags.offline) ++counts[2];
+        if (r.tags.live && r.tags.offline) ++counts[3];
     }
-    for (int i = 0; i < 5; ++i) app->filterCounts[i] = counts[i];
+    for (int i = 0; i < 4; ++i) app->filterCounts[i] = counts[i];
     app->rows.clear();
     for (auto& r : all) {
-        bool keep = true;
-        switch (app->replaysFilter) {
-            case 1: keep = r.tags.live; break;
-            case 2: keep = r.tags.live && r.tags.offline; break;
-            case 3: keep = r.tags.offline; break;
-            case 4: keep = r.tags.in_game; break;
-            default: break;
-        }
-        if (keep) app->rows.push_back(std::move(r));
+        if (availability_matches_filter(r.tags, app->replaysFilter)) app->rows.push_back(std::move(r));
     }
     if (app->exportSel >= (int)app->rows.size()) app->exportSel = app->rows.empty() ? -1 : (int)app->rows.size() - 1;
 }
@@ -906,44 +946,41 @@ void perform_delete_selected(App* app) {
     ExportFile ef = row.entry.file;
     std::wstring nm = row.entry.meta.display_name;
     bool was_partial = ef.partial;
-    std::string derr;
-    bool ok = delete_replay_entry(export_dir_path(app), ef, &derr);
-    app->activeEdit = 0;
-    refresh_file_list(app);
-    app->statusImportKind = ok ? 1 : 2;
-    app->statusImport = ok ? (was_partial ? (L"Deleted partial \"" + nm + L"\" — complete copy kept if present.")
-                                          : (L"Deleted library copy \"" + nm + L"\" (" + ef.name + L")."))
-                           : (L"Delete failed: " + utf8_to_wide(derr));
-    app->detailsStatus = ok ? (was_partial ? L"Partial deleted." : L"Library copy deleted.")
-                            : (L"Delete failed: " + utf8_to_wide(derr));
-    app->detailsStatusKind = ok ? 1 : 2;
-    app->focusAct = 0;
-    app->focusParam = 0;
-    refresh_ui(app);
-}
-
-void perform_remove_offline(App* app) {
-    app->confirmRemoveOffline = false;
-    if (app->exportSel < 0 || (size_t)app->exportSel >= app->rows.size()) return;
-    const ReplayRow& row = app->rows[(size_t)app->exportSel];
-    if (row.live_only) return;
-    std::string mid = row.entry.meta.match_id;
-    std::wstring nm = row.entry.meta.display_name;
-    RemoveOfflineResult rr = remove_from_offline_store(state_dir_path(app), mid, true);
-    if (rr.ok) {
-        app->detailsStatus = L"Removed \"" + nm + L"\" from Offline Game (library copy kept).";
-        app->detailsStatusKind = 1;
-        app->statusImportKind = 1;
-        app->statusImport = L"Removed from Offline Game: " + nm + L" (library copy kept).";
-    } else {
-        app->detailsStatus = L"Remove from Offline Game failed: " + utf8_to_wide(rr.error);
+    if (!was_partial && offline_server_running_ui(app)) {
+        app->detailsStatus = L"Delete refused: close Play Offline/game first.";
         app->detailsStatusKind = 2;
         app->statusImportKind = 2;
-        app->statusImport = app->detailsStatus;
+        app->statusImport = L"Delete refused: close Play Offline/game first so its Play Offline copy can be removed too.";
+        refresh_ui(app);
+        return;
+    }
+    DeleteDemoResult dr = delete_library_demo(state_dir_path(app), export_dir_path(app), ef, row.entry.meta.match_id, false);
+    app->activeEdit = 0;
+    refresh_file_list(app);
+    if (dr.ok) {
+        if (!dr.warning.empty()) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Deleted library copy \"" + nm + L"\", but Play Offline cleanup failed: " +
+                                utf8_to_wide(dr.warning);
+            app->detailsStatus = app->statusImport;
+            app->detailsStatusKind = 2;
+        } else {
+            app->statusImportKind = 1;
+            app->statusImport = was_partial ? (L"Deleted partial \"" + nm + L"\" — complete copy kept if present.")
+                                            : (L"Deleted library copy \"" + nm + L"\"" +
+                                               (dr.store_removed ? L" and its Play Offline copy." : L"."));
+            app->detailsStatus = was_partial ? L"Partial deleted." : L"Library copy deleted.";
+            app->detailsStatusKind = 1;
+        }
+    } else {
+        app->statusImportKind = 2;
+        app->statusImport = dr.refused_running ? L"Delete refused: close Play Offline/game first."
+                                               : (L"Delete failed: " + utf8_to_wide(dr.error));
+        app->detailsStatus = app->statusImport;
+        app->detailsStatusKind = 2;
     }
     app->focusAct = 0;
     app->focusParam = 0;
-    refresh_file_list(app, row.key, false);
     refresh_ui(app);
 }
 
@@ -1574,30 +1611,6 @@ void start_add_demo_worker(App* app, const std::vector<std::wstring>& paths, boo
     });
 }
 
-void start_import_worker(App* app, const std::wstring& prp_path, const std::string& match_id) {
-    if (app->busy.exchange(true)) return;
-    if (app->worker.joinable()) app->worker.join();
-    app->workerOp = 3;
-    app->cancel.store(false);
-    {
-        std::lock_guard<std::mutex> lk(app->mu);
-        app->progressText.clear();
-    }
-    ensure_anim_timer(app);
-    std::wstring base = app->base;
-    Config cfg = app->cfg;
-    std::wstring state = state_dir_path(app);
-    std::wstring account = cfg.account;
-    app->worker = std::thread([app, prp_path, match_id, base, cfg, state, account]() {
-        WorkerOutcome o;
-        o.op = 3;
-        o.has_offline_add = true;
-        o.offline_match = match_id;
-        o.offline_add = add_to_offline_store(base, cfg, state, prp_path, match_id, account, true, false);
-        finish_worker(app, std::move(o));
-    });
-}
-
 void start_play_prep_worker(App* app) {
     if (app->busy.exchange(true)) return;
     if (app->worker.joinable()) app->worker.join();
@@ -1689,6 +1702,8 @@ void on_play_offline(App* app) {
         refresh_ui(app);
         return;
     }
+    // Sync complete library demos into the offline store before the server starts.
+    SyncOfflineResult sr = sync_library_to_offline_store(app->base, app->cfg, state, export_dir_path(app), true, app->cfg.account);
     std::wstring err;
     if (!start_openwatch_child(app, err)) {
         app->footer_note = L"Play Offline failed";
@@ -1697,8 +1712,11 @@ void on_play_offline(App* app) {
         return;
     }
     app->footer_note.clear();
-    notice(1, L"OpenWatch started (PID " + std::to_wstring(app->childPid) + L") — waiting for the game…");
+    std::wstring started = L"OpenWatch started (PID " + std::to_wstring(app->childPid) + L") — waiting for the game…";
+    if (sr.added > 0) started += L" · synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline";
+    notice(1, started);
     start_overlay_injector(app);
+    refresh_file_list(app, L"", false);
     refresh_ui(app);
 }
 
@@ -1763,107 +1781,97 @@ void play_in_editor(App* app) {
     ShellExecuteW(app->hwnd, L"open", exe.c_str(), params.c_str(), app->base.c_str(), SW_SHOWNORMAL);
 }
 
-void on_import_clicked(App* app) {
-    if (app->busy.load()) return;
-    const ReplayRow* row = selected_row(app);
-    if (!row || row->live_only || row->entry.file.partial) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add to Offline Game: select a complete library replay first.";
-        refresh_ui(app);
-        return;
-    }
-    if (row->offline_present) {
-        app->statusImportKind = 0;
-        app->statusImport = L"Already in Offline Game: " + row->entry.meta.display_name;
-        refresh_ui(app);
-        return;
-    }
-    if (app->childRunning) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add to Offline Game: stop the offline server first (OpenWatch is running in iris).";
-        refresh_ui(app);
-        return;
-    }
-    auto owp = find_processes(L"openwatch.exe");
-    if (!owp.empty()) {
-        app->footer_note = L"Offline import refused: openwatch.exe running";
-        app->statusImportKind = 2;
-        app->statusImport = L"Add to Offline Game refused: openwatch.exe is running (PID " + std::to_wstring(owp[0]) +
-                            L"). Stop it before changing the offline game store.";
-        refresh_ui(app);
-        return;
-    }
-    std::wstring prp = row->entry.file.full_path;
-    std::string mid = row->entry.meta.match_id;
-    std::wstring key = row->key;
-    if (!file_exists(prp)) {
-        app->statusImportKind = 2;
-        app->statusImport = L"Add to Offline Game: replay file missing.";
-        refresh_ui(app);
-        return;
-    }
-    app->footer_note.clear();
-    app->statusImportKind = 0;
-    app->statusImport = L"Adding \"" + row->entry.meta.display_name + L"\" to Offline Game (native importer)…";
-    app->detailsStatus = app->statusImport;
-    app->detailsStatusKind = 0;
-    (void)key;
-    start_import_worker(app, prp, mid);
-    refresh_ui(app);
-}
-
 void open_in_explorer_select(const std::wstring& path) {
     std::wstring params = L"/select,\"" + path + L"\"";
     ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+// ---- Modern Explorer-style Common Item Dialogs (IFileOpenDialog COM) --------
+// OleInitialize/CoUninitialize bracket every dialog; cancellation returns empty
+// results and is treated as a graceful no-op by callers.
+struct ComDialogScope {
+    bool uninit = false;
+    ComDialogScope() {
+        HRESULT hr = OleInitialize(nullptr);
+        if (SUCCEEDED(hr)) {
+            uninit = true;
+        } else if (hr == RPC_E_CHANGED_MODE) {
+            // Already initialized on this thread with another model; dialogs still work.
+        }
+    }
+    ~ComDialogScope() {
+        if (uninit) OleUninitialize();
+    }
+};
+
 std::vector<std::wstring> pick_demo_files(App* app) {
     std::vector<std::wstring> out;
-    std::vector<wchar_t> buf(65536, L'\0');
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = app->hwnd;
-    ofn.lpstrFilter = L"Replay files (*.prp)\0*.prp\0All files (*.*)\0*.*\0";
-    ofn.nFilterIndex = 1;
-    ofn.lpstrFile = buf.data();
-    ofn.nMaxFile = (DWORD)buf.size();
-    ofn.lpstrTitle = L"Add Demo — choose .prp file(s)";
-    ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
-    if (!GetOpenFileNameW(&ofn)) return out;
-    const wchar_t* p = buf.data();
-    std::wstring dir = p;
-    p += dir.size() + 1;
-    if (*p == L'\0') {
-        out.push_back(dir);
-        return out;
-    }
-    while (*p) {
-        std::wstring fn = p;
-        p += fn.size() + 1;
-        out.push_back(join_path(dir, fn));
+    ComDialogScope com;
+    IFileOpenDialog* dlg = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg));
+    if (SUCCEEDED(hr) && dlg) {
+        DWORD opts = 0;
+        if (SUCCEEDED(dlg->GetOptions(&opts)))
+            dlg->SetOptions(opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM |
+                            FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        dlg->SetTitle(L"Choose replay .prp files");
+        COMDLG_FILTERSPEC types[] = {{L"Replay files (*.prp)", L"*.prp"}, {L"All files (*.*)", L"*.*"}};
+        dlg->SetFileTypes(ARRAYSIZE(types), types);
+        dlg->SetFileTypeIndex(1);
+        dlg->SetDefaultExtension(L"prp");
+        hr = dlg->Show(app->hwnd);
+        if (SUCCEEDED(hr)) {
+            IShellItemArray* items = nullptr;
+            if (SUCCEEDED(dlg->GetResults(&items)) && items) {
+                DWORD count = 0;
+                if (SUCCEEDED(items->GetCount(&count))) {
+                    for (DWORD i = 0; i < count; ++i) {
+                        IShellItem* item = nullptr;
+                        if (FAILED(items->GetItemAt(i, &item)) || !item) continue;
+                        PWSTR path = nullptr;
+                        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                            out.push_back(path);
+                            CoTaskMemFree(path);
+                        }
+                        item->Release();
+                    }
+                }
+                items->Release();
+            }
+        }
+        dlg->Release();
     }
     return out;
 }
 
 std::wstring pick_folder_dialog(App* app, const wchar_t* title) {
     std::wstring out;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    bool uninit = SUCCEEDED(hr);
-    BROWSEINFOW bi{};
-    bi.hwndOwner = app->hwnd;
-    bi.lpszTitle = title;
-    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
-    if (idl) {
-        wchar_t path[MAX_PATH * 2]{};
-        if (SHGetPathFromIDListW(idl, path)) out = path;
-        CoTaskMemFree(idl);
+    ComDialogScope com;
+    IFileOpenDialog* dlg = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg));
+    if (SUCCEEDED(hr) && dlg) {
+        DWORD opts = 0;
+        if (SUCCEEDED(dlg->GetOptions(&opts)))
+            dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        if (title && *title) dlg->SetTitle(title);
+        hr = dlg->Show(app->hwnd);
+        if (SUCCEEDED(hr)) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&item)) && item) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                    out = path;
+                    CoTaskMemFree(path);
+                }
+                item->Release();
+            }
+        }
+        dlg->Release();
     }
-    if (uninit) CoUninitialize();
     return out;
 }
 
-void on_add_demo_paths(App* app, std::vector<std::wstring> paths, bool import_offline) {
+void on_add_demo_paths(App* app, std::vector<std::wstring> paths) {
     if (app->busy.load()) return;
     std::vector<std::wstring> filtered;
     for (auto& p : paths) {
@@ -1879,19 +1887,8 @@ void on_add_demo_paths(App* app, std::vector<std::wstring> paths, bool import_of
         refresh_ui(app);
         return;
     }
-    if (import_offline) {
-        if (app->childRunning || !find_processes(L"openwatch.exe").empty()) {
-            app->statusImportKind = 2;
-            app->statusImport = L"Add Demo refused: stop OpenWatch before adding to Offline Game "
-                                L"(or uncheck \"Also add to Offline Game\").";
-            app->detailsStatus = app->statusImport;
-            app->detailsStatusKind = 2;
-            refresh_ui(app);
-            return;
-        }
-    }
     app->footer_note.clear();
-    start_add_demo_worker(app, filtered, import_offline, true);
+    start_add_demo_worker(app, filtered, false, false);
 }
 
 void on_export_bundle_clicked(App* app) {
@@ -1904,7 +1901,7 @@ void on_export_bundle_clicked(App* app) {
         return;
     }
     ReplayRow copy = *row;
-    std::wstring dest = pick_folder_dialog(app, L"Export Bundle — choose destination folder");
+    std::wstring dest = pick_folder_dialog(app, L"Choose folder to export bundle into");
     if (dest.empty()) return;
     ExportBundleResult br = export_replay_bundle(export_dir_path(app), copy.entry.file, dest);
     if (br.ok) {
@@ -2232,6 +2229,10 @@ void on_worker_done(App* app) {
                                      L" chunks, " + fmt_w(L"%.2f s", r.elapsed_s) + L").";
                 app->detailsStatusKind = 1;
             }
+            if (!offline_server_running_ui(app)) {
+                sync_offline_now(app, false);
+                refresh_file_list(app, utf8_to_wide(r.prp_file), false);
+            }
         } else if (r.cancelled) {
             if (!from_rep) {
                 app->liveHarvestKind = 4;
@@ -2303,59 +2304,38 @@ void on_worker_done(App* app) {
         app->statusImportKind = stKind;
         app->statusImport = msg;
     }
-    if (o.has_offline_add) {
-        const AddOfflineResult& ar = o.offline_add;
-        std::wstring msg;
-        int kind = 0;
-        if (ar.ok) {
-            app->footer_note.clear();
-            msg = (ar.already ? L"Already in Offline Game: " : L"Added to Offline Game: ") +
-                  utf8_to_wide(o.offline_match);
-            kind = 1;
-        } else {
-            msg = L"Add to Offline Game FAILED: " + utf8_to_wide(ar.error);
-            kind = 2;
-        }
-        refresh_file_list(app);
-        app->statusImportKind = kind;
-        app->statusImport = msg;
-        app->detailsStatus = msg;
-        app->detailsStatusKind = kind;
-    }
     if (o.has_add_demo) {
-        int okc = 0, dup = 0, failc = 0, imp = 0, impfail = 0;
+        int okc = 0, dup = 0, failc = 0;
         std::wstring first_ok_key;
         std::wstring first_err;
         for (const auto& res : o.add_demo_results) {
             if (res.ok) {
                 ++okc;
                 if (res.duplicate) ++dup;
-                if (res.import_requested) {
-                    if (res.imported) ++imp;
-                    else ++impfail;
-                }
                 if (first_ok_key.empty()) first_ok_key = res.library_rel;
-                if (res.import_requested && !res.imported && first_err.empty())
-                    first_err = L"offline import: " + utf8_to_wide(res.import_error) + L" (" +
-                                utf8_to_wide(res.match_id) + L")";
             } else {
                 ++failc;
                 if (first_err.empty())
                     first_err = file_name(res.source_path) + L": " + utf8_to_wide(res.error);
             }
         }
-        refresh_file_list(app, first_ok_key);
         std::wstring msg = L"Add Demo: " + std::to_wstring(okc) + L" added/kept";
         if (dup) msg += L" · " + std::to_wstring(dup) + L" identical duplicate(s)";
-        if (imp) msg += L" · " + std::to_wstring(imp) + L" added to Offline Game";
-        if (failc || impfail) {
-            msg += L" · " + std::to_wstring(failc + impfail) + L" failed";
+        if (failc) {
+            msg += L" · " + std::to_wstring(failc) + L" failed";
             if (!first_err.empty()) msg += L" — " + first_err;
         }
-        app->statusImportKind = (failc || impfail) ? 2 : 1;
+        app->statusImportKind = failc ? 2 : 1;
         app->statusImport = msg;
         app->detailsStatus = msg;
-        app->detailsStatusKind = (failc || impfail) ? 2 : 1;
+        app->detailsStatusKind = failc ? 2 : 1;
+        if (okc > 0 && !offline_server_running_ui(app)) {
+            sync_offline_now(app, false);
+            app->detailsStatus = app->statusImport;
+            refresh_file_list(app, first_ok_key, false);
+        } else {
+            refresh_file_list(app, first_ok_key);
+        }
     }
     if (o.has_harvest) {
         const HarvestSummary& hs = o.harvest;
@@ -2377,7 +2357,14 @@ void on_worker_done(App* app) {
                 }
             }
             app->statusHarvest = s;
-            if (hs.exported + hs.updated > 0) refresh_file_list(app);
+            if (hs.exported + hs.updated > 0) {
+                refresh_file_list(app);
+                if (!offline_server_running_ui(app)) {
+                    sync_offline_now(app, false);
+                    refresh_file_list(app);
+                    app->detailsStatus = app->statusImport;
+                }
+            }
         }
     }
     if (o.has_capture) {
@@ -2399,6 +2386,10 @@ void on_worker_done(App* app) {
         app->autoComplete = cr.complete;
         app->autoLastAttempt = GetTickCount64();
         refresh_file_list(app, cr.prp_file.empty() ? L"" : utf8_to_wide(cr.prp_file));
+        if (cr.ok && !offline_server_running_ui(app)) {
+            sync_offline_now(app, false);
+            refresh_file_list(app, cr.prp_file.empty() ? L"" : utf8_to_wide(cr.prp_file), false);
+        }
     } else if (o.op == 2) {
         if (!o.message.empty())
             app->statusCapture = L"Capture: " + o.message;
@@ -2450,6 +2441,11 @@ void on_worker_done(App* app) {
                 app->statusImport = app->footer_note;
                 refresh_ui(app);
             } else {
+                // Sync library demos into the offline store before OpenWatch starts (server stopped).
+                SyncOfflineResult sr = sync_library_to_offline_store(app->base, app->cfg, state_dir_path(app),
+                                                                     export_dir_path(app), true, app->cfg.account);
+                std::wstring sync_note = sr.added > 0 ? (L" · synced " + std::to_wstring(sr.added) + L" demo(s) to Play Offline")
+                                                      : L"";
                 std::wstring serr;
                 if (!start_openwatch_child(app, serr)) {
                     app->footer_note = L"Play Offline failed";
@@ -2459,8 +2455,9 @@ void on_worker_done(App* app) {
                 } else {
                     app->statusImportKind = 1;
                     app->statusImport = L"First-run preparation complete — OpenWatch started (PID " +
-                                        std::to_wstring(app->childPid) + L")";
+                                        std::to_wstring(app->childPid) + L")" + sync_note;
                     start_overlay_injector(app);
+                    refresh_file_list(app, L"", false);
                     refresh_ui(app);
                 }
             }
@@ -2534,31 +2531,14 @@ void activate(App* app, int act, int param) {
         }
         return;
     }
-    if (app->confirmRemoveOffline) {
-        if (act == ACT_REMOVE_OFFLINE_CANCEL) {
-            app->confirmRemoveOffline = false;
-            app->focusAct = 0;
-            app->focusParam = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-        } else if (act == ACT_REMOVE_OFFLINE_CONFIRM) {
-            perform_remove_offline(app);
-        }
-        return;
-    }
     if (app->addDemoModal) {
         switch (act) {
-            case ACT_ADD_DEMO_TOGGLE_IMPORT:
-                app->addDemoImport = !app->addDemoImport;
-                app->focusAct = ACT_ADD_DEMO_TOGGLE_IMPORT;
-                app->focusParam = 0;
-                InvalidateRect(app->hwnd, nullptr, FALSE);
-                break;
             case ACT_ADD_DEMO_FILES: {
                 app->addDemoModal = false;
                 app->focusAct = 0;
                 app->focusParam = 0;
                 std::vector<std::wstring> files = pick_demo_files(app);
-                if (!files.empty()) on_add_demo_paths(app, files, app->addDemoImport);
+                if (!files.empty()) on_add_demo_paths(app, files);
                 else InvalidateRect(app->hwnd, nullptr, FALSE);
                 break;
             }
@@ -2566,11 +2546,11 @@ void activate(App* app, int act, int param) {
                 app->addDemoModal = false;
                 app->focusAct = 0;
                 app->focusParam = 0;
-                std::wstring folder = pick_folder_dialog(app, L"Add Demo — choose a demo folder");
+                std::wstring folder = pick_folder_dialog(app, L"Choose demo folder");
                 if (!folder.empty()) {
                     std::vector<std::wstring> paths;
                     paths.push_back(folder);
-                    on_add_demo_paths(app, paths, app->addDemoImport);
+                    on_add_demo_paths(app, paths);
                 } else {
                     InvalidateRect(app->hwnd, nullptr, FALSE);
                 }
@@ -2662,9 +2642,35 @@ void activate(App* app, int act, int param) {
             }
             on_harvest_clicked(app);
             return;
-        case ACT_REPLAYS_IMPORT:
-            on_import_clicked(app);
+        case ACT_REPLAYS_SUBTAB_LIBRARY:
+        case ACT_REPLAYS_SUBTAB_SETTINGS: {
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            app->replaysSubTab = act == ACT_REPLAYS_SUBTAB_SETTINGS ? 1 : 0;
+            app->replaysListRect = RECT{};
+            app->nameFieldRect = RECT{};
+            app->dateFieldRect = RECT{};
+            refresh_ui(app);
             return;
+        }
+        case ACT_REPLAYS_SYNC_OFFLINE: {
+            if (app->busy.load()) return;
+            if (offline_server_running_ui(app)) {
+                app->statusImportKind = 2;
+                app->statusImport = L"Sync skipped: Play Offline/OpenWatch is running — close it first.";
+                refresh_ui(app);
+                return;
+            }
+            app->statusImportKind = 0;
+            app->statusImport = L"Syncing library demos to Play Offline store…";
+            refresh_ui(app);
+            if (app->hwnd) UpdateWindow(app->hwnd);
+            sync_offline_now(app, true);
+            refresh_ui(app);
+            return;
+        }
         case ACT_REPLAYS_EDITOR:
             play_in_editor(app);
             return;
@@ -2711,30 +2717,6 @@ void activate(App* app, int act, int param) {
             }
             on_harvest_selected_clicked(app);
             return;
-        case ACT_REPLAYS_REMOVE_OFFLINE: {
-            if (app->busy.load()) return;
-            const ReplayRow* rr = selected_row(app);
-            if (!rr || rr->live_only || !rr->offline_present) return;
-            if (app->childRunning || !find_processes(L"openwatch.exe").empty()) {
-                app->statusImportKind = 2;
-                app->statusImport = L"Remove from Offline Game refused: stop openwatch.exe first.";
-                app->detailsStatus = app->statusImport;
-                app->detailsStatusKind = 2;
-                refresh_ui(app);
-                return;
-            }
-            app->confirmRemoveOffline = true;
-            app->confirmRemoveMatch = rr->entry.meta.match_id;
-            app->focusAct = ACT_REMOVE_OFFLINE_CANCEL;
-            app->focusParam = 0;
-            app->hoverAct = 0;
-            app->hoverParam = 0;
-            app->pressAct = 0;
-            app->pressParam = 0;
-            InvalidateRect(app->hwnd, nullptr, FALSE);
-            UpdateWindow(app->hwnd);
-            return;
-        }
         case ACT_EDIT_NAME:
         case ACT_EDIT_DATE: {
             const ReplayRow* rr = selected_row(app);
@@ -2765,6 +2747,14 @@ void activate(App* app, int act, int param) {
             if (!rr || rr->live_only) return;
             if (app->activeEdit != 0 && !commit_edit(app)) {
                 InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            if (!rr->entry.file.partial && offline_server_running_ui(app)) {
+                app->detailsStatus = L"Delete refused: close Play Offline/game first.";
+                app->detailsStatusKind = 2;
+                app->statusImportKind = 2;
+                app->statusImport = L"Delete refused: close Play Offline/game first so its Play Offline copy can be removed too.";
+                refresh_ui(app);
                 return;
             }
             app->confirmDelete = true;
@@ -3425,7 +3415,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
         int mk = sc(28);
         draw_iris_mark(app, dc, sc(14), titleH + sc(16), mk);
         draw_text(dc, L"iris", LR(50, 36 + 11, 114, 24), app->fonts.brand, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"v1.2.0 · OW2 tools", LR(50, 36 + 34, 120, 14), app->fonts.tiny, C_DIM,
+        draw_text(dc, std::wstring(L"v") + kToolVersion + L" · OW2 tools", LR(50, 36 + 34, 120, 14), app->fonts.tiny, C_DIM,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     }
     {
@@ -3457,7 +3447,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
     }
     {
         // Sidebar footer
-        draw_text(dc, L"v1.2.0", LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        draw_text(dc, std::wstring(L"v") + kToolVersion, LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         std::wstring cnt = std::to_wstring(app->replays.size()) + (app->replays.size() == 1 ? L" export" : L" exports");
         draw_text(dc, cnt, LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
     }
@@ -3481,7 +3472,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
         // -------------------------------------------------------------------
         draw_text(dc, L"Play Offline", LR(x0, y0, cw, 28), app->fonts.heading, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Run the bundled local OpenWatch server and client, then launch the game with the editor overlay.",
+        draw_text(dc, L"Offline client — iris runs its own local server. Live Game instead connects to a remote server.",
                   LR(x0, y0 + 30, cw, 18), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         double y = y0 + 56;
         bool prepBusy = busy && app->workerOp == 4;
@@ -3666,15 +3657,15 @@ void paint_app(App* app, HDC dc, int w, int h) {
         draw_text(dc, L"Live Game", LR(x0, y, cw, 28), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         y += 30;
         const std::wstring hint =
-            L"Play on the OpenWatch server, then open Career → Replays and select a replay (press Share if you like). "
-            L"iris scans the running game read-only, verifies the replay manifest, and harvests it headlessly — no playback needed.";
-        draw_wrapped(dc, hint, sc(x0), sc(y), sc(cw), 2, sc(16), app->fonts.small, C_MUTED);
-        y += 32 + 8;
+            L"Connected to remote server — open a replay in-game, then Scan Live Game → Harvest Replay.";
+        draw_text(dc, hint, LR(x0, y, cw, 16), app->fonts.small, C_MUTED,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        y += 16 + 10;
         const bool hasRisk = !app->liveInjectRiskNote.empty();
-        const double statusH = hasRisk ? 108 : 88;
+        const double statusH = hasRisk ? 98 : 78;
         RECT card = LR(x0, y, cw, statusH);
         fill_round(app, dc, card, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
-        double rowY = y + 14;
+        double rowY = y + 11;
         auto lrow = [&](const std::wstring& label, COLORREF dot, const std::wstring& value, COLORREF vcol) {
             fill_circle(app, dc, LR(x0 + 16 + 1, rowY + 6.5, 7, 7), dot, C_INVALID, 0);
             draw_text(dc, label, LR(x0 + 32, rowY, 96, 20), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
@@ -3748,7 +3739,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
         draw_button(bx, y, 246, bh,
                     app->overlayWorking ? L"Injecting iris Full Suite…" : L"Inject iris Full Suite (Live Game)",
                     ACT_LIVE_INJECT, 0, inject_enabled, BTN_WARN);
-        draw_button(x0 + cw - 152, y, 152, bh, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
 
         y += bh + 6;
         {
@@ -3936,76 +3926,86 @@ void paint_app(App* app, HDC dc, int w, int h) {
         }
     } else {
         // -------------------------------------------------------------------
-        // REPLAYS TAB -- library + live-only rows, availability tags, filters, details
+        // REPLAYS TAB -- Library / Settings sub-tabs
         // -------------------------------------------------------------------
         double y = y0;
-        draw_text(dc, L"Replays", LR(x0, y, 110, 26), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"Replay library — tags, offline game sync, live origins",
-                  LR(x0 + 102, y + 4, cw - 102, 18), app->fonts.small, C_MUTED,
-                  DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        y += 26;
-        const double bh = 32;
-        bool localBusy = busy && app->workerOp == 5;
-        bool captureBusy = busy && app->workerOp == 2;
-        bool addBusy = busy && app->workerOp == 9;
+        draw_text(dc, L"Replays", LR(x0, y, 104, 26), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        // Segmented sub-tabs: Library | Settings (default Library).
         {
-            double bx = x0;
-            draw_button(bx, y, 112, bh, localBusy ? L"Harvesting…" : L"Harvest Local", ACT_REPLAYS_HARVEST, 0, !busy,
-                        BTN_PRIMARY);
-            bx += 112 + 6;
-            if (localBusy) {
-                draw_button(bx, y, 56, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
-                bx += 56 + 6;
-            }
-            draw_button(bx, y, 96, bh, addBusy ? L"Adding…" : L"Add Demo…", ACT_REPLAYS_ADD_DEMO, 0, !busy,
-                        BTN_SECONDARY);
-            bx += 96 + 6;
-            double cbw = draw_checkbox(bx, y + 8, L"Auto-harvest", app->cfg.harvest_local_auto, ACT_TOGGLE_AUTO_HARVEST);
-            bx += cbw + 4;
-            if (bx + 88 < x0 + cw - 124)
-                draw_checkbox(bx, y + 8, L"Auto-monitor", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
-            bool capture_ok = app->gameRunning && !busy;
-            double capW = 112;
-            double capX = x0 + cw - capW;
-            if (captureBusy) draw_button(capX - 60, y, 56, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
-            draw_button(capX, y, capW, bh, captureBusy ? L"Capturing…" : L"Capture Replay", ACT_REPLAYS_CAPTURE, 0,
-                        capture_ok, BTN_SECONDARY);
-        }
-        y += bh + 6;
-        // ---- filter chips: All · Live · Live + Offline · Offline · In Game
-        {
-            const wchar_t* chipNames[5] = {L"All", L"Live", L"Live + Offline", L"Offline", L"In Game"};
-            double cx = x0;
-            const double chipH = 21;
-            for (int i = 0; i < 5; ++i) {
-                std::wstring label = std::wstring(chipNames[i]) + L" " + std::to_wstring(app->filterCounts[i]);
-                int tw = text_width(dc, label, app->fonts.smallStrong);
-                double cwid = (double)tw / s + 18;
-                int act = ACT_REPLAYS_FILTER_BASE + i;
-                bool sel = app->replaysFilter == i;
-                bool hov = is_hover(act, i);
-                RECT cr = LR(cx, y, cwid, chipH);
+            const double tabH = 26, tabW = 88, tabGap = 4;
+            double tx = x0 + 108;
+            const wchar_t* tabNames[2] = {L"Library", L"Settings"};
+            int tabActs[2] = {ACT_REPLAYS_SUBTAB_LIBRARY, ACT_REPLAYS_SUBTAB_SETTINGS};
+            for (int i = 0; i < 2; ++i) {
+                bool sel = app->replaysSubTab == i;
+                bool hov = is_hover(tabActs[i], 0);
+                RECT tr = LR(tx, y + 1, tabW, tabH);
                 COLORREF fill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
                 COLORREF border = sel ? C_ACCENT_BORDER : (hov ? C_BTN_BORDER_HOVER : C_CARD_BORDER);
-                fill_round(app, dc, cr, sc(10), fill, border, std::max(1, sc(1)));
-                draw_text(dc, label, cr, app->fonts.smallStrong, sel ? C_INK : (hov ? C_INK : C_MUTED),
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                add_hit(act, i, cx, y, cwid, chipH, true, true);
-                if (app->focusAct == act && app->focusParam == i) {
-                    RECT fr{cr.left + sc(2), cr.top + sc(2), cr.right - sc(2), cr.bottom - sc(2)};
-                    stroke_round(app, dc, fr, sc(8), C_INK, std::max(1, sc(1)));
+                fill_round(app, dc, tr, sc(8), fill, border, std::max(1, sc(1)));
+                draw_text(dc, tabNames[i], tr, sel ? app->fonts.bodyStrong : app->fonts.body,
+                          sel ? C_INK : (hov ? C_INK : C_MUTED), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                add_hit(tabActs[i], 0, tx, y + 1, tabW, tabH, true, true);
+                if (app->focusAct == tabActs[i] && app->focusParam == 0) {
+                    RECT fr{tr.left + sc(2), tr.top + sc(2), tr.right - sc(2), tr.bottom - sc(2)};
+                    stroke_round(app, dc, fr, sc(6), C_INK, std::max(1, sc(1)));
                 }
-                cx += cwid + 5;
+                tx += tabW + tabGap;
             }
         }
-        y += 21 + 6;
-        const double statusH = 54;
-        double statusTop = bottom - statusH;
-        double mainTop = y;
-        double mainH = std::max(180.0, statusTop - 8 - mainTop);
-        double leftW = (cw - 10) * 0.46;
-        double rightX = x0 + leftW + 10;
-        double rightW = cw - leftW - 10;
+        y += 26 + 8;
+        const bool localBusy = busy && app->workerOp == 5;
+        const bool captureBusy = busy && app->workerOp == 2;
+        const bool addBusy = busy && app->workerOp == 9;
+        const bool srv_running = offline_server_running_cached(app);
+
+        if (app->replaysSubTab == 0) {
+            // ---------------- Library sub-tab (concise) ----------------
+            draw_text(dc, L"Local demos. OFFLINE = saved here; LIVE = on server only; LIVE + OFFLINE = both.",
+                      LR(x0, y, cw, 16), app->fonts.small, C_MUTED,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            y += 16 + 6;
+            const double topRowH = 28;
+            const double chipH = 24;
+            const double chipY = y + (topRowH - chipH) / 2.0;
+            // Filter chips: All · Live · Offline · Live + Offline
+            {
+                const wchar_t* chipNames[4] = {L"All", L"Live", L"Offline", L"Live + Offline"};
+                double cx = x0;
+                for (int i = 0; i < 4; ++i) {
+                    std::wstring label = std::wstring(chipNames[i]) + L" " + std::to_wstring(app->filterCounts[i]);
+                    int tw = text_width(dc, label, app->fonts.smallStrong);
+                    double cwid = (double)tw / s + 18;
+                    int act = ACT_REPLAYS_FILTER_BASE + i;
+                    bool sel = app->replaysFilter == i;
+                    bool hov = is_hover(act, i);
+                    RECT cr = LR(cx, chipY, cwid, chipH);
+                    COLORREF fill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
+                    COLORREF border = sel ? C_ACCENT_BORDER : (hov ? C_BTN_BORDER_HOVER : C_CARD_BORDER);
+                    fill_round(app, dc, cr, sc(11), fill, border, std::max(1, sc(1)));
+                    draw_text(dc, label, cr, app->fonts.smallStrong, sel ? C_INK : (hov ? C_INK : C_MUTED),
+                              DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    add_hit(act, i, cx, chipY, cwid, chipH, true, true);
+                    if (app->focusAct == act && app->focusParam == i) {
+                        RECT fr{cr.left + sc(2), cr.top + sc(2), cr.right - sc(2), cr.bottom - sc(2)};
+                        stroke_round(app, dc, fr, sc(9), C_INK, std::max(1, sc(1)));
+                    }
+                    cx += cwid + 5;
+                }
+            }
+            {
+                const double addW = 112;
+                draw_button(x0 + cw - addW, y, addW, topRowH, addBusy ? L"Adding…" : L"Add Demo…",
+                            ACT_REPLAYS_ADD_DEMO, 0, !busy, BTN_PRIMARY);
+            }
+            y += topRowH + 8;
+            const double statusH = 48;
+            double statusTop = bottom - statusH;
+            double mainTop = y;
+            double mainH = std::max(180.0, statusTop - 8 - mainTop);
+            double leftW = (cw - 10) * 0.46;
+            double rightX = x0 + leftW + 10;
+            double rightW = cw - leftW - 10;
 
         // ---- Left: combined list (library rows + live-only virtual rows)
         RECT listCard = LR(x0, mainTop, leftW, mainH);
@@ -4079,25 +4079,9 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 if (row.live_only) title = L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8));
                 else title = row.entry.meta.display_name;
                 RECT nr{rr.left + sc(14), rr.top + sc(4), rightEdge - pillsTotal - sc(2), rr.top + sc(22)};
-                draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body,
-                          (row.offline_present && !row.live_only) ? C_INK
-                                                                  : (row.live_only ? hexrgb(0xbfe8c4)
-                                                                                   : C_INK),
+                draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body, C_INK,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                // Secondary badge (IN GAME / LIBRARY ONLY) right-aligned on subline.
-                std::wstring sec = row.tags.in_game ? L"IN GAME" : (row.tags.offline ? L"LIBRARY ONLY" : L"");
                 int subRight = rr.right - sc(10);
-                if (!sec.empty()) {
-                    int stw = text_width(dc, sec, app->fonts.tiny);
-                    int sw = stw + sc(12);
-                    int sh = sc(15);
-                    RECT sr{rr.right - sc(10) - sw, rr.top + sc(28), rr.right - sc(10), rr.top + sc(28) + sh};
-                    COLORREF sbg = row.tags.in_game ? C_PILL_OK_BG : C_PILL_NEUTRAL_BG;
-                    COLORREF sfg = row.tags.in_game ? C_SUCCESS : C_MUTED;
-                    fill_round(app, dc, sr, sh / 2, sbg, C_INVALID, 0);
-                    draw_text(dc, sec, sr, app->fonts.tiny, sfg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                    subRight = sr.left - sc(6);
-                }
                 std::wstring sub;
                 if (row.live_only) {
                     sub = fmt_w(L"%.1f s · %zu chunks · ", row.live.duration_s, row.live.chunks) +
@@ -4107,7 +4091,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     sub = local_display_from_iso(m.happened_at);
                     if (m.duration_s > 0.0) sub += fmt_w(L" · %.1f s", m.duration_s);
                     sub += L" · " + human_size(row.entry.file.size);
-                    if (row.entry.file.partial) sub += L" · partial capture";
+                    if (row.entry.file.partial) sub += L" · partial";
                 }
                 RECT sr{rr.left + sc(14), rr.top + sc(25), subRight, rr.bottom - sc(3)};
                 draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
@@ -4132,14 +4116,14 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 bool filtered = app->filterCounts[0] > 0;
                 draw_text(dc, filtered ? L"No replays match this filter." : L"No replays in the library yet.", r1,
                           app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, filtered ? L"Choose another tag filter above." : L"Add Demo…, Harvest Local, or harvest a live replay.",
+                draw_text(dc, filtered ? L"Choose another tag filter above." : L"Add Demo… to get started, or harvest a live replay.",
                           r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             } else {
                 draw_scrollbar(app, dc, listRect, app->replaysScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
             }
         }
 
-        // ---- Right: details pane (library / offline store / live origin / actions)
+        // ---- Right: details pane (concise library info + essential actions)
         RECT dcard = LR(rightX, mainTop, rightW, mainH);
         fill_round(app, dc, dcard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
         draw_text(dc, L"Details", LR(rightX + 14, mainTop + 5, 160, 18), app->fonts.heading2, C_INK,
@@ -4153,7 +4137,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
             RECT r2{sc(rightX + 14), midY, sc(rightX + rightW - 14), midY + sc(18)};
             draw_text(dc, L"Select a replay to view its details.", r1, app->fonts.body, C_MUTED,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            draw_text(dc, L"Library, Offline Game and Live Origin actions appear here.", r2, app->fonts.small, C_DIM,
+            draw_text(dc, L"Name, date, export and live actions appear here.", r2, app->fonts.small, C_DIM,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         } else {
             const ReplayRow& row = app->rows[(size_t)app->exportSel];
@@ -4272,59 +4256,33 @@ void paint_app(App* app, HDC dc, int w, int h) {
             }
             dy += 17;
             // Save / Delete row
-            const double rowBH = 24;
+            const double rowBH = 26;
             const double bw2 = (dw - 6) / 2;
             draw_button(dx, dy, bw2, rowBH, L"Save Details", ACT_SAVE_DETAILS, 0, editable && !busy, BTN_PRIMARY);
             draw_button(dx + bw2 + 6, dy, bw2, rowBH, partial ? L"Delete Partial" : L"Delete Library Copy",
                         ACT_DELETE_REPLAY, 0, !liveOnly && !busy, BTN_DANGER);
-            dy += rowBH + 4;
-            // Library location card
-            {
-                RECT lcard = LR(dx, dy, dw, 28);
-                fill_round(app, dc, lcard, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
-                if (liveOnly) {
-                    draw_text(dc, L"LIBRARY · not saved yet", LR(dx + 8, dy + 2, dw - 16, 13), app->fonts.smallStrong,
-                              C_ACCENT, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    draw_text(dc, L"Harvest Replay saves it as LIVE + OFFLINE", LR(dx + 8, dy + 14, dw - 16, 12),
-                              app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                } else {
-                    std::wstring l1 = std::wstring(L"LIBRARY · ") + human_size(efp->size) +
-                                      (partial ? L" · PARTIAL" : L"");
-                    draw_text(dc, l1, LR(dx + 8, dy + 2, dw - 16, 13), app->fonts.smallStrong,
-                              partial ? hexrgb(0xf0958b) : C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                    draw_text(dc, L"path " + efp->name, LR(dx + 8, dy + 14, dw - 16, 12), app->fonts.tiny, C_MUTED,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                }
-            }
-            dy += 28 + 3;
-            // Offline OpenWatch store card
-            {
-                RECT ocard = LR(dx, dy, dw, 38);
-                fill_round(app, dc, ocard, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
-                bool inGame = row.tags.in_game;
-                std::wstring o1 = liveOnly ? std::wstring(L"OFFLINE GAME STORE · not in library")
-                                           : (std::wstring(L"OFFLINE GAME STORE · ") +
-                                              (inGame ? L"IN GAME" : L"LIBRARY ONLY"));
-                draw_text(dc, o1, LR(dx + 8, dy + 2, dw - 16, 12), app->fonts.tiny, inGame ? C_SUCCESS : C_MUTED,
+            dy += rowBH + 7;
+            // Compact library info (plain lines, no cards/badges)
+            if (!liveOnly) {
+                std::wstring l1 = L"Library: " + efp->name + (partial ? L" · PARTIAL" : L"");
+                draw_text(dc, l1, LR(dx, dy, dw, 14), app->fonts.tiny, partial ? hexrgb(0xf0958b) : C_MUTED,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                bool server_stopped = !app->childRunning && app->extOpenwatchProcs.empty();
-                if (liveOnly) {
-                    draw_button(dx + 8, dy + 14, 200, 21, L"Add to Offline Game", ACT_REPLAYS_IMPORT, 0, false,
-                                BTN_SECONDARY);
-                } else if (inGame) {
-                    draw_button(dx + 8, dy + 14, 200, 21, L"Remove from Offline Game", ACT_REPLAYS_REMOVE_OFFLINE, 0,
-                                !busy && server_stopped, BTN_SECONDARY);
-                } else {
-                    draw_button(dx + 8, dy + 14, 200, 21, L"Add to Offline Game", ACT_REPLAYS_IMPORT, 0,
-                                !busy && !partial && server_stopped, BTN_SECONDARY);
-                }
+                dy += 15;
+                std::wstring off = partial ? std::wstring(L"Offline: partial capture (not synced)")
+                                           : (row.offline_present ? std::wstring(L"Offline: synced to Play Offline")
+                                                                  : std::wstring(L"Offline: will sync on next Play Offline"));
+                draw_text(dc, off, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15 + 5;
+                draw_button(dx, dy, dw, 24, L"Export Bundle…", ACT_REPLAYS_EXPORT_BUNDLE, 0, !partial && !busy,
+                            BTN_SECONDARY);
+                dy += 24 + 10;
+            } else {
+                dy += 2;
             }
-            dy += 38 + 3;
-            // Live origin card (library entry with live_origin, or live-only virtual row)
+            // Live origin (compact plain lines + essential live actions)
             bool showLive = liveOnly || (mp && mp->live_origin.present);
             if (showLive) {
-                RECT lvc = LR(dx, dy, dw, 62);
-                fill_round(app, dc, lvc, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
                 std::string statusStr, rootStr, midStr, seenStr;
                 if (liveOnly) {
                     statusStr = "live";
@@ -4338,93 +4296,183 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 }
                 bool isLive = liveOnly ? row.tags.live : is_live_origin_live(mp->live_origin);
                 bool isExp = liveOnly ? row.tags.expired : is_live_origin_expired(mp->live_origin);
-                std::wstring title = std::wstring(L"LIVE ORIGIN · ") +
-                                     (isLive ? L"LIVE"
-                                             : (isExp ? L"EXPIRED"
-                                                      : utf8_to_wide(statusStr.empty() ? std::string("unknown") : statusStr)));
-                COLORREF tc = isLive ? C_SUCCESS : (isExp ? C_ERROR : C_MUTED);
-                draw_text(dc, title, LR(dx + 8, dy + 2, dw - 100, 12), app->fonts.smallStrong, tc,
+                std::wstring st = isLive ? L"LIVE"
+                                         : (isExp ? L"EXPIRED"
+                                                  : utf8_to_wide(statusStr.empty() ? std::string("unknown") : statusStr));
+                std::wstring rootDisp = rootStr.empty() ? std::wstring(L"—") : trim_root_display(utf8_to_wide(rootStr));
+                std::wstring line1 = L"Live origin · " + st + L" · " + rootDisp;
+                draw_text(dc, line1, LR(dx, dy, dw, 15), app->fonts.tiny,
+                          isLive ? C_SUCCESS : (isExp ? C_ERROR : C_MUTED),
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                std::wstring seen = seenStr.empty() ? L"live scan"
-                                                    : (L"seen " + local_display_from_iso(utf8_to_wide(seenStr)));
-                draw_text(dc, seen, LR(dx + 8, dy + 2, dw - 16, 12), app->fonts.tiny, C_DIM,
-                          DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, L"root " + (rootStr.empty() ? std::wstring(L"—") : utf8_to_wide(rootStr)),
-                          LR(dx + 8, dy + 15, dw - 16, 12), app->fonts.tiny, C_MUTED,
+                dy += 16;
+                std::wstring line2 = L"match " + utf8_to_wide(midStr);
+                if (!seenStr.empty()) line2 += L" · seen " + local_display_from_iso(utf8_to_wide(seenStr));
+                else if (liveOnly) line2 += L" · live scan";
+                draw_text(dc, line2, LR(dx, dy, dw, 14), app->fonts.tiny, C_DIM,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, L"match " + utf8_to_wide(midStr), LR(dx + 8, dy + 27, dw - 16, 12), app->fonts.tiny,
-                          C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 15 + 6;
                 bool check_en = !busy && !rootStr.empty();
-                draw_button(dx + 8, dy + 39, 78, 20, L"Check Live", ACT_REPLAYS_CHECK_LIVE, 0, check_en,
-                            BTN_SECONDARY);
                 bool harvest_en = !busy && (liveOnly ? (row.live.verified && !row.live.root.empty()) : !rootStr.empty());
-                draw_button(dx + 8 + 78 + 5, dy + 39, 112, 20, L"Harvest Replay", ACT_REPLAYS_HARVEST_SELECTED, 0,
-                            harvest_en, BTN_PRIMARY);
-                dy += 62 + 3;
-            }
-            // Actions row: Export Bundle… | Open Folder | Play in Editor
-            {
-                std::wstring editor = editor_exe_path(app);
-                bool editor_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !busy && !liveOnly && !partial;
-                bool export_ok = !liveOnly && !partial && !busy;
-                const wchar_t* labels[3] = {L"Export Bundle…", L"Open Folder", L"Play in Editor"};
-                int acts[3] = {ACT_REPLAYS_EXPORT_BUNDLE, ACT_REPLAYS_OPEN_FOLDER, ACT_REPLAYS_EDITOR};
-                bool ens[3] = {export_ok, true, editor_ok};
-                double gapA = 4.0;
-                double need[3];
-                double total = 0;
-                for (int i = 0; i < 3; ++i) {
-                    need[i] = (double)text_width(dc, labels[i], app->fonts.button) / s + 16.0;
-                    total += need[i];
-                }
-                total += 2 * gapA;
-                double extra = total < dw ? (dw - total) / 3.0 : 0.0;
-                double scale = total > dw ? (dw - 2 * gapA) / (need[0] + need[1] + need[2]) : 1.0;
-                double ax = dx;
-                for (int i = 0; i < 3; ++i) {
-                    double ww = need[i] * scale + extra;
-                    draw_button(ax, dy, ww, 24, labels[i], acts[i], 0, ens[i], BTN_SECONDARY);
-                    ax += ww + gapA;
-                }
+                const double b1 = 88, b2 = 120, gapB = 6;
+                draw_button(dx, dy, b1, 24, L"Check Live", ACT_REPLAYS_CHECK_LIVE, 0, check_en, BTN_SECONDARY);
+                draw_button(dx + b1 + gapB, dy, b2, 24, L"Harvest Replay", ACT_REPLAYS_HARVEST_SELECTED, 0, harvest_en,
+                            liveOnly ? BTN_PRIMARY : BTN_SECONDARY);
+                dy += 24 + 4;
             }
         }
 
-        // ---- Bottom status box
+        // ---- Bottom status box (Library)
         RECT sb = LR(x0, statusTop, cw, statusH);
         fill_round(app, dc, sb, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
-        double sx = x0 + 14, sy = statusTop + 5;
-        auto sline = [&](const std::wstring& text, COLORREF c, HFONT f) {
-            if (text.empty() || sy > statusTop + statusH - 12) return;
-            draw_text(dc, text, LR(sx, sy, cw - 28, 15), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            sy += 15;
-        };
         {
-            COLORREF c1 = C_MUTED;
-            if (contains_ci(app->statusHarvest, L"failed") || contains_ci(app->statusHarvest, L"fail")) c1 = C_ERROR;
-            sline(app->statusHarvest, c1, app->fonts.small);
-            COLORREF c2 = C_MUTED;
-            if (contains_ci(app->statusCapture, L"failed")) c2 = C_ERROR;
+            double sx = x0 + 14, sy = statusTop + 3.5;
+            auto sline = [&](const std::wstring& text, COLORREF c, HFONT f) {
+                if (text.empty() || sy > statusTop + statusH - 11) return;
+                draw_text(dc, text, LR(sx, sy, cw - 28, 14), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                sy += 14.5;
+            };
+            COLORREF hc = (contains_ci(app->statusHarvest, L"failed") || contains_ci(app->statusHarvest, L"fail"))
+                              ? C_ERROR
+                              : C_MUTED;
+            COLORREF cc = C_MUTED;
+            if (contains_ci(app->statusCapture, L"failed")) cc = C_ERROR;
             else if (contains_ci(app->statusCapture, L"complete") && !contains_ci(app->statusCapture, L"partial"))
-                c2 = C_SUCCESS;
-            sline(app->statusCapture, c2, app->fonts.small);
+                cc = C_SUCCESS;
+            int lines = 0;
             if (!app->statusImport.empty()) {
-                sline(app->statusImport,
-                      kind_color(app->statusImportKind == 2 ? 2 : (app->statusImportKind == 1 ? 1 : 0)),
+                sline(app->statusImport, kind_color(app->statusImportKind == 2 ? 2 : (app->statusImportKind == 1 ? 1 : 0)),
                       app->fonts.small);
-            } else if (app->childRunning || ext_ow) {
-                sline(L"Offline Game store changes are disabled while an OpenWatch server is running.", C_DIM,
-                      app->fonts.small);
-            } else {
-                sline(L"Tip: drop .prp files/folders onto the window to Add Demo · metadata lives in <match>\\meta.json.",
-                      C_DIM, app->fonts.small);
+                ++lines;
+                if (lines < 2 && !app->statusHarvest.empty()) {
+                    sline(app->statusHarvest, hc, app->fonts.small);
+                    ++lines;
+                }
+            } else if (!app->statusHarvest.empty()) {
+                sline(app->statusHarvest, hc, app->fonts.small);
+                ++lines;
+            }
+            if (lines < 3 && !app->statusCapture.empty() && contains_ci(app->statusCapture, L"failed")) {
+                sline(app->statusCapture, cc, app->fonts.small);
+                ++lines;
+            }
+            if (lines < 3) {
+                if (srv_running)
+                    sline(L"Play Offline is running — library demos sync on the next Play Offline.", C_DIM, app->fonts.small);
+                else
+                    sline(L"Tip: drop .prp files/folders onto the window to Add Demo · metadata lives in <match>\\meta.json.",
+                          C_DIM, app->fonts.small);
+            }
+        }
+        } else {
+            // ---------------- Settings sub-tab (grouped, roomy) ----------------
+            app->replaysListRect = RECT{};
+            app->nameFieldRect = RECT{0, 0, 0, 0};
+            app->dateFieldRect = RECT{0, 0, 0, 0};
+            auto card = [&](double cy, double ch, const wchar_t* title) {
+                RECT cr = LR(x0, cy, cw, ch);
+                fill_round(app, dc, cr, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+                draw_text(dc, title, LR(x0 + 16, cy + 10, cw - 32, 22), app->fonts.heading2, C_INK,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            };
+            // Card 1: Automation & Capture
+            double c1y = y, c1h = 138;
+            card(c1y, c1h, L"Automation & Capture");
+            {
+                double bx = x0 + 16;
+                double cbw = draw_checkbox(bx, c1y + 49, L"Auto-harvest local replays", app->cfg.harvest_local_auto,
+                                           ACT_TOGGLE_AUTO_HARVEST);
+                bx += cbw + 18;
+                draw_checkbox(bx, c1y + 49, L"Auto-monitor live capture", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
+                draw_text(dc, L"Auto-harvest watches state\\local\\replays. Auto-monitor scans the running game read-only (off = on-demand only).",
+                          LR(x0 + 16, c1y + 69, cw - 32, 14), app->fonts.tiny, C_DIM,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                double by = c1y + 92, bh = 32;
+                bool capture_ok = app->gameRunning && !busy;
+                bx = x0 + 16;
+                draw_button(bx, by, 132, bh, captureBusy ? L"Capturing…" : L"Capture Replay", ACT_REPLAYS_CAPTURE, 0,
+                            capture_ok, BTN_SECONDARY);
+                bx += 132 + 6;
+                if (captureBusy) {
+                    draw_button(bx, by, 68, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+                    bx += 68 + 6;
+                } else {
+                    bx += 6;
+                }
+                draw_button(bx, by, 128, bh, localBusy ? L"Harvesting…" : L"Harvest Local", ACT_REPLAYS_HARVEST, 0, !busy,
+                            BTN_PRIMARY);
+                bx += 128 + 6;
+                if (localBusy) {
+                    draw_button(bx, by, 68, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+                    bx += 68 + 6;
+                }
+                if (x0 + cw - 16 - bx > 150) {
+                    draw_text(dc, L"Capture needs the game running", LR(bx, by, x0 + cw - 16 - bx, bh), app->fonts.tiny,
+                              C_DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                }
+            }
+            // Card 2: Play & Tools
+            double c2y = c1y + c1h + 10, c2h = 126;
+            card(c2y, c2h, L"Play & Tools");
+            {
+                double bx = x0 + 16, by = c2y + 40, bh = 34;
+                draw_button(bx, by, 160, bh, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
+                bx += 160 + 8;
+                bool editor_ok = !busy && !app->cfg.editor_exe.empty() && file_exists(editor_exe_path(app));
+                draw_button(bx, by, 132, bh, L"Play in Editor", ACT_REPLAYS_EDITOR, 0, editor_ok, BTN_SECONDARY);
+                bx += 132 + 8;
+                double syncW = std::min(244.0, x0 + cw - 16 - bx);
+                draw_button(bx, by, syncW, bh, L"Sync Library to Offline Game Now", ACT_REPLAYS_SYNC_OFFLINE, 0,
+                            !busy && !srv_running, BTN_SECONDARY);
+                draw_text(dc, L"Library demos sync automatically into Play Offline → Career → Replays.",
+                          LR(x0 + 16, c2y + 81, cw - 32, 14), app->fonts.small, C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring hint2;
+                if (srv_running)
+                    hint2 = L"Sync is disabled while Play Offline/OpenWatch is running — library demos sync on the next Play Offline.";
+                else if (!editor_ok)
+                    hint2 = L"Play in Editor: select a complete library replay and set editor_exe in config.json.";
+                else
+                    hint2 = L"Play in Editor opens the selected complete library replay with your configured editor.";
+                draw_text(dc, hint2, LR(x0 + 16, c2y + 100, cw - 32, 14), app->fonts.tiny,
+                          srv_running ? hexrgb(0xe0bd82) : C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            }
+            // Card 3: Status & Log
+            double c3y = c2y + c2h + 10;
+            double c3h = std::max(92.0, bottom - c3y);
+            card(c3y, c3h, L"Status & Log");
+            {
+                double sy = c3y + 37;
+                double lim = c3y + c3h - 10;
+                auto sline = [&](const std::wstring& text, COLORREF c, HFONT f) {
+                    if (text.empty() || sy > lim - 12) return;
+                    draw_text(dc, text, LR(x0 + 16, sy, cw - 32, 15), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    sy += 16;
+                };
+                COLORREF hc = (contains_ci(app->statusHarvest, L"failed") || contains_ci(app->statusHarvest, L"fail"))
+                                  ? C_ERROR
+                                  : C_MUTED;
+                COLORREF cc = C_MUTED;
+                if (contains_ci(app->statusCapture, L"failed")) cc = C_ERROR;
+                else if (contains_ci(app->statusCapture, L"complete") && !contains_ci(app->statusCapture, L"partial"))
+                    cc = C_SUCCESS;
+                sline(app->statusHarvest, hc, app->fonts.small);
+                sline(app->statusCapture, cc, app->fonts.small);
+                if (!app->statusImport.empty())
+                    sline(app->statusImport, kind_color(app->statusImportKind == 2 ? 2 : (app->statusImportKind == 1 ? 1 : 0)),
+                          app->fonts.small);
+                sline(srv_running ? L"Play Offline: OpenWatch running — library sync deferred until it is stopped."
+                                  : L"Play Offline: stopped — library sync is active.",
+                      C_DIM, app->fonts.tiny);
+                if (!app->overlayLogTail.empty()) sline(L"Overlay log: " + app->overlayLogTail, C_DIM, app->fonts.tiny);
+                sline(L"Logs: logs\\library-offline-sync.log · logs\\overlay-inject.log", C_DIM, app->fonts.tiny);
+                sline(truncate_text(app->statusFooter, 150), C_MUTED, app->fonts.tiny);
             }
         }
     }
-
     // -----------------------------------------------------------------------
     // Modal dialogs (drawn last; replace all hit targets so nothing underneath is clickable)
     // -----------------------------------------------------------------------
-    if (app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal || app->injectModal) {
+    if (app->confirmDelete || app->addDemoModal || app->injectModal) {
         app->hits.clear();
         if (app->injectModal) {
             double mw = 560, mh = 364;
@@ -4489,7 +4537,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
             draw_button(cancelX, by, cancelW, 36, L"Cancel", ACT_INJECT_CANCEL, 0, true, BTN_SECONDARY);
             draw_button(confirmX, by, confirmW, 36, L"Inject Anyway", ACT_INJECT_CONFIRM, 0, app->injectAck, BTN_DANGER);
         } else if (app->addDemoModal) {
-            double mw = 540, mh = 252;
+            double mw = 540, mh = 224;
             double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
             RECT sh = LR(mx + 6, my + 8, mw, mh);
             fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
@@ -4503,9 +4551,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 L"<Name>.prp + <Name>.meta.json). You can also drag and drop .prp files or folders onto the window. "
                 L"Files are validated strictly and copied into the library; sources are never modified.";
             draw_wrapped(dc, body, sc(dx), sc(my + 46), sc(dw), 4, sc(16), app->fonts.small, C_MUTED);
-            draw_checkbox(dx, my + 130,
-                          L"Also add to Offline Game (native import; OpenWatch must be stopped)", app->addDemoImport,
-                          ACT_ADD_DEMO_TOGGLE_IMPORT);
+            draw_text(dc, L"Library demos sync automatically into Play Offline when the server is stopped.",
+                      LR(dx, my + 120, dw, 15), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             double by = my + mh - 20 - 34;
             const double b1W = 138, b2W = 160, cancelW = 84;
             double bx = dx;
@@ -4514,34 +4561,6 @@ void paint_app(App* app, HDC dc, int w, int h) {
             draw_button(bx, by, b2W, 34, L"Add Demo Folder…", ACT_ADD_DEMO_FOLDER, 0, true, BTN_SECONDARY);
             double cancelX = mx + mw - 22 - cancelW;
             draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_ADD_DEMO_CANCEL, 0, true, BTN_SECONDARY);
-        } else if (app->confirmRemoveOffline) {
-            double mw = 470, mh = 200;
-            double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
-            RECT sh = LR(mx + 6, my + 8, mw, mh);
-            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
-            RECT mr = LR(mx, my, mw, mh);
-            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x6a4a3a), std::max(1, sc(2)));
-            const double dx = mx + 22, dw = mw - 44;
-            draw_text(dc, L"Remove from Offline Game?", LR(dx, my + 18, dw, 24), app->fonts.heading2, C_INK,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            std::wstring name;
-            for (const auto& row : app->rows) {
-                if (!row.live_only && lower_s(row.entry.meta.match_id) == lower_s(app->confirmRemoveMatch)) {
-                    name = row.entry.meta.display_name;
-                    break;
-                }
-            }
-            if (name.empty()) name = utf8_to_wide(app->confirmRemoveMatch);
-            std::wstring body = L"Remove \"" + name +
-                                L"\" from the offline OpenWatch game store? This updates state\\local\\replays\\index.json "
-                                L"and deletes its store .prp copy. The library replay folder is kept.";
-            draw_wrapped(dc, body, sc(dx), sc(my + 50), sc(dw), 4, sc(17), app->fonts.small, C_MUTED);
-            double by = my + mh - 20 - 34;
-            const double delW = 190, cancelW = 84;
-            double delX = mx + mw - 22 - delW;
-            double cancelX = delX - 8 - cancelW;
-            draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_REMOVE_OFFLINE_CANCEL, 0, true, BTN_SECONDARY);
-            draw_button(delX, by, delW, 34, L"Remove from Offline Game", ACT_REMOVE_OFFLINE_CONFIRM, 0, true, BTN_DANGER);
         } else {
             double mw = 440, mh = 190;
             double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
@@ -4565,10 +4584,10 @@ void paint_app(App* app, HDC dc, int w, int h) {
             std::wstring body = L"Permanently delete \"" + name + L"\" from the library?";
             if (partial)
                 body += L" This removes replay.partial.prp, meta.partial.json and manifest.partial.json from the demo "
-                        L"folder. The complete export (if any) is kept.";
+                        L"folder. The complete export (if any) and its Play Offline copy are kept.";
             else
                 body += L" This removes the demo folder (replay.prp, manifest.json, meta.json and optional raw\\) from "
-                        L"data\\replays. The Offline Game store copy is not changed.";
+                        L"data\\replays and removes its copy from Play Offline. Other Play Offline entries are kept.";
             draw_wrapped(dc, body, sc(dx), sc(my + 50), sc(dw), 4, sc(17), app->fonts.small, C_MUTED);
             double by = my + mh - 20 - 34;
             const double delW = 150, cancelW = 84;
@@ -4656,7 +4675,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DragFinish(hd);
             if (!paths.empty()) {
                 app->addDemoModal = false;
-                if (!app->busy.load()) on_add_demo_paths(app, paths, app->addDemoImport);
+                if (!app->busy.load()) on_add_demo_paths(app, paths);
                 else {
                     app->statusImportKind = 2;
                     app->statusImport = L"Add Demo: another task is running — wait or cancel first.";
@@ -4781,8 +4800,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetFocus(hwnd);
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
             // Inline metadata editing (Replay Manager): commit/switch fields, block clicks on invalid edits.
-            if (!app->confirmDelete && !app->confirmRemoveOffline && !app->addDemoModal && !app->injectModal &&
-                app->activeEdit != 0) {
+            if (!app->confirmDelete && !app->addDemoModal && !app->injectModal && app->activeEdit != 0) {
                 int targetField = 0;
                 POINT cp{x, y};
                 if (PtInRect(&app->nameFieldRect, cp)) targetField = 1;
@@ -4873,7 +4891,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_MOUSEWHEEL: {
             if (!app) break;
-            if (app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal || app->injectModal) return 0;
+            if (app->confirmDelete || app->addDemoModal || app->injectModal) return 0;
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(hwnd, &pt);
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
@@ -4906,7 +4924,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CHAR: {
             if (!app) break;
-            if (app->injectModal || app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal) return 0;
+            if (app->injectModal || app->confirmDelete || app->addDemoModal) return 0;
             if (app->activeEdit != 0) {
                 wchar_t ch = (wchar_t)wp;
                 if (ch >= 32 && ch != 127) {
@@ -4936,15 +4954,6 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (app->confirmDelete) {
                 if (wp == VK_ESCAPE) {
                     app->confirmDelete = false;
-                    app->focusAct = 0;
-                    app->focusParam = 0;
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                    return 0;
-                }
-                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
-            } else if (app->confirmRemoveOffline) {
-                if (wp == VK_ESCAPE) {
-                    app->confirmRemoveOffline = false;
                     app->focusAct = 0;
                     app->focusParam = 0;
                     InvalidateRect(hwnd, nullptr, FALSE);

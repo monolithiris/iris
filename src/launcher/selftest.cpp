@@ -13,6 +13,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1247,18 +1248,27 @@ int run_selftest(const std::wstring& fixture_dir) {
         lo_exp.status = "expired";
         AvailabilityTags t_exp = compute_availability(true, false, lo_exp, false);
         AvailabilityTags t_liveonly = compute_availability(false, false, em ? em->meta.live_origin : LiveOrigin{}, false);
-        check("tags: LIVE + OFFLINE + IN GAME / OFFLINE + LIBRARY ONLY / PARTIAL / EXPIRED / live-only LIVE",
-              t_lo_in.primary == "LIVE + OFFLINE" && t_lo_in.live && t_lo_in.offline && t_lo_in.in_game &&
-                  t_lo_in.joined().find("IN GAME") != std::string::npos && !t_lo_in.library_only &&
-                  t_off.primary == "OFFLINE" && t_off.library_only && t_off.joined().find("LIBRARY ONLY") != std::string::npos &&
-                  t_part.primary == "LIVE + OFFLINE" && t_part.partial &&
-                  t_part.joined().find("PARTIAL") != std::string::npos &&
-                  t_exp.expired && !t_exp.live && t_exp.primary == "OFFLINE" &&
-                  t_exp.joined().find("EXPIRED") != std::string::npos &&
-                  t_liveonly.primary == "LIVE" && !t_liveonly.offline &&
-                  t_liveonly.joined() == "LIVE",
+        bool tags_clean = true;
+        for (const auto& tt : {t_lo_in, t_off, t_part, t_exp, t_liveonly}) {
+            std::string j = tt.joined();
+            if (j.find("IN GAME") != std::string::npos || j.find("LIBRARY ONLY") != std::string::npos) tags_clean = false;
+        }
+        check("tags: LIVE + OFFLINE / OFFLINE / PARTIAL / EXPIRED / live-only LIVE; no IN GAME/LIBRARY ONLY tags",
+              tags_clean && t_lo_in.primary == "LIVE + OFFLINE" && t_lo_in.joined() == "LIVE + OFFLINE" &&
+                  t_lo_in.live && t_lo_in.offline && t_lo_in.offline_ready &&
+                  t_off.primary == "OFFLINE" && t_off.joined() == "OFFLINE" && !t_off.live &&
+                  t_part.primary == "LIVE + OFFLINE" && t_part.partial && t_part.joined() == "LIVE + OFFLINE · PARTIAL" &&
+                  t_exp.expired && !t_exp.live && t_exp.primary == "OFFLINE" && t_exp.joined() == "OFFLINE · EXPIRED" &&
+                  t_liveonly.primary == "LIVE" && !t_liveonly.offline && t_liveonly.joined() == "LIVE",
               fmt("lo=%s off=%s part=%s exp=%s liveonly=%s", t_lo_in.joined().c_str(), t_off.joined().c_str(),
                   t_part.joined().c_str(), t_exp.joined().c_str(), t_liveonly.joined().c_str()));
+        check("tags: filter semantics All / Live / Offline / Live + Offline (live-only excluded from Offline; library live in both)",
+              availability_matches_filter(t_lo_in, 0) && availability_matches_filter(t_lo_in, 1) &&
+                  availability_matches_filter(t_lo_in, 2) && availability_matches_filter(t_lo_in, 3) &&
+                  availability_matches_filter(t_off, 0) && !availability_matches_filter(t_off, 1) &&
+                  availability_matches_filter(t_off, 2) && !availability_matches_filter(t_off, 3) &&
+                  availability_matches_filter(t_liveonly, 0) && availability_matches_filter(t_liveonly, 1) &&
+                  !availability_matches_filter(t_liveonly, 2) && !availability_matches_filter(t_liveonly, 3));
 
         // Unknown fields survive a meta save round-trip.
         if (em) {
@@ -1513,14 +1523,15 @@ int run_selftest(const std::wstring& fixture_dir) {
                           idxraw.find(wide_to_utf8(file_name(a1.copied_path))) != std::string::npos;
             bool store_prp = a1.ok && file_exists(a1.copied_path) && file_exists(ef.full_path);
             AddOfflineResult a2 = add_to_offline_store(troot, cfg, state, ef.full_path, H3, L"Player", false, false);
-            check("offline: add_to_offline_store native import -> IN GAME, index entry + store .prp, library intact",
+            check("offline: add_to_offline_store native import -> index entry + store .prp, library intact",
                   r.ok && a1.ok && !a1.already && contains1 && idx_ok && store_prp && a2.ok && a2.already,
                   a1.ok ? wide_to_utf8(a1.copied_path) : a1.error);
             AvailabilityTags tg = compute_availability(true, false, LiveOrigin{}, contains1);
-            check("offline: availability shows IN GAME secondary badge for stored match",
-                  tg.primary == "OFFLINE" && tg.in_game && tg.joined().find("IN GAME") != std::string::npos &&
+            check("offline: availability tags stay OFFLINE (offline_ready boolean only, no second badge)",
+                  tg.primary == "OFFLINE" && tg.tags.size() == 1 && tg.joined() == "OFFLINE" && tg.offline_ready &&
+                      tg.joined().find("IN GAME") == std::string::npos &&
                       tg.joined().find("LIBRARY ONLY") == std::string::npos,
-                  tg.joined());
+                  tg.joined() + (tg.offline_ready ? " offline_ready=1" : " offline_ready=0"));
             RemoveOfflineResult rr = remove_from_offline_store(state, H3, false);
             bool contains2 = offline_store_contains(state, H3);
             bool store_gone = rr.removed_files.size() == 1 && !file_exists(a1.copied_path);
@@ -1581,11 +1592,12 @@ int run_selftest(const std::wstring& fixture_dir) {
             ReplayMeta mm2;
             load_replay_meta(tlib, ef, mm2, false, nullptr);
             AvailabilityTags tlive = compute_availability(true, false, mm2.live_origin, false);
-            check("check-live: HTTP 200 manifest -> LIVE, meta live_origin.status=live, tags LIVE + OFFLINE + LIBRARY ONLY",
+            check("check-live: HTTP 200 manifest -> LIVE, meta live_origin.status=live, tags LIVE + OFFLINE",
                   ok200 && c200.ok && !c200.expired && c200.status == "live" && c200.http_status == 200 &&
                       mm2.live_origin.present && mm2.live_origin.status == "live" &&
                       mm2.live_origin.root == wide_to_utf8(root200) && !mm2.live_origin.last_seen_utc.empty() &&
-                      tlive.live && tlive.primary == "LIVE + OFFLINE" && !tlive.in_game && tlive.library_only,
+                      tlive.live && tlive.primary == "LIVE + OFFLINE" && tlive.joined() == "LIVE + OFFLINE" &&
+                      !tlive.offline_ready,
                   c200.error.empty() ? c200.status : c200.error);
 
             // Network failure leaves last known status untouched
@@ -1598,6 +1610,149 @@ int run_selftest(const std::wstring& fixture_dir) {
         }
         remove_tree(troot);
         check("offline/live: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
+
+    // ---- v1.2.1: auto-sync library <-> offline store + delete demo semantics
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_sync_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        std::wstring lib = join_path(troot, L"lib");
+        std::wstring state = join_path(troot, L"state");
+        ensure_dir(lib);
+        ensure_dir(join_path(join_path(state, L"local"), L"replays"));
+        Config cfg;
+        cfg.export_dir = lib;
+        auto write_str = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+        auto reel = [](uint64_t a, uint64_t b, float step) {
+            std::string d = make_test_reel(a, b);
+            memcpy(&d[kPrpHeaderSize + 16], &step, 4);
+            return d;
+        };
+        const std::string A = "aaaa111122223333-bbbb444455556666";
+        const std::string B = "cccc111122223333-dddd444455556666";
+        const std::string E = "eeee111122223333-ffff444455556666";
+        const std::string P = "9999111122223333-8888444455556666";
+        const std::string C = "1212111122223333-3434444455556666";
+        // Seed an existing offline-store replay that is NOT in the library (must be preserved).
+        std::wstring srcE = join_path(troot, L"existing.prp");
+        write_str(srcE, reel(0xeeee111122223333ull, 0xffff444455556666ull, 1.25f));
+        AddOfflineResult e_off = add_to_offline_store(troot, cfg, state, srcE, E, L"Player", false, false);
+        bool e_ok = e_off.ok && offline_store_contains(state, E) && file_exists(e_off.copied_path);
+        // Complete library demos A and B.
+        std::wstring srcA = join_path(troot, L"a.prp");
+        write_str(srcA, reel(0xaaaa111122223333ull, 0xbbbb444455556666ull, 1.5f));
+        std::wstring srcB = join_path(troot, L"b.prp");
+        write_str(srcB, reel(0xcccc111122223333ull, 0xdddd444455556666ull, 1.75f));
+        AddDemoResult ra = add_demo_to_library(lib, srcA, AddDemoOptions{}, troot, cfg);
+        AddDemoResult rb = add_demo_to_library(lib, srcB, AddDemoOptions{}, troot, cfg);
+        // Partial-only library demo P, plus a partial sibling beside complete B.
+        std::wstring pdir = join_path(lib, utf8_to_wide(P));
+        ensure_dir(pdir);
+        write_str(join_path(pdir, L"replay.partial.prp"), reel(0x9999111122223333ull, 0x8888444455556666ull, 2.0f));
+        write_str(join_path(pdir, L"meta.partial.json"),
+                  "{\"version\":1,\"match_id\":\"" + P +
+                      "\",\"name\":\"Partial Only\",\"happened_at\":\"2027-01-04T00:00:00Z\",\"source\":\"capture\"}");
+        write_str(join_path(replay_demo_folder(lib, B), L"replay.partial.prp"),
+                  reel(0xcccc111122223333ull, 0xdddd444455556666ull, 2.25f));
+        write_str(join_path(replay_demo_folder(lib, B), L"meta.partial.json"),
+                  "{\"version\":1,\"match_id\":\"" + B +
+                      "\",\"name\":\"Partial B\",\"happened_at\":\"2027-01-04T01:00:00Z\",\"source\":\"capture\"}");
+        bool setup_ok = e_ok && ra.ok && rb.ok;
+        SyncOfflineResult s1 = sync_library_to_offline_store(troot, cfg, state, lib, true, L"Player");
+        std::set<std::string> set1;
+        offline_store_matches(state, set1, nullptr);
+        bool s1_ok = s1.ok && !s1.skipped_running && s1.added == 2 && s1.already == 0 && s1.skipped_partial == 2 &&
+                     s1.failed == 0 && s1.error.empty() && set1.size() == 3 && set1.count(E) && set1.count(A) &&
+                     set1.count(B) && !set1.count(P) && offline_store_contains(state, A) &&
+                     offline_store_contains(state, B) && offline_store_contains(state, E) &&
+                     file_exists(join_path(lib, utf8_to_wide(A) + L"\\replay.prp")) &&
+                     file_exists(join_path(lib, utf8_to_wide(B) + L"\\replay.prp")) && file_exists(e_off.copied_path);
+        check("sync: complete library demos auto-import into offline store (index + .prp); existing store entry preserved; partial skipped",
+              setup_ok && s1_ok,
+              fmt("added=%d already=%d partial=%d failed=%d store=%zu", s1.added, s1.already, s1.skipped_partial,
+                  s1.failed, set1.size()) +
+                  (s1.error.empty() ? "" : " err=" + s1.error));
+        SyncOfflineResult s2 = sync_library_to_offline_store(troot, cfg, state, lib, true, L"Player");
+        std::set<std::string> set2;
+        offline_store_matches(state, set2, nullptr);
+        check("sync: second run is a no-op (no duplicate entries, nothing re-imported)",
+              s2.ok && s2.added == 0 && s2.already == 2 && s2.skipped_partial == 2 && s2.failed == 0 && set2.size() == 3,
+              fmt("added=%d already=%d partial=%d store=%zu", s2.added, s2.already, s2.skipped_partial, set2.size()));
+        // Server appears running (admin.json) -> sync skipped safely, then syncs once stopped.
+        std::wstring srcC = join_path(troot, L"c.prp");
+        write_str(srcC, reel(0x1212111122223333ull, 0x3434444455556666ull, 2.5f));
+        AddDemoResult rc = add_demo_to_library(lib, srcC, AddDemoOptions{}, troot, cfg);
+        std::wstring admin = join_path(join_path(state, L"local"), L"admin.json");
+        std::string ae;
+        write_file_atomic(admin, "{}", 2, &ae);
+        SyncOfflineResult s_run = sync_library_to_offline_store(troot, cfg, state, lib, true, L"Player");
+        bool skipped_ok = rc.ok && s_run.skipped_running && s_run.added == 0 && !offline_store_contains(state, C);
+        DeleteFileW(admin.c_str());
+        SyncOfflineResult s_after = sync_library_to_offline_store(troot, cfg, state, lib, true, L"Player");
+        bool after_ok = s_after.ok && !s_after.skipped_running && s_after.added == 1 && offline_store_contains(state, C);
+        check("sync: skipped safely while server appears running (admin.json), syncs missing demo once stopped",
+              skipped_ok && after_ok, fmt("run_skip=%d added_after=%d", (int)s_run.skipped_running, s_after.added));
+        check("sync: summary log written to logs\\library-offline-sync.log",
+              file_exists(join_path(join_path(troot, L"logs"), L"library-offline-sync.log")));
+
+        // Delete complete A while stopped -> library folder + offline store entry/.prp removed; others kept.
+        ExportFile efA;
+        std::string eerrA;
+        bool gotA = export_from_rel_path(lib, utf8_to_wide(A) + L"\\replay.prp", efA, &eerrA);
+        DeleteDemoResult dA = gotA ? delete_library_demo(state, lib, efA, A, false) : DeleteDemoResult{};
+        std::set<std::string> set3;
+        offline_store_matches(state, set3, nullptr);
+        bool dA_ok = dA.ok && dA.library_removed && dA.store_removed && dA.store_entries_removed == 1 &&
+                     !dir_exists(replay_demo_folder(lib, A)) && !offline_store_contains(state, A) &&
+                     set3.size() == 3 && set3.count(E) && set3.count(B) && set3.count(C) &&
+                     file_exists(e_off.copied_path) && file_exists(join_path(lib, utf8_to_wide(B) + L"\\replay.prp"));
+        check("delete: complete library demo removes folder + its offline store entry/.prp; unrelated store entries preserved",
+              dA_ok, (dA.error.empty() ? std::string("ok") : dA.error) + (dA.warning.empty() ? "" : " warn=" + dA.warning));
+
+        // Delete partial B -> only partial files removed; complete B + offline store entry kept.
+        ExportFile efBp;
+        std::string eerrBp;
+        bool gotBp = export_from_rel_path(lib, utf8_to_wide(B) + L"\\replay.partial.prp", efBp, &eerrBp);
+        DeleteDemoResult dBp = gotBp ? delete_library_demo(state, lib, efBp, B, false) : DeleteDemoResult{};
+        bool dBp_ok = dBp.ok && dBp.library_removed && !dBp.store_removed && !dBp.refused_running &&
+                      !file_exists(join_path(replay_demo_folder(lib, B), L"replay.partial.prp")) &&
+                      !file_exists(join_path(replay_demo_folder(lib, B), L"meta.partial.json")) &&
+                      file_exists(join_path(replay_demo_folder(lib, B), L"replay.prp")) &&
+                      offline_store_contains(state, B);
+        check("delete: partial delete removes only partial files, keeps complete library copy and offline store entry",
+              dBp_ok, dBp.error.empty() ? std::string("ok") : dBp.error);
+
+        // Refuse complete delete while server appears running (admin.json); partial delete still allowed.
+        ExportFile efB;
+        std::string eerrB;
+        bool gotB = export_from_rel_path(lib, utf8_to_wide(B) + L"\\replay.prp", efB, &eerrB);
+        write_file_atomic(admin, "{}", 2, &ae);
+        DeleteDemoResult dRef = gotB ? delete_library_demo(state, lib, efB, B, false) : DeleteDemoResult{};
+        bool ref_ok = dRef.refused_running && !dRef.ok && !dRef.library_removed && !dRef.error.empty() &&
+                      file_exists(join_path(replay_demo_folder(lib, B), L"replay.prp")) && offline_store_contains(state, B);
+        ExportFile efP;
+        std::string eerrP;
+        bool gotP = export_from_rel_path(lib, utf8_to_wide(P) + L"\\replay.partial.prp", efP, &eerrP);
+        DeleteDemoResult dP = gotP ? delete_library_demo(state, lib, efP, P, false) : DeleteDemoResult{};
+        DeleteFileW(admin.c_str());
+        bool p_ok = dP.ok && dP.library_removed && !dir_exists(pdir);
+        check("delete: refused while server appears running (admin.json); partial-only delete still allowed",
+              ref_ok && p_ok, dRef.error);
+
+        // After server stops, deleting B removes its store entry too; existing E remains.
+        DeleteDemoResult dB = gotB ? delete_library_demo(state, lib, efB, B, false) : DeleteDemoResult{};
+        std::set<std::string> set4;
+        offline_store_matches(state, set4, nullptr);
+        check("delete: after server stops, deleting B removes its store entry too; existing E remains",
+              dB.ok && dB.store_removed && !offline_store_contains(state, B) && set4.size() == 2 && set4.count(E) &&
+                  set4.count(C),
+              dB.error.empty() ? std::string("ok") : dB.error);
+        remove_tree(troot);
+        check("sync/delete: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
     }
 
     size_t passed = 0;

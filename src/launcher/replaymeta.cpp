@@ -1,4 +1,4 @@
-// replaymeta.cpp -- iris v1.2.0 replay library layout, metadata, migration and tags.
+// replaymeta.cpp -- iris v1.2.1 replay library layout, metadata, migration and tags.
 #include "replaymeta.h"
 
 #include <algorithm>
@@ -131,22 +131,29 @@ std::string AvailabilityTags::joined(const char* sep) const {
     return s;
 }
 
-AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool in_game) {
+AvailabilityTags compute_availability(bool offline, bool partial, const LiveOrigin& live_origin, bool offline_ready) {
     AvailabilityTags t;
     t.offline = offline;
     t.partial = partial;
     t.live = is_live_origin_live(live_origin);
     t.expired = is_live_origin_expired(live_origin);
-    t.in_game = in_game;
-    t.library_only = offline && !in_game;
+    t.offline_ready = offline_ready;
     if (t.live && t.offline) t.primary = "LIVE + OFFLINE";
     else if (t.live) t.primary = "LIVE";
     else if (t.offline) t.primary = "OFFLINE";
     if (!t.primary.empty()) t.tags.push_back(t.primary);
     if (t.partial) t.tags.push_back("PARTIAL");
     if (t.expired) t.tags.push_back("EXPIRED");
-    if (t.offline || t.in_game) t.tags.push_back(t.in_game ? "IN GAME" : "LIBRARY ONLY");
     return t;
+}
+
+bool availability_matches_filter(const AvailabilityTags& t, int filter) {
+    switch (filter) {
+        case 1: return t.live;
+        case 2: return t.offline;
+        case 3: return t.live && t.offline;
+        default: return true;
+    }
 }
 
 // ===========================================================================

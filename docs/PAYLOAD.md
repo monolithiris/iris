@@ -74,15 +74,36 @@ Offline (see `docs\OVERLAY.md`).
   `vcruntime140.dll`, `vcruntime140_1.dll`) are shipped app-local beside it (required
   since 1.2.0). All are copied byte-for-byte and never brand-transformed.
 
-## Payload sizes (1.2.0 build of 2026-12-31)
+## Payload sizes (1.2.1)
 
-The 1.2.0 payload has **46 manifest files** (launcher + OpenWatch bundle + overlay with
-its app-local MSVC runtime DLLs). `iris.exe` is the final 1.2.0 launcher
+The 1.2.1 payload has **46 manifest files** (launcher + unchanged OpenWatch runtime + overlay
+with its app-local MSVC runtime DLLs); only `iris.exe` changed from 1.2.0 (the Replays
+simplification + Explorer dialogs are launcher-only).
+
+| Part | Files | Bytes | MiB |
+| --- | ---: | ---: | ---: |
+| `iris.exe` | 1 | 1,712,640 | 1.63 |
+| `openwatch\` runtime (exe, dll, data, licenses) | 40 | 50,342,008 | 48.01 |
+| `overlay\` (ow2_overlay.dll, NOTICE.txt, 3 MSVC runtime DLLs) | 5 | 12,003,101 | 11.45 |
+| **Payload total** | **46** | **64,057,749** | **61.09** |
+
+`iris.exe`: 1,712,640 bytes, SHA-256 `e1293d8ddd8a7e7c2e496992c49c0cfb28afc4b30fc259f6c35936c7d48c0cd8`.
+The OpenWatch runtime, overlay DLL, `overlay\NOTICE.txt`, and MSVC runtime DLLs are
+byte-identical to 1.2.0; no new config keys and no installer behavior changes in 1.2.1.
+`payload-manifest.json` is written by `prepare_payload.py` (`files: 46`, `total_bytes: 64,057,749`,
+7,639 bytes); `release\dist\payload-manifest.json` counts 47 files including the nested
+manifest (64,065,388 bytes). Release notes (`release\build_installer.py`) document the 1.2.1
+changes.
+
+### Historical: 1.2.0 build of 2026-12-31
+
+The 1.2.0 payload had **46 manifest files** (launcher + OpenWatch bundle + overlay with
+its app-local MSVC runtime DLLs). `iris.exe` was the 1.2.0 launcher
 (1,681,408 bytes, SHA-256 `fdcc51d0...34a1a1`); the Replay Library redesign, manual Add
-Demo, Export Bundle, availability tags/location cards, and library CLI are launcher-only
+Demo, Export Bundle, availability tags/location cards, and library CLI were launcher-only
 changes (see `docs\LIBRARY.md`). The OpenWatch runtime files are byte-identical to 1.1.0
 / 1.0.1; the overlay DLL was rebuilt (same size class) and the three MSVC runtime DLLs
-under `overlay\` are now included.
+under `overlay\` were included.
 
 Measured with `python src\release\prepare_payload.py --repo <repo> --out <temp> --force`
 (2026-12-31):
@@ -181,8 +202,8 @@ to `PATH`), and optional config generation:
   http://127.0.0.1:13728/`, `export_dir: data\replays`, `harvest_local_auto: true`,
   `live_harvest_timeout_s: 0` (1.1.0; 0 = auto adaptive overall deadline
   `max(10 s, ceil(total_wire_bytes / 1.5 MiB/s) + 10 s)`, per-request/per-chunk timeout
-  stays 10 s; unchanged in 1.2.0, which adds no new required config keys — the replay
-  library uses `export_dir` default `data\replays` with one folder per demo), `overlay_enabled: true`,
+  stays 10 s; unchanged in 1.2.0/1.2.1, which add no new required config keys — the
+  replay library uses `export_dir` default `data\replays` with one folder per demo), `overlay_enabled: true`,
   `overlay_dll: overlay\ow2_overlay.dll`, `overlay_wait_ms: 60000`;
   `game_path` is empty (auto-detect) unless `--game-exe PATH` is given. `config.json` is
   unnecessary for normal installs because of auto-detection. An older/minimal `config.json`
@@ -227,6 +248,7 @@ and the three MSVC runtime DLLs), rejects forbidden source/state/log paths and f
   11,266,048 bytes (SHA-256 `f97a2380...f2daa1`), plus `msvcp140.dll`, `vcruntime140.dll`,
   `vcruntime140_1.dll` and `NOTICE.txt` under `overlay\`; OpenWatch `version` + `addons`
   selftest OK; offline selftest **93/93**. (1.0.0 baseline was 41 files, 51,214,456 bytes.)
+  1.2.1: 46 payload files, 64,057,749 bytes (61.09 MiB) + 7,639-byte payload-manifest.json; `iris.exe` 1,712,640 bytes (SHA-256 `e1293d8d...c0cd8`); OpenWatch/overlay files unchanged from 1.2.0; selftest **103/103**.
 - `iris.exe` run from a copy of the payload with `IRIS_HOME=<payload>` (so
   base = exe folder, simulating an installed layout): `--status` created `config.json`
   and resolved `openwatch_exe=<payload>\openwatch\openwatch.exe`,

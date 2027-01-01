@@ -1,20 +1,21 @@
-# Replay Library (v1.2.0)
+# Replay Library (v1.2.1)
 
-iris 1.2.0 replaces the flat `data\replays` export list with a per-replay
-**Library**. The Replays tab shows one list of demos with availability tags, filter
-chips/counters, and detail-pane location cards for the three places a replay can live:
+iris 1.2.1 simplifies the Replays tab into two sub-tabs — **Library** and
+**Settings** — and reduces the row tags to just **Live** / **Offline** (plus warnings).
+The Replays list still merges your per-demo library with verified live-only rows from the
+current Live Game scan, and the Replays tab / CLI still use one folder per demo.
 
-| Location | What it is | On disk |
+Three locations still exist internally, but you only see **Live** / **Offline** tags:
+
+| Internal location | What it is | On disk |
 | --- | --- | --- |
-| **Live origin** (official/remote OpenWatch server, or a live scan row) | A replay available from a live OpenWatch server's View HTTP route, discovered from the running game. A verified scan row that is not in the library is a **live-only** virtual entry tagged `LIVE` until harvested. | Nothing on disk for live-only entries. There is no remote disk cache; the game/server keep the stream in memory. |
-| **Offline Game store** | OpenWatch's local offline replay store used by Career → Replays (Play Offline). A replay is **IN GAME** when its match id exists in `state\local\replays\index.json`. | `state\local\replays\index.json` + `<32hex>.prp` + `incoming\` |
-| **Library** | iris's own durable replay library under `data\replays` (harvested, captured, locally harvested, imported or manually added demos). A library entry with no live origin is **LIBRARY ONLY** until added to the Offline Game store. | `data\replays\<match-id>\` |
+| **Live server** (official/remote OpenWatch server, or a live scan row) | A replay available from a live OpenWatch server's View HTTP route, discovered from the running game. A verified scan row that is not in the library is a **live-only** virtual entry tagged `LIVE` until harvested. | Nothing on disk for live-only entries. There is no remote disk cache; the game/server keep the stream in memory. |
+| **iris library** | iris's own durable replay library under `data\replays` (harvested, captured, locally harvested, imported or manually added demos). A library entry with an available live origin is `LIVE + OFFLINE` (and still counts as `OFFLINE`); without one it is `OFFLINE`. | `data\replays\<match-id>\` |
+| **Offline OpenWatch store** | OpenWatch's local offline replay store used by **Career → Replays** (Play Offline). Complete library demos are **auto-synced** into it; partials are skipped and existing store entries that are not in the library are preserved. | `state\local\replays\index.json` + `<32hex>.prp` + `incoming\` |
 
-A single replay can exist in more than one location at the same time; the location
-cards in the details pane show and act on each location independently. In-game Share
-codes are only resolvable on the **same server** (they have no HTTP lookup and are not
-cross-server), so iris cannot resolve a Share code; use **Harvest Replay** / a scan row
-or transfer a `.prp`/bundle out-of-band.
+In-game Share codes are only resolvable on the **same server** (they have no HTTP lookup
+and are not cross-server), so iris cannot resolve a Share code; use **Harvest Replay** /
+a scan row or transfer a `.prp`/bundle out-of-band.
 
 ## Library folder layout
 
@@ -57,7 +58,7 @@ Before 1.2.0 exports were flat files in `data\replays`:
 `<match>.partial.manifest.json`, `<match>.meta.json` / `<match>.partial.meta.json`, and
 raw `<match>\` folders. On first library scan (GUI Replays tab, `--list-replays`, or any
 library CLI command → `migrate_replay_library`) these are auto-migrated into the
-per-demo folder layout:
+per-demo folder layout (unchanged in 1.2.1):
 
 - flat complete files move into `<match-id>\replay.prp`, `manifest.json`, `meta.json`,
   and raw chunks into `<match-id>\raw\`; partial files become `replay.partial.prp` /
@@ -67,20 +68,19 @@ per-demo folder layout:
   cannot place — conflicting destinations are never overwritten and are left in place,
   with the problem recorded; moved entries are logged to `<export_dir>\migration.log`.
 
-## Availability tags
+## Availability tags and filters
 
-Each list row shows tag pills on the title line (the primary tag + `PARTIAL` +
-`EXPIRED`) and a right-aligned secondary badge (`IN GAME` / `LIBRARY ONLY`):
+Each list row shows tag pills on the title line: the primary tag (`LIVE`, `OFFLINE`, or
+`LIVE + OFFLINE`) plus warning pills (`PARTIAL`, `EXPIRED`). The old secondary store
+badges and the extra store filter are gone.
 
 | Tag | Meaning |
 | --- | --- |
 | `LIVE` | Live origin with last known status `live` and no library file — a verified live-only virtual scan row (library entries with a live origin also have a library file, so they show `LIVE + OFFLINE`). |
-| `OFFLINE` | Library entry (file present in `data\replays`) without a live/available live origin — this includes expired live-origin entries and partials. |
-| `LIVE + OFFLINE` | Library entry with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
-| `PARTIAL` | Partial capture (`replay.partial.prp` / `meta.partial.json`); editing disabled, complete sibling kept. |
-| `EXPIRED` | Live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `OFFLINE`. |
-| `IN GAME` | Secondary badge: the match id exists in the offline OpenWatch store (`state\local\replays\index.json`). |
-| `LIBRARY ONLY` | Secondary badge: library entry whose match id is not in the offline OpenWatch store. |
+| `OFFLINE` | Saved locally in the iris library (`data\replays\<match-id>\`) without an available live origin — includes expired live-origin entries and partials. `OFFLINE` means "saved locally in iris", including `LIVE + OFFLINE`. |
+| `LIVE + OFFLINE` | Saved in the iris library with a live origin whose last known status is `live` (harvested from live HTTP and still available). |
+| `PARTIAL` | Warning: partial capture (`replay.partial.prp` / `meta.partial.json`); editing disabled, complete sibling kept. |
+| `EXPIRED` | Warning: live origin returned HTTP 404 on **Check Live** / scan sync (`status: "expired"`); shown alongside `OFFLINE`. |
 
 Note on `LIVE` vs `OFFLINE`: the primary tag is `LIVE + OFFLINE` when a library entry
 has an available live origin, `OFFLINE` when it is a library entry without one (including
@@ -91,21 +91,119 @@ it. The scan also syncs verified/expired live origins into matching library `met
 files (name/date/unknown fields preserved).
 
 The Replays tab list merges library entries with **verified live-only rows from the
-current Live Game scan**. Filter chips with counters at the top of the list:
+current Live Game scan**. Filter chips with counters at the top of the **Library**
+sub-tab:
 
 | Filter | Shows |
 | --- | --- |
 | **All** | Library entries + verified live-only rows |
 | **Live** | Rows with an available live origin (`LIVE` + `LIVE + OFFLINE`) |
+| **Offline** | All library entries saved locally in iris (including `LIVE + OFFLINE`, `EXPIRED`, `PARTIAL`) |
 | **Live + Offline** | Library entries with an available live origin (`LIVE + OFFLINE`) |
-| **Offline** | All library entries (including `LIVE + OFFLINE`, `EXPIRED`, `PARTIAL`) |
-| **In Game** | Rows whose match id exists in the offline OpenWatch store (`IN GAME`) |
+
+## Replays tab: Library and Settings
+
+The **Replays** tab has two sub-tabs:
+
+### Library sub-tab
+
+- a short helper line explaining the tags/auto-sync;
+- filter chips/counters (**All · Live · Offline · Live + Offline**);
+- **Add Demo…** (also drag/drop `.prp` files or demo folders onto the window);
+- the list (left) and details pane (right).
+
+**Library helper line:** `Local demos. OFFLINE = saved here; LIVE = on server only;
+LIVE + OFFLINE = both.`
+
+**Details pane** (for the selected entry): editable **Name** and **Date** (local time,
+stored as `happened_at` UTC) fields (unchanged inline editor: Enter/Tab/click-elsewhere/
+**Save Details** commits, Esc reverts, validation rejects empty names/invalid dates;
+partials read-only; live-only rows show their name with `(live-only)` and cannot be
+edited), compact info lines (Library file/size, Offline sync state such as `Offline:
+synced to Play Offline` / `will sync on next Play Offline` / `partial capture (not
+synced)`, source/duration), live-origin lines when present, and:
+
+- **Save Details** — commits Name/Date edits.
+- **Delete Library Copy** — confirmation modal; removes the library folder **and** the
+  matching offline-store entry + unreferenced store `.prp` copy **when Play Offline /
+  `openwatch.exe` is stopped**. If Play Offline/the server is running, the delete is
+  refused and asks you to close Play Offline first (the offline store cannot be edited
+  safely under a running server).
+- **Delete Partial** — for partial captures: removes only `replay.partial.prp` +
+  `meta.partial.json` (+ `manifest.partial.json`) and keeps the complete sibling (and
+  its offline-store copy).
+- **Export Bundle…** — enabled for complete library entries (disabled/refused for
+  live-only rows and partials); asks for a destination folder via the modern Windows
+  Explorer-style Common Item Dialog (`IFileOpenDialog`, folder picker) and writes a
+  readable, shareable bundle `<dest>\<Sanitized Name>\<Sanitized Name>.prp` +
+  `meta.json` (readable names are used only in bundles; the library stays keyed by match
+  id). The bundle `meta.json` keeps name/date/source/duration/map/mode but clears
+  `live_origin`/`manifest_path` and sets `partial: false`, `updated_utc` refreshed.
+  Sanitization replaces `<>:"/\|?*`/control chars with `_`, strips trailing dots/spaces,
+  appends `_` to reserved device names (`CON`, `NUL`, `COM1`, ...), caps at 120 chars,
+  and falls back to `Replay`.
+- **Check Live** / **Harvest Replay** — shown for entries with a live origin or live-only
+  rows (see below).
+
+Live-origin details: **Check Live** probes `GET <root>r/<match>/manifest.json` — HTTP 200
+sets `live_origin.status = live` and refreshes `last_seen_utc`; HTTP 404 sets
+`status = expired` and tags the row `EXPIRED` (library meta is updated; live-only rows
+update in place); other errors show the error and keep the last known status. **Harvest
+Replay** runs the strict all-or-nothing HTTP harvest into the library (creating/updating
+the folder, `manifest.json`, `meta.json` with `live_origin`, and strict cleanup on
+failure/cancel); for a library entry it uses the recorded `live_origin.root`.
+
+### Settings sub-tab
+
+- **Automation & Capture:** **Auto-harvest local replays** (`harvest_local_auto`,
+  default `true`), **Auto-monitor live capture** (`auto_monitor`, default `false`),
+  **Capture Replay**, **Harvest Local**.
+- **Play & Tools:** **Open Replays Folder** (opens the library root), **Play in Editor**
+  (`editor_exe "<replay.prp>"`; uses the selected complete library replay; disabled when
+  `editor_exe` is empty/missing or a task is running), **Sync Library to Offline Game
+  Now** (manually re-runs the library → offline OpenWatch store sync; disabled/refused
+  while Play Offline / `openwatch.exe` is running with `Sync skipped: Play Offline/
+  OpenWatch is running - close it first.`).
+- a **sync note** (`Library demos sync automatically into Play Offline → Career →
+  Replays.`) plus sync state lines, and a **Status & Log** card showing harvest/capture/
+  sync results, overlay log tail, and `logs\library-offline-sync.log` /
+  `logs\overlay-inject.log`.
+
+## Offline store auto-sync, delete semantics
+
+You no longer need to add or remove Offline Game copies by hand — there are no store
+add/remove buttons in the UI; sync and delete handle the offline store automatically.
+
+| Action | Effect on Library | Effect on Offline OpenWatch store | Requires Play Offline / `openwatch.exe` stopped |
+| --- | --- | --- | --- |
+| **Auto-sync** (before Play Offline starts, and when the server is stopped after Add Demo / harvest) | Read-only | Complete library demos are imported via the native importer into `state\local\replays\<32hex>.prp` + `index.json` (backup kept); partials are skipped; existing store entries not in the library are preserved; already-present entries are a no-op | Runs automatically when stopped |
+| **Sync Library to Offline Game Now** (Settings) | Read-only | Same sync, run on demand; refused while Play Offline / `openwatch.exe` is running | Yes — close Play Offline first |
+| **Delete Library Copy** / `--delete-replay` | Removes `data\replays\<match-id>\` | Removes the store entry for that match + its unreferenced store `.prp` copy when the server is stopped; if the server is running, refuses and asks to close Play Offline first | Yes for the store part |
+| **Delete Partial** | Removes only the partial files; complete sibling kept | Complete sibling and its store entry untouched | No |
+| **Export Bundle…** / `--export-bundle` | Read-only (no change) | No change | No |
+
+- Sync imports through the native importer (`run_import_native`): the library copy is
+  kept, the store copy is placed in `state\local\replays\`, and `index.json` is updated
+  atomically with a backup. Partial captures are never imported.
+- Restart/start Play Offline (OpenWatch) to see store changes in **Career → Replays**;
+  Play Offline runs the sync just before starting the server so library demos are
+  normally already present.
+- CLI `--add-to-offline <match> [--state-dir DIR] [--account NAME] [--allow-running]
+  [--replace] [--json]` and `--remove-from-offline <match> [--state-dir DIR]
+  [--allow-running] [--json]` remain available for scripting/maintenance (they are what
+  the automatic sync/delete use). They skip partial replays (exit 2), accept
+  `--allow-running` (alias `--server-stopped`; only for a known-stale
+  `state\local\admin.json`), and native importer exit codes apply (2 validation/index, 3
+  `admin.json`, 1 I/O). `--remove-from-offline` requires the exact
+  `<16hex>-<16hex>` match id and exits 2 if the match is not in the store.
+- Live-only virtual rows have no Library or Offline actions until harvested; use
+  **Harvest Replay** or **Check Live**.
 
 ## Meta (`meta.json`)
 
 `meta.json` keeps the 1.1.0 metadata fields (`version`, `match_id`, `name`,
 `happened_at` UTC, `source`, `duration_s`, optional `map`/`mode`, `updated_utc`) and adds
-`live_origin` for replays sourced from live HTTP:
+`live_origin` for replays sourced from live HTTP (unchanged in 1.2.1):
 
 ```json
 "live_origin": {
@@ -131,55 +229,18 @@ current Live Game scan**. Filter chips with counters at the top of the list:
 - `meta.partial.json` is separate from `meta.json`; deleting a partial never removes the
   complete metadata.
 
-## Detail pane location cards
+## Add Demo (modern dialog, manual import into the library)
 
-Selecting a row opens the details pane with the editable **Name** and **Happened (local
-time)** fields (unchanged inline editor: Enter/Tab/click-elsewhere/Save Details commits,
-Esc reverts, validation rejects empty names/invalid dates; partials read-only; live-only
-rows show their name with `(live-only)` and cannot be edited). Below it:
-
-- **Library card**: shows `LIBRARY · <size> [· PARTIAL]` + path, or
-  `LIBRARY · not saved yet` for a live-only row. Buttons: **Save Details**,
-  **Delete Library Copy** (for partials: **Delete Partial**; confirmation modal; removes
-  the library folder/partial only — it does not remove an Offline Game copy), **Open
-  Folder** (opens the selected demo folder, or the library root; live-only opens the
-  library root), **Play in Editor** (`editor_exe "<replay.prp>"`; complete library entry
-  only; disabled when `editor_exe` is empty/missing or a task is running).
-- **Offline Game store card**: shows `IN GAME` or `LIBRARY ONLY` (live-only:
-  `not in library` with a disabled **Add to Offline Game**). **Add to Offline Game** is
-  enabled only for a complete library entry when no iris child server and no external
-  `openwatch.exe` is running (refused otherwise); it imports via the native importer
-  (already in the store → reported as already present). **Remove from Offline Game**
-  opens its own confirmation modal (`Remove from Offline Game?`, explains `index.json`
-  is updated and the store `.prp` copy deleted while the library folder is kept) and is
-  disabled/refused while `openwatch.exe` runs. Neither action deletes the library copy.
-- **Live origin / live-only card** (shown for library entries with `live_origin` and
-  for live-only rows): status title (`LIVE ORIGIN · LIVE` / `EXPIRED` / status), last
-  seen time, root, match id. **Check Live** probes
-  `GET <root>r/<match>/manifest.json` — HTTP 200 sets `live_origin.status = live` and
-  refreshes `last_seen_utc`; HTTP 404 sets `status = expired` and tags the row `EXPIRED`
-  (library meta is updated; live-only rows update in place); other errors show the error
-  and keep the last known status. **Harvest Replay** runs the strict all-or-nothing HTTP
-  harvest into the library (creating/updating the folder, `manifest.json`, `meta.json`
-  with `live_origin`, and strict cleanup on failure/cancel); for a library entry it uses
-  the recorded `live_origin.root`.
-- **Actions row**: **Export Bundle…** | **Open Folder** | **Play in Editor**.
-  **Export Bundle…** asks for a destination folder and writes a readable, shareable demo
-  bundle `<dest>\<Sanitized Name>\<Sanitized Name>.prp` + `meta.json` (readable names are
-  used only in bundles; the library stays keyed by match id). It is disabled/refused for
-  live-only rows and partials. The bundle `meta.json` keeps name/date/source/duration/map/
-  mode but clears `live_origin`/`manifest_path` and sets `partial: false`, `updated_utc`
-  refreshed. Sanitization replaces `<>:"/\|?*`/control chars with `_`, strips trailing
-  dots/spaces, appends `_` to reserved device names (`CON`, `NUL`, `COM1`, ...), caps at
-  120 chars, and falls back to `Replay`.
-
-## Add Demo (manual import into the library)
-
-**Add Demo…** (Replays tab) — or dragging `.prp` files/folders onto the window — copies
-existing demos into the library. The **Add Demo to Library** modal offers **Add .prp
-Files…** (one or more), **Add Demo Folder…**, a checkbox **Also add to Offline Game
-(native import; OpenWatch must be stopped)**, and **Cancel**. CLI `--add-demo` takes a
-single path.
+**Add Demo…** (Library sub-tab) — or dragging `.prp` files/folders onto the window —
+opens the **Add Demo to Library** modal (**Add .prp Files…**, **Add Demo Folder…**,
+**Cancel**; note `Library demos sync automatically into Play Offline when the server is
+stopped.`) and copies existing demos into the library. The file/folder pickers use
+modern Windows Explorer-style Common Item Dialogs (`IFileOpenDialog` / `IFileDialog`):
+multi-select `.prp` files (`Choose replay .prp files`) and a folder picker
+(`FOS_PICKFOLDERS`, `Choose demo folder`), instead of the legacy tree-only pickers.
+Because complete library demos auto-sync into the offline store, there is no separate
+add-to-offline-store checkbox in the UI. CLI `--add-demo` takes a single path (and
+`--import` still runs the native offline importer explicitly).
 
 - **Accepted inputs:** a loose `.prp` file, or a demo folder containing `replay.prp` (+
   `meta.json`/`manifest.json`), or `<Name>.prp` + `<Name>.meta.json` (+
@@ -201,47 +262,24 @@ single path.
   source files are never modified.
 - The demo is copied into `data\replays\<match-id>\` (`replay.prp`, `meta.json`,
   `manifest.json` if present; stale partial files in that folder are removed) with
-  `source: "manual"` and availability `OFFLINE` / `LIBRARY ONLY` (or `IN GAME` if already
-  in the offline store). Duration comes from meta/manifest/records, map/mode from meta or
-  the header.
-- Optional **Also add to Offline Game** / `--import` runs the native offline importer
-  after adding to the library (requires `openwatch.exe` stopped; if the import fails the
-  demo stays in the library and CLI exits 4).
+  `source: "manual"`. Complete library demos then auto-sync into the offline store (or
+  use **Sync Library to Offline Game Now**). Duration comes from meta/manifest/records,
+  map/mode from meta or the header.
 - Duplicates: if the match id already exists in the library, identical content (same
   SHA-256) is not copied again — explicit name/date overrides are applied to the existing
   `meta.json` (`live_origin` and unknown fields preserved; `updated_utc` refreshed);
   different content for the same match id is refused (exit 2) without overwriting the
   existing library demo.
 
-## Offline Game store add/remove/delete semantics
+## CLI (v1.2.1)
 
-| Action | Effect on Library | Effect on Offline Game store | Requires `openwatch.exe` stopped |
-| --- | --- | --- | --- |
-| **Add to Offline Game** / **Also add to Offline Game** / `--add-to-offline` | Library copy kept | Native import: copies to `state\local\replays\<32hex>.prp` and updates `index.json` (backup kept); already present = no-op | Yes — disabled/refused while running |
-| **Remove from Offline Game** / `--remove-from-offline` | Library copy kept | Removes all `index.json` entries for the match and deletes its unreferenced store `.prp` copies (separate confirmation; `index.json` backup kept) | Yes — disabled/refused while running |
-| **Delete Library Copy** / **Delete Partial** / `--delete-replay` | Removes `data\replays\<match-id>\` (partials only their partial files) | Offline Game copy untouched | No |
-| **Export Bundle…** / `--export-bundle` | Read-only (no change) | No change | No |
-
-- `--add-to-offline` skips partial replays (exit 2), reports already-present entries as
-  OK, accepts `--replace` (re-import replacing an existing store entry) and
-  `--allow-running` (alias `--server-stopped`; only use for a known-stale
-  `state\local\admin.json`). Native importer exit codes apply (2 validation/index, 3
-  `admin.json`, 1 I/O).
-- `--remove-from-offline` requires the exact `<16hex>-<16hex>` match id (not a short id
-  or partial), refuses if `state\local\admin.json` exists unless `--allow-running`
-  (exit 3; alias `--server-stopped`), exits 2 if the match is not in the store.
-- Restart the OpenWatch server after adding/removing to see the change in Career →
-  Replays. Live-only virtual rows have no Library or Offline actions until harvested; use
-  **Harvest Replay** or **Check Live**.
-
-## CLI (v1.2.0)
-
-Existing flags keep working and are folder-aware; new flags cover the library:
+Existing flags keep working and are folder-aware; the library CLI is unchanged from
+1.2.0:
 
 ```powershell
 iris.exe --list-replays [--out DIR] [--state-dir DIR] [--json]
 iris.exe --set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]
-iris.exe --delete-replay <match> [--out DIR]
+iris.exe --delete-replay <match> [--out DIR] [--state-dir DIR] [--allow-running]
 iris.exe --add-demo <file.prp|folder> [--out DIR] [--name NAME] [--date DATE] [--import] [--account NAME] [--state-dir DIR] [--allow-running] [--json]
 iris.exe --export-bundle <match> --dest DIR [--out DIR] [--json]
 iris.exe --check-live <match> [--root URL] [--out DIR] [--timeout MS] [--json]
@@ -252,14 +290,19 @@ iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--js
 - `--list-replays --json` fields: `out_dir`, `count`, `replays[]` with 1.1.0 metadata
   (`match_id`, `name`, `happened_at`, `happened_local`, `source`, `duration_s`, optional
   `map`/`mode`, `updated_utc`, `size`, `partial`) plus `file`, `prp_path`, `library_dir`,
-  `manifest_path`, `meta`, `meta_exists`, `offline_present`, `in_game`, `tags[]`,
-  `primary_tag`, `availability {live, offline, partial, expired, in_game, library_only,
-  offline_present, live_only}`, `live_origin` (object or `null`). `--state-dir` overrides
-  `<base>\state` for the offline-store `IN GAME` check; legacy flat exports are migrated
-  on first scan and missing `meta.json` files are created lazily.
+  `manifest_path`, `meta`, `meta_exists`, `offline_ready` (boolean: present in the
+  offline store; not a tag/badge), `tags[]` (primary `LIVE`/`OFFLINE`/`LIVE + OFFLINE` +
+  `PARTIAL`/`EXPIRED` only), `primary_tag`, `availability {live, offline, partial,
+  expired, offline_ready, offline_present, live_only}`, `live_origin` (object or
+  `null`). `--state-dir` overrides `<base>\state` for the offline-store presence check;
+  legacy flat exports are migrated on first scan and missing `meta.json` files are
+  created lazily.
 - `--set-replay-meta` / `--delete-replay` resolve a match id, demo folder/relative path,
   complete or partial file into the per-demo folder (delete is library-folder aware;
-  deleting a partial keeps the complete sibling).
+  deleting a partial keeps the complete sibling; deleting a complete library entry also
+  removes its offline-store entry + unreferenced store `.prp` copy when the server is
+  stopped; `--delete-replay` gains `[--state-dir DIR] [--allow-running]` and exits 3 if
+  refused because a server appears to be running).
 - `--add-demo` performs the same strict validation/name/match-id/default-date/copy as the
   **Add Demo…** button; `--import` additionally runs the native offline importer (exit 4
   if the library add succeeded but the import failed); `--allow-running` is accepted for
@@ -273,26 +316,29 @@ iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--js
   `live`, HTTP 404 → status `expired` and `meta.json` updated; unreachable/error → exit 1
   and last known status preserved; not found/bad args → exit 2.
 - `--add-to-offline` / `--remove-from-offline` operate on the offline store as described
-  above; both accept `--json` and output `ok`, `error`, and detail fields; exit codes 0
-  ok, 2 validation/not found/partial, 3 `admin.json` present, 1 I/O.
+  above (the automatic sync/delete uses the same operations); both accept `--json` and
+  output `ok`, `error`, and detail fields; exit codes 0 ok, 2 validation/not found/partial,
+  3 `admin.json` present, 1 I/O.
 - Existing `--harvest-local`, `--harvest-match`, `--harvest-live`, `--scan-live`,
   `--import`, `--inject-full-suite ... --accept-injection-risk`, strict all-or-nothing
   cleanup, and adaptive live-harvest timeouts are preserved and write into the
   per-demo folder layout.
 
-`iris.exe --help` is authoritative for the exact option list. The offline selftest
-passes **93/93** checks, covering the 1.2.0 library (migration + `migration.log`, tags,
-Add Demo defaults/validation/duplicates/bundle re-import, Export Bundle, offline
-add/remove + `admin.json` refusal, Check Live 200/404/timeout) in addition to all 1.1.0
-checks.
+`iris.exe --help` is authoritative for the exact option list. The offline selftest passes **103/103** checks on the rebuilt 1.2.1 launcher
+(1.2.0 library checks: migration + `migration.log`, tags, Add Demo
+defaults/validation/duplicates/bundle re-import, Export Bundle, offline add/remove +
+`admin.json` refusal, Check Live 200/404/timeout, plus 1.2.1 tag/filter, auto-sync and
+delete-demo checks and all 1.1.0 checks).
 
 ## Config and data paths
 
-- Library root: `export_dir` (default `<base>\data\replays`). No new required config
-  keys; `harvest_local_auto`, `live_harvest_timeout_s`, `auto_monitor`, `editor_exe`,
-  and `overlay_*` behave as in 1.1.0, and existing/minimal `config.json` files still
-  auto-upgrade in place on load.
-- Offline Game store: `<base>\state\local\replays\index.json` + `<32hex>.prp`.
+- Library root: `export_dir` (default `<base>\data\replays` → `data\replays`). No new
+  required config keys; `harvest_local_auto`, `live_harvest_timeout_s`, `auto_monitor`,
+  `editor_exe`, and `overlay_*` behave as in 1.1.0, and existing/minimal `config.json`
+  files still auto-upgrade in place on load.
+- Offline OpenWatch store: `<base>\state\local\replays\index.json` + `<32hex>.prp`.
 - Migration log: `<export_dir>\migration.log` (appended when legacy files are moved).
+- Auto-sync log: `<base>\logs\library-offline-sync.log` (written by the library →
+  offline-store sync when demos are added or an entry fails).
 - Live scan data is ephemeral (from the current Live Game scan); nothing is cached on
   disk until **Harvest Replay** / `--harvest-*` writes a library folder.
