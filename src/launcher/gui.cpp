@@ -1,53 +1,143 @@
-// gui.cpp -- iris Win32 window: launcher buttons + read-only replay capture UI.
+// gui.cpp -- iris launcher: custom-drawn Win32 UI (Play / Live Game / Replays) with
+// offline OpenWatch launch, read-only live replay discovery, strict harvest, overlay injection.
 #include "gui.h"
 
 #include <shellapi.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "capture.h"
 #include "harvest.h"
 #include "http.h"
 #include "import.h"
+#include "live.h"
 #include "memory.h"
 #include "overlay.h"
+#include "replaymeta.h"
 #include "util.h"
 
 namespace ct {
 
 namespace {
 
+// ===========================================================================
+// Palette (logical RGB hex -> COLORREF)
+// ===========================================================================
+constexpr COLORREF hexrgb(unsigned int hex) {
+    return (COLORREF)(((hex & 0xFFu) << 16) | (hex & 0xFF00u) | ((hex >> 16) & 0xFFu));
+}
+constexpr COLORREF C_INVALID = 0xFFFFFFFFu;
+constexpr COLORREF C_SURFACE = hexrgb(0x141518);
+constexpr COLORREF C_SIDEBAR = hexrgb(0x1a1b1e);
+constexpr COLORREF C_PANEL = hexrgb(0x202124);
+constexpr COLORREF C_CARD_BORDER = hexrgb(0x2d2e32);
+constexpr COLORREF C_INK = hexrgb(0xf7f7f5);
+constexpr COLORREF C_MUTED = hexrgb(0xb0b0af);
+constexpr COLORREF C_DIM = hexrgb(0x77787c);
+constexpr COLORREF C_LINE = hexrgb(0x38393d);
+constexpr COLORREF C_HOVER = hexrgb(0x303136);
+constexpr COLORREF C_SUCCESS = hexrgb(0x9aca9e);
+constexpr COLORREF C_ERROR = hexrgb(0xf28b82);
+constexpr COLORREF C_ACCENT = hexrgb(0xa78bfa);
+constexpr COLORREF C_ACCENT_HOVER = hexrgb(0xbca9ff);
+constexpr COLORREF C_ACCENT_DEEP = hexrgb(0x8b6ef0);
+constexpr COLORREF C_ACCENT_TINT = hexrgb(0x27213f);
+constexpr COLORREF C_ACCENT_TINT_HOVER = hexrgb(0x2f2850);
+constexpr COLORREF C_ACCENT_BORDER = hexrgb(0x5b4a9e);
+constexpr COLORREF C_TITLE = hexrgb(0x0f1012);
+constexpr COLORREF C_TITLE_LINE = hexrgb(0x28292d);
+constexpr COLORREF C_TITLE_HOVER = hexrgb(0x28292d);
+constexpr COLORREF C_CLOSE_HOVER = hexrgb(0x9e322c);
+constexpr COLORREF C_ROW = hexrgb(0x1b1c20);
+constexpr COLORREF C_ROW_HOVER = hexrgb(0x2a2b31);
+constexpr COLORREF C_BTN_BG = hexrgb(0x1c1d21);
+constexpr COLORREF C_BTN_HOVER = hexrgb(0x2a2638);
+constexpr COLORREF C_BTN_BORDER = hexrgb(0x38393d);
+constexpr COLORREF C_BTN_BORDER_HOVER = hexrgb(0x4b4760);
+constexpr COLORREF C_DISABLED_BG = hexrgb(0x1b1c1f);
+constexpr COLORREF C_DISABLED_INK = hexrgb(0x6a6b70);
+constexpr COLORREF C_DISABLED_BORDER = hexrgb(0x2a2b2f);
+constexpr COLORREF C_TRACK = hexrgb(0x2c2d33);
+constexpr COLORREF C_PILL_OK_BG = hexrgb(0x1f2f25);
+constexpr COLORREF C_PILL_ERR_BG = hexrgb(0x352322);
+constexpr COLORREF C_PILL_NEUTRAL_BG = hexrgb(0x292a2f);
+constexpr COLORREF C_CHECK_ON = C_ACCENT;
+constexpr COLORREF C_SCROLL_THUMB = hexrgb(0x4b4c55);
+constexpr COLORREF C_BORDER_EDGE = hexrgb(0x2a2b30);
+
+// ===========================================================================
+// Actions & UI hits
+// ===========================================================================
 enum {
-    IDC_STATUS = 101,
-    IDC_BTN_PLAY,
-    IDC_BTN_STOP,
-    IDC_BTN_CAPTURE,
-    IDC_BTN_OPEN,
-    IDC_BTN_EDITOR,
-    IDC_BTN_IMPORT,
-    IDC_CHK_AUTO,
-    IDC_LBL_FILES,
-    IDC_LIST,
-    IDC_BTN_HARVEST,
-    IDC_CHK_HARVEST
+    ACT_NONE = 0,
+    ACT_TITLE_MIN = 1,
+    ACT_TITLE_MAX,
+    ACT_TITLE_CLOSE,
+    ACT_TAB_PLAY,
+    ACT_TAB_LIVE,
+    ACT_TAB_REPLAYS,
+    ACT_PLAY_TOGGLE,
+    ACT_CANCEL,
+    ACT_OPEN_REPLAYS_FOLDER,
+    ACT_LIVE_SCAN,
+    ACT_LIVE_INJECT,
+    ACT_LIVE_HARVEST,
+    ACT_LIVE_ITEM_BASE = 1000,
+    ACT_REPLAYS_HARVEST,
+    ACT_REPLAYS_IMPORT,
+    ACT_REPLAYS_EDITOR,
+    ACT_REPLAYS_CAPTURE,
+    ACT_REPLAYS_ITEM_BASE = 2000,
+    ACT_TOGGLE_AUTO_MONITOR = 3001,
+    ACT_TOGGLE_AUTO_HARVEST,
+    ACT_EDIT_NAME,
+    ACT_EDIT_DATE,
+    ACT_SAVE_DETAILS,
+    ACT_DELETE_REPLAY,
+    ACT_DELETE_CANCEL,
+    ACT_DELETE_CONFIRM,
+    ACT_INJECT_ACK,
+    ACT_INJECT_CANCEL,
+    ACT_INJECT_CONFIRM
+};
+
+struct Hit {
+    RECT r{};
+    int act = 0;
+    int param = 0;
+    bool enabled = true;
+    bool focusable = true;
 };
 
 const UINT WM_APP_WORKER_DONE = WM_APP + 1;
 const UINT WM_APP_PROGRESS = WM_APP + 2;
 const UINT WM_APP_OVERLAY_DONE = WM_APP + 3;
 const UINT_PTR TIMER_POLL = 1;
+const UINT_PTR TIMER_ANIM = 2;
 const ULONGLONG AUTO_RETRY_MS = 30000;
 
+const wchar_t* kAppTitle = L"iris";
+
+// ===========================================================================
+// Worker outcome / application state
+// ===========================================================================
 struct WorkerOutcome {
-    int op = 0;  // 1 = scan, 2 = capture, 3 = import
+    int op = 0;  // 1 controller scan, 2 capture, 3 import, 4 prep, 5 local harvest, 6 live scan, 7 strict harvest
     bool scan_performed = false;
     bool game_present = false;
     DWORD pid = 0;
@@ -72,21 +162,62 @@ struct WorkerOutcome {
     FirstRunResult prep;
     bool has_harvest = false;
     HarvestSummary harvest;
+    bool has_live_scan = false;
+    LiveScanResult live_scan;
+    bool has_strict = false;
+    StrictHarvestResult strict;
     std::wstring message;
+};
+
+struct Fonts {
+    HFONT body = nullptr;       // 13
+    HFONT bodyStrong = nullptr; // 13 semibold
+    HFONT small = nullptr;      // 11.5
+    HFONT smallStrong = nullptr;
+    HFONT tiny = nullptr;  // 10.5
+    HFONT heading = nullptr;    // 22 semibold
+    HFONT heading2 = nullptr;   // 14.5 semibold
+    HFONT button = nullptr;     // 13
+    HFONT buttonStrong = nullptr;
+    HFONT brand = nullptr;      // 16 semibold
+    HFONT title = nullptr;      // 12.5 semibold
+    HFONT mono = nullptr;       // 12.5 Consolas
+    HFONT monoSmall = nullptr;  // 11 Consolas
 };
 
 struct App {
     HINSTANCE inst = nullptr;
     HWND hwnd = nullptr;
-    HFONT font = nullptr;
     std::wstring base;
     Config cfg;
     std::string cfg_err;
     std::wstring footer_note;
 
-    HWND lblStatus = nullptr, btnPlay = nullptr, btnStop = nullptr, btnCapture = nullptr, btnOpen = nullptr,
-         btnEditor = nullptr, btnImport = nullptr, chkAuto = nullptr, lblFiles = nullptr, lstFiles = nullptr,
-         btnHarvest = nullptr, chkHarvest = nullptr;
+    // UI / GDI
+    UINT dpi = 96;
+    int clientW = 0, clientH = 0;
+    int tab = 0;  // 0 Play, 1 Live Game, 2 Replays
+    Fonts fonts;
+    HDC backDC = nullptr;
+    HBITMAP backBmp = nullptr;
+    HBITMAP backOld = nullptr;
+    int backW = 0, backH = 0;
+    std::unordered_map<unsigned int, HBRUSH> brushes;
+    std::unordered_map<unsigned long long, HPEN> pens;
+    HICON iconBig = nullptr, iconSmall = nullptr;
+    std::vector<Hit> hits;
+    int hoverAct = 0, hoverParam = 0;
+    int pressAct = 0, pressParam = 0;
+    int focusAct = 0, focusParam = 0;
+    bool trackingMouse = false;
+    ULONGLONG lastClickTick = 0;
+    int lastClickAct = 0, lastClickParam = 0;
+    int wheelAccum = 0;
+    RECT liveListRect{};
+    RECT replaysListRect{};
+    int liveScroll = 0;
+    int replaysScroll = 0;
+    bool synthDown = false;
 
     // OpenWatch child started by Play Offline (own process tree only, via job object)
     HANDLE job = nullptr;
@@ -94,7 +225,7 @@ struct App {
     DWORD childPid = 0;
     bool childRunning = false;
     bool jobAssigned = false;
-    std::vector<DWORD> extOpenwatchProcs;  // any openwatch.exe processes observed by the poll (read-only Toolhelp32)
+    std::vector<DWORD> extOpenwatchProcs;
 
     // Read-only polling state
     bool gameRunning = false;
@@ -130,28 +261,69 @@ struct App {
     std::mutex mu;
     std::wstring progressText;
     WorkerOutcome outcome;
-    int workerOp = 0;  // 1 scan, 2 capture, 3 import, 4 play first-run prep, 5 local harvest
+    int workerOp = 0;
     bool inPoll = false;
+    bool animTimer = false;
 
     // Local replay auto-harvest signature (index.json mtime/size; no memory scans)
     bool haveHarvestSig = false;
     uint64_t harvestSigMtime = 0;
     uint64_t harvestSigSize = 0;
 
-    // Overlay injector background thread (after Play Offline launches OpenWatch)
+    // Overlay injector background thread (auto after Play Offline / manual from Live tab)
     std::thread overlayThread;
     std::atomic<bool> overlayCancel{false};
     std::mutex overlayMu;
     std::wstring overlayMsg;
+    bool overlayWorking = false;
 
+    // Live Game state
+    std::vector<LiveMatch> liveMatches;
+    std::vector<LiveRoot> liveRoots;
+    int liveSel = -1;
+    DWORD liveScannedPid = 0;
+    bool liveScanned = false;
+    std::wstring liveScanStatus;  // live progress while scanning
+    std::wstring liveScanInfo;    // summary / error after scan
+    int liveScanKind = 0;         // 0 idle, 1 busy, 2 ok, 3 error
+    std::wstring liveHarvestText;
+    int liveHarvestKind = 0;  // 0 idle, 1 busy, 2 ok, 3 error, 4 neutral notice
+    size_t liveHarvestChunks = 0;
+
+    // Status strings
+    std::wstring overlayStatus = L"not injected";
+    int overlayKind = 0;  // 0 neutral, 1 ok, 2 error, 3 pending
+    std::wstring overlayLogTail;
+    std::wstring prepLine;
+    int prepKind = 0;  // 0 needs prep, 1 ready, 3 busy
+    std::wstring prepProgress;
     std::wstring statusGame = L"Game: starting...";
     std::wstring statusReplay = L"Replay: —";
     std::wstring statusCapture = L"Capture: no capture yet";
     std::wstring statusHarvest = L"Local replays: —";
+    std::wstring statusImport;
+    int statusImportKind = 0;  // 0 neutral, 1 ok, 2 error
     std::wstring statusFooter;
+    bool harvestBusyStatus = false;
+    bool captureBusyStatus = false;
 
-    std::vector<ExportFile> exports;
+    // Replay Manager: exports + metadata sidecars (sorted newest happened_at first)
+    std::vector<ReplayEntry> replays;
     int exportSel = -1;
+    int activeEdit = 0;  // 0 none, 1 name, 2 happened date
+    std::wstring editName, editDate;
+    int editCaret = 0;
+    int editAnchor = -1;
+    RECT nameFieldRect{};
+    RECT dateFieldRect{};
+    std::wstring detailsStatus;
+    int detailsStatusKind = 0;  // 0 neutral, 1 ok, 2 error
+    bool confirmDelete = false;
+    std::string confirmMatch;
+    // Live "iris Full Suite" injection warning modal
+    bool injectModal = false;
+    bool injectAck = false;
+    std::wstring liveInjectRiskNote;  // persistent note after a live-game injection attempt
 
     void post_progress(const std::wstring& s) {
         {
@@ -164,18 +336,106 @@ struct App {
 
 App* g_app = nullptr;
 
+// Forward declarations
+void refresh_ui(App* app);
+void start_live_scan_worker(App* app);
+void start_live_harvest_worker(App* app);
+void start_manual_overlay_inject(App* app);
+void on_tab_changed(App* app, int tab);
+void paint_app(App* app, HDC dc, int w, int h);
+void activate(App* app, int act, int param);
+void on_worker_done(App* app);
+int text_width(HDC dc, const std::wstring& s, HFONT f);
+
+// ===========================================================================
+// Small helpers
+// ===========================================================================
+std::wstring fmt_w(const wchar_t* f, ...) {
+    wchar_t b[1024];
+    va_list ap;
+    va_start(ap, f);
+    _vsnwprintf_s(b, _countof(b), _TRUNCATE, f, ap);
+    va_end(ap);
+    return std::wstring(b);
+}
+
 std::wstring trim_root_display(const std::wstring& root) {
     std::wstring r = normalize_root(root, kDefaultReplayRoot);
     if (r.rfind(L"http://", 0) == 0) r = r.substr(7);
-    while (!r.empty() && r.back() == L'/') r.pop_back();
+    else if (r.rfind(L"https://", 0) == 0) r = r.substr(8);
+    while (r.size() > 1 && r.back() == L'/') r.pop_back();
     return r;
+}
+
+std::wstring truncate_text(const std::wstring& s, size_t max_chars) {
+    if (s.size() <= max_chars) return s;
+    return s.substr(0, max_chars > 1 ? max_chars - 1 : 0) + L"…";
 }
 
 OpenwatchPaths openwatch_paths(App* app) { return resolve_openwatch(app->base, app->cfg); }
 std::wstring openwatch_exe_path(App* app) { return openwatch_paths(app).exe; }
-std::wstring openwatch_dir_path(App* app) { return openwatch_paths(app).dir; }
 std::wstring editor_exe_path(App* app) { return resolve_path(app->base, app->cfg.editor_exe); }
+std::wstring export_dir_path(App* app) { return effective_export_dir(app->base, app->cfg); }
 
+bool export_saved(App* app, const std::string& match_id) {
+    std::wstring want = utf8_to_wide(match_id) + L".prp";
+    for (const auto& e : app->replays)
+        if (iequals_w(e.file.name, want)) return true;
+    return false;
+}
+
+std::wstring trim_ws_ui(const std::wstring& s) {
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == L' ' || s[a] == L'\t' || s[a] == L'\r' || s[a] == L'\n')) ++a;
+    while (b > a && (s[b - 1] == L' ' || s[b - 1] == L'\t' || s[b - 1] == L'\r' || s[b - 1] == L'\n')) --b;
+    return s.substr(a, b - a);
+}
+
+// Warning shown before live/official game injection (GUI modal + CLI --inject-full-suite).
+const wchar_t* kLiveInjectWarnLines[] = {
+    L"iris Full Suite injection into a live OpenWatch / official server session is experimental and unsupported. It may not work fully.",
+    L"It may crash, freeze or destabilize the game — the match in progress or unsaved progress can be lost.",
+    L"It may trigger false-positive anti-cheat detections or automated bans, or violate server rules.",
+    L"Only proceed on your own account and at your own risk. Prefer Play Offline or a private test environment.",
+};
+
+void set_notice(App* app, int* kind_ptr, std::wstring* text_ptr, int kind, const std::wstring& text) {
+    if (kind_ptr) *kind_ptr = kind;
+    if (text_ptr) *text_ptr = text;
+}
+
+void read_overlay_log_tail(App* app) {
+    app->overlayLogTail.clear();
+    std::wstring path = join_path(join_path(app->base, L"logs"), L"overlay-inject.log");
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0) {
+        CloseHandle(h);
+        return;
+    }
+    LONGLONG start = sz.QuadPart > 4096 ? sz.QuadPart - 4096 : 0;
+    LARGE_INTEGER off{};
+    off.QuadPart = start;
+    SetFilePointerEx(h, off, nullptr, FILE_BEGIN);
+    std::string buf((size_t)(sz.QuadPart - start), '\0');
+    DWORD got = 0;
+    BOOL ok = ReadFile(h, &buf[0], (DWORD)buf.size(), &got, nullptr);
+    CloseHandle(h);
+    if (!ok || got == 0) return;
+    buf.resize(got);
+    size_t end = buf.find_last_not_of("\r\n \t");
+    if (end == std::string::npos) return;
+    size_t nl = buf.rfind('\n', end);
+    std::string line = nl == std::string::npos ? buf.substr(0, end + 1) : buf.substr(nl + 1, end - nl);
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+    app->overlayLogTail = truncate_text(utf8_to_wide(line), 150);
+}
+
+// ===========================================================================
+// Status computation
+// ===========================================================================
 void update_footer(App* app) {
     std::wstring ow;
     if (app->childRunning)
@@ -184,7 +444,8 @@ void update_footer(App* app) {
         ow = L"OpenWatch: external server running (PID " + std::to_wstring(app->extOpenwatchProcs[0]) + L")";
     else
         ow = L"OpenWatch: not running";
-    if (!file_exists(openwatch_exe_path(app))) ow += L" [openwatch.exe MISSING]";
+    std::wstring owexe = openwatch_exe_path(app);
+    if (!file_exists(owexe)) ow += L" [openwatch.exe MISSING]";
     std::wstring f;
     if (!app->cfg_err.empty()) f = L"config error (defaults used)";
     if (!app->footer_note.empty()) {
@@ -196,9 +457,44 @@ void update_footer(App* app) {
     if (app->cfg.game_path.empty())
         f += L" | game_path NOT SET";
     else if (!file_exists(app->cfg.game_path))
-        f += L" | game exe MISSING: " + app->cfg.game_path;
-    if (!app->cfg.editor_exe.empty() && file_exists(editor_exe_path(app))) f += L" | editor set";
+        f += L" | game exe MISSING";
+    if (!app->cfg.editor_exe.empty() && file_exists(editor_exe_path(app))) f += L" | editor configured";
     app->statusFooter = f;
+}
+
+void compute_prep_state(App* app) {
+    std::wstring state = join_path(app->base, L"state");
+    std::wstring gpath = effective_game_path(app->cfg);
+    bool pok = openwatch_profile_ready(state) && (gpath.empty() || profile_matches_game(state, gpath));
+    bool dok = openwatch_data_ready(state);
+    if (app->busy.load() && app->workerOp == 4) {
+        app->prepKind = 3;
+        app->prepLine = app->prepProgress.empty() ? L"Preparing OpenWatch first-run data…" : app->prepProgress;
+    } else if (pok && dok) {
+        app->prepKind = 1;
+        app->prepLine = L"Profile ready · data pack ready";
+    } else {
+        app->prepKind = 0;
+        app->prepLine = std::wstring(L"Needs preparation (") + (pok ? L"profile ready" : L"profile missing") + L" · " +
+                        (dok ? L"data pack ready" : L"data pack missing") + L") — runs on Play Offline";
+    }
+}
+
+void update_overlay_from_module(App* app) {
+    if (app->overlayWorking) return;
+    if (app->gameRunning && app->gamePid) {
+        bool found = false;
+        std::wstring dll = resolve_overlay_dll(app->base, app->cfg, &found);
+        if (found && overlay_module_loaded(app->gamePid, dll)) {
+            app->overlayStatus = L"injected (PID " + std::to_wstring(app->gamePid) + L")";
+            app->overlayKind = 1;
+            return;
+        }
+    }
+    if (app->overlayKind != 3) {
+        app->overlayStatus = L"not injected";
+        app->overlayKind = 0;
+    }
 }
 
 void update_live_lines(App* app) {
@@ -212,17 +508,14 @@ void update_live_lines(App* app) {
         return;
     }
     std::wstring g = L"Game: " + gname + L" PID " + std::to_wstring(app->gamePid);
-    if (app->gameBase) {
-        wchar_t b[64];
-        _snwprintf_s(b, _countof(b), _TRUNCATE, L"0x%llx", (unsigned long long)app->gameBase);
-        g += L" | base ";
-        g += b;
-    }
+    if (app->gameBase) g += L" | base " + fmt_w(L"0x%llx", (unsigned long long)app->gameBase);
     if (app->ctlBuild) g += L" | build " + std::to_wstring(app->ctlBuild);
     if (!app->attachError.empty()) g += L" | attach failed";
     app->statusGame = g;
     if (!app->ctlCacheValid) {
-        app->statusReplay = L"Replay: scanning memory for ReplayController (read-only)...";
+        app->statusReplay = app->cfg.auto_monitor
+                                ? L"Replay: scanning memory for ReplayController (read-only)…"
+                                : L"Replay: idle — on-demand only (Auto-monitor off)";
         return;
     }
     if (!app->ctlFound) {
@@ -231,23 +524,19 @@ void update_live_lines(App* app) {
     }
     std::wstring m = utf8_to_wide(app->ctlMatch);
     if (app->ctlKind == "http-chunks") {
-        std::wstring s = L"Replay: STREAMED " + m + L" — decoded buffers ready " +
-                         std::to_wstring(app->ctlDecodedReady) + L"/" + std::to_wstring(app->ctlChunks);
-        if (app->ctlDuration > 0.0) {
-            wchar_t d[64];
-            _snwprintf_s(d, _countof(d), _TRUNCATE, L" | %.2f s", app->ctlDuration);
-            s += d;
-        }
+        std::wstring s = L"Replay: STREAMED " + m + L" — decoded buffers " + std::to_wstring(app->ctlDecodedReady) +
+                         L"/" + std::to_wstring(app->ctlChunks);
+        if (app->ctlDuration > 0.0) s += fmt_w(L" | %.2f s", app->ctlDuration);
         app->statusReplay = s;
     } else if (app->ctlKind == "local-file") {
-        app->statusReplay = m.empty() ? L"Replay: local file (not server-streamed; nothing to capture)"
-                                      : L"Replay: local file " + m + L" (not server-streamed; nothing to capture)";
+        app->statusReplay = m.empty() ? L"Replay: local file (not server-streamed)"
+                                      : L"Replay: local file " + m + L" (not server-streamed)";
     } else if (app->ctlKind == "no-datasource") {
-        app->statusReplay = L"Replay: no data source (not streamed; nothing to capture)";
+        app->statusReplay = L"Replay: no data source (not streamed)";
     } else if (app->ctlKind == "unsupported-datasource") {
-        app->statusReplay = L"Replay: unsupported data source (not archivable)";
+        app->statusReplay = L"Replay: unsupported data source";
     } else if (app->ctlKind == "initializing") {
-        app->statusReplay = L"Replay: session initializing (retrying next poll)";
+        app->statusReplay = L"Replay: session initializing…";
     } else {
         app->statusReplay = L"Replay: controller idle (no replay session)";
     }
@@ -256,40 +545,465 @@ void update_live_lines(App* app) {
 void refresh_ui(App* app) {
     if (!app->hwnd) return;
     update_footer(app);
-    std::wstring txt = app->statusGame + L"\r\n" + app->statusReplay + L"\r\n" + app->statusCapture + L"\r\n" +
-                       app->statusHarvest + L"\r\n" + app->statusFooter;
-    SetWindowTextW(app->lblStatus, txt.c_str());
-    bool ext_ow = !app->extOpenwatchProcs.empty();
-    EnableWindow(app->btnPlay,
-                 (!app->gameRunning && !app->childRunning && !app->busy.load() && !ext_ow) ? TRUE : FALSE);
-    EnableWindow(app->btnStop, app->childRunning ? TRUE : FALSE);
-    EnableWindow(app->btnCapture, (app->gameRunning && !app->busy.load()) ? TRUE : FALSE);
-    EnableWindow(app->btnHarvest, app->busy.load() ? FALSE : TRUE);
-    std::wstring editor = editor_exe_path(app);
-    bool ed_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !app->exports.empty() && !app->busy.load();
-    EnableWindow(app->btnEditor, ed_ok ? TRUE : FALSE);
-    bool imp_ok = !app->exports.empty() && !app->childRunning && !app->busy.load() && !ext_ow;
-    EnableWindow(app->btnImport, imp_ok ? TRUE : FALSE);
+    compute_prep_state(app);
+    InvalidateRect(app->hwnd, nullptr, FALSE);
 }
 
-void refresh_file_list(App* app, const std::wstring& select_name = L"") {
+void ensure_anim_timer(App* app) {
+    if (!app->hwnd || app->animTimer) return;
+    SetTimer(app->hwnd, TIMER_ANIM, 80, nullptr);
+    app->animTimer = true;
+}
+void stop_anim_timer(App* app) {
+    if (!app->hwnd || !app->animTimer) return;
+    KillTimer(app->hwnd, TIMER_ANIM);
+    app->animTimer = false;
+}
+
+// ===========================================================================
+// Replay Manager: exports + <match>.meta.json
+// ===========================================================================
+void load_edit_buffers(App* app, bool reset_status) {
+    app->activeEdit = 0;
+    app->editAnchor = -1;
+    app->editCaret = 0;
+    if (reset_status) {
+        app->detailsStatus.clear();
+        app->detailsStatusKind = 0;
+    }
+    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size()) {
+        const ReplayMeta& m = app->replays[app->exportSel].meta;
+        app->editName = m.display_name;
+        app->editDate = local_display_from_iso(m.happened_at);
+    } else {
+        app->editName.clear();
+        app->editDate.clear();
+    }
+}
+
+void refresh_file_list(App* app, const std::wstring& select_name = L"", bool reset_edit = true) {
     std::wstring sel = select_name;
-    if (sel.empty() && app->exportSel >= 0 && (size_t)app->exportSel < app->exports.size()) {
-        sel = app->exports[app->exportSel].name;
-    }
-    app->exports = list_exports(effective_export_dir(app->base, app->cfg));
-    SendMessageW(app->lstFiles, LB_RESETCONTENT, 0, 0);
+    if (sel.empty() && app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
+        sel = app->replays[app->exportSel].file.name;
+    int prev_sel = app->exportSel;
+    bool editing = app->activeEdit != 0;
+    std::wstring keepName = app->editName, keepDate = app->editDate;
+    int keepCaret = app->editCaret, keepAnchor = app->editAnchor, keepField = app->activeEdit;
+    app->replays = list_replay_entries(export_dir_path(app), true);
     int newsel = -1;
-    for (size_t i = 0; i < app->exports.size(); ++i) {
-        std::wstring disp = app->exports[i].name;
-        SendMessageW(app->lstFiles, LB_ADDSTRING, 0, (LPARAM)disp.c_str());
-        if (!sel.empty() && iequals_w(app->exports[i].name, sel)) newsel = (int)i;
+    for (size_t i = 0; i < app->replays.size(); ++i) {
+        if (!sel.empty() && iequals_w(app->replays[i].file.name, sel)) newsel = (int)i;
     }
-    if (newsel < 0 && !app->exports.empty()) newsel = 0;
+    if (newsel < 0 && !app->replays.empty())
+        newsel = std::min(std::max(0, prev_sel), (int)app->replays.size() - 1);
     app->exportSel = newsel;
-    if (newsel >= 0) SendMessageW(app->lstFiles, LB_SETCURSEL, (WPARAM)newsel, 0);
+    if (editing && !reset_edit) {
+        app->activeEdit = keepField;
+        app->editName = keepName;
+        app->editDate = keepDate;
+        app->editCaret = keepCaret;
+        app->editAnchor = keepAnchor;
+    } else {
+        load_edit_buffers(app, reset_edit);
+    }
+    if (app->replaysListRect.bottom > 0 && app->hwnd) InvalidateRect(app->hwnd, &app->replaysListRect, FALSE);
 }
 
+std::wstring& active_edit_text(App* app) { return app->activeEdit == 2 ? app->editDate : app->editName; }
+
+void edit_sel_bounds(App* app, int& a, int& b) {
+    int n = (int)active_edit_text(app).size();
+    int c = std::max(0, std::min(n, app->editCaret));
+    if (app->editAnchor < 0) {
+        a = b = c;
+        return;
+    }
+    int an = std::max(0, std::min(n, app->editAnchor));
+    a = std::min(an, c);
+    b = std::max(an, c);
+}
+
+void edit_delete_sel(App* app) {
+    std::wstring& t = active_edit_text(app);
+    int a, b;
+    edit_sel_bounds(app, a, b);
+    if (b > a) {
+        t.erase((size_t)a, (size_t)(b - a));
+        app->editCaret = a;
+    }
+    app->editAnchor = -1;
+}
+
+void edit_insert(App* app, wchar_t ch) {
+    std::wstring& t = active_edit_text(app);
+    int limit = app->activeEdit == 2 ? 40 : 90;
+    int a, b;
+    edit_sel_bounds(app, a, b);
+    if ((int)t.size() - (b - a) >= limit) return;
+    if (b > a) t.erase((size_t)a, (size_t)(b - a));
+    int c = std::min((int)t.size(), a);
+    t.insert(t.begin() + c, ch);
+    app->editCaret = c + 1;
+    app->editAnchor = -1;
+}
+
+void edit_copy(App* app, bool cut) {
+    std::wstring& t = active_edit_text(app);
+    int a, b;
+    edit_sel_bounds(app, a, b);
+    if (b <= a) return;
+    std::wstring sub = t.substr((size_t)a, (size_t)(b - a));
+    if (OpenClipboard(app->hwnd)) {
+        EmptyClipboard();
+        size_t bytes = (sub.size() + 1) * sizeof(wchar_t);
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (h) {
+            void* p = GlobalLock(h);
+            if (p) {
+                memcpy(p, sub.c_str(), bytes);
+                GlobalUnlock(h);
+                SetClipboardData(CF_UNICODETEXT, h);
+            } else {
+                GlobalFree(h);
+            }
+        }
+        CloseClipboard();
+    }
+    if (cut) {
+        t.erase((size_t)a, (size_t)(b - a));
+        app->editCaret = a;
+        app->editAnchor = -1;
+    }
+}
+
+void edit_paste(App* app) {
+    if (!OpenClipboard(app->hwnd)) return;
+    HANDLE h = GetClipboardData(CF_UNICODETEXT);
+    std::wstring ins;
+    if (h) {
+        const wchar_t* p = (const wchar_t*)GlobalLock(h);
+        if (p) {
+            for (const wchar_t* q = p; *q; ++q)
+                if (*q >= 32 && *q != 127) ins.push_back(*q);
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    for (wchar_t ch : ins) edit_insert(app, ch);
+}
+
+int caret_from_x(App* app, const RECT& field, const std::wstring& text, int clickX) {
+    double s = (double)app->dpi / 96.0;
+    int pad = (int)std::lround(10.0 * s);
+    int target = clickX - (field.left + pad);
+    HDC dc = GetDC(app->hwnd);
+    int best = 0, bestd = std::abs(target);
+    for (int i = 1; i <= (int)text.size(); ++i) {
+        int w = text_width(dc, text.substr(0, (size_t)i), app->fonts.body);
+        int d = std::abs(target - w);
+        if (d <= bestd) {
+            bestd = d;
+            best = i;
+        }
+    }
+    ReleaseDC(app->hwnd, dc);
+    return best;
+}
+
+// Saves the active inline edit (Name + happened date). Returns false and keeps editing
+// when validation or the write fails.
+bool commit_edit(App* app) {
+    if (app->activeEdit == 0) return true;
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) {
+        app->activeEdit = 0;
+        return true;
+    }
+    ReplayMeta& m = app->replays[app->exportSel].meta;
+    if (m.partial) {
+        app->activeEdit = 0;
+        return true;
+    }
+    std::wstring name = trim_ws_ui(app->editName);
+    if (name.empty()) {
+        app->detailsStatus = L"Name cannot be empty (not saved).";
+        app->detailsStatusKind = 2;
+        return false;
+    }
+    std::wstring iso;
+    std::string derr;
+    if (!normalize_local_datetime_input(app->editDate, iso, derr)) {
+        app->detailsStatus = L"Invalid date. Use YYYY-MM-DD [HH:MM]";
+        app->detailsStatusKind = 2;
+        return false;
+    }
+    std::wstring fn = app->replays[app->exportSel].file.name;
+    m.display_name = name;
+    m.happened_at = iso;
+    m.updated_utc = now_iso();
+    int64_t ep = 0;
+    std::string perr;
+    if (parse_datetime_to_epoch(iso, false, ep, perr)) m.happened_epoch = ep;
+    std::string serr;
+    if (!save_replay_meta(m, &serr)) {
+        app->detailsStatus = L"Save failed: " + utf8_to_wide(serr);
+        app->detailsStatusKind = 2;
+        return false;
+    }
+    m.has_meta_file = true;
+    app->activeEdit = 0;
+    app->editAnchor = -1;
+    app->editCaret = 0;
+    app->detailsStatus = L"Saved.";
+    app->detailsStatusKind = 1;
+    refresh_file_list(app, fn, false);  // re-sorts by edited date, keeps status and selection
+    return true;
+}
+
+void perform_delete_selected(App* app) {
+    app->confirmDelete = false;
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
+    ExportFile ef = app->replays[app->exportSel].file;
+    std::wstring nm = app->replays[app->exportSel].meta.display_name;
+    std::string derr;
+    bool ok = delete_replay_entry(export_dir_path(app), ef, &derr);
+    app->activeEdit = 0;
+    refresh_file_list(app);
+    app->statusImportKind = ok ? 1 : 2;
+    app->statusImport = ok ? (L"Deleted \"" + nm + L"\" (" + ef.name + L") and its sidecars.")
+                           : (L"Delete failed: " + utf8_to_wide(derr));
+    app->detailsStatus = ok ? L"Replay deleted." : (L"Delete failed: " + utf8_to_wide(derr));
+    app->detailsStatusKind = ok ? 1 : 2;
+    app->focusAct = 0;
+    app->focusParam = 0;
+    refresh_ui(app);
+}
+
+// ===========================================================================
+// OpenWatch child process + overlay
+// ===========================================================================
+bool start_openwatch_child(App* app, std::wstring& err) {
+    OpenwatchPaths ow = openwatch_paths(app);
+    std::wstring exe = ow.exe;
+    std::wstring dir = ow.dir;
+    if (!file_exists(exe)) {
+        err = L"OpenWatch binary not found: " + exe +
+              L"\nReinstall iris or run the installer so openwatch\\openwatch.exe is present.";
+        return false;
+    }
+    if (!dir_exists(dir)) dir = parent_dir(exe);
+    if (dir.empty() || !dir_exists(dir)) {
+        err = L"OpenWatch working directory not found: " + dir;
+        return false;
+    }
+    std::wstring state = join_path(app->base, L"state");
+    if (!dir_exists(state)) CreateDirectoryW(state.c_str(), nullptr);
+    if (!dir_exists(state)) {
+        err = L"Cannot create state directory: " + state;
+        return false;
+    }
+    std::wstring logdir = resolve_path(app->base, app->cfg.log_dir.empty() ? kDefaultLogDir : app->cfg.log_dir);
+    ensure_dir(logdir);
+    std::wstring cmd = build_play_command(app->base, app->cfg);
+    std::vector<wchar_t> env = make_env_block({{L"OPENWATCH_CONFIG_DIR", state}});
+
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (!job) {
+        err = L"CreateJobObject failed (error " + std::to_wstring(GetLastError()) + L")";
+        return false;
+    }
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
+    jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> cmdbuf(cmd.begin(), cmd.end());
+    cmdbuf.push_back(L'\0');
+    BOOL ok = CreateProcessW(exe.c_str(), cmdbuf.data(), nullptr, nullptr, FALSE,
+                             CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env.data(), dir.c_str(),
+                             &si, &pi);
+    if (!ok) {
+        DWORD e = GetLastError();
+        CloseHandle(job);
+        err = L"CreateProcess failed for OpenWatch (error " + std::to_wstring(e) + L")";
+        return false;
+    }
+    bool assigned = AssignProcessToJobObject(job, pi.hProcess) != 0;
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    app->job = job;
+    app->jobAssigned = assigned;
+    app->child = pi.hProcess;
+    app->childPid = pi.dwProcessId;
+    app->childRunning = true;
+    return true;
+}
+
+void stop_openwatch_child(App* app) {
+    app->overlayCancel.store(true);
+    if (app->overlayThread.joinable()) app->overlayThread.join();
+    app->overlayCancel.store(false);
+    if (!app->childRunning) return;
+    if (app->job && app->jobAssigned) {
+        TerminateJobObject(app->job, 1);
+    } else if (app->child) {
+        TerminateProcess(app->child, 1);
+    }
+    if (app->child) {
+        WaitForSingleObject(app->child, 3000);
+        CloseHandle(app->child);
+        app->child = nullptr;
+    }
+    if (app->job) {
+        CloseHandle(app->job);
+        app->job = nullptr;
+    }
+    app->jobAssigned = false;
+    app->childRunning = false;
+    app->footer_note = L"OpenWatch stopped";
+    if (app->overlayKind == 3) {
+        app->overlayStatus = L"not injected";
+        app->overlayKind = 0;
+    }
+}
+
+void join_overlay_thread(App* app) {
+    app->overlayCancel.store(true);
+    if (app->overlayThread.joinable()) app->overlayThread.join();
+    app->overlayCancel.store(false);
+}
+
+void start_overlay_injector(App* app) {
+    join_overlay_thread(app);
+    if (!app->cfg.overlay_enabled) {
+        app->overlayStatus = L"disabled in config (overlay_enabled=false)";
+        app->overlayKind = 0;
+        return;
+    }
+    std::wstring gname = game_exe_name(app->cfg);
+    if (gname.empty()) return;
+    bool found = false;
+    std::wstring dll = resolve_overlay_dll(app->base, app->cfg, &found);
+    if (!found || dll.empty()) {
+        log_overlay_inject(app->base, L"skip: overlay DLL not found (expected " + dll + L")");
+        app->footer_note = L"Overlay skipped: DLL not found";
+        app->overlayStatus = L"DLL not found: " + dll;
+        app->overlayKind = 2;
+        return;
+    }
+    std::wstring base = app->base;
+    int wait_ms = app->cfg.overlay_wait_ms;
+    app->overlayCancel.store(false);
+    app->footer_note = L"Overlay: waiting for " + gname + L"...";
+    app->overlayStatus = L"waiting for " + gname + L"…";
+    app->overlayKind = 3;
+    app->overlayThread = std::thread([app, gname, dll, base, wait_ms]() {
+        ULONGLONG start = GetTickCount64();
+        DWORD pid = 0;
+        bool cancelled = false;
+        for (;;) {
+            if (app->overlayCancel.load()) {
+                cancelled = true;
+                break;
+            }
+            auto pids = find_processes(gname);
+            if (!pids.empty()) {
+                pid = pids[0];
+                break;
+            }
+            if (wait_ms > 0 && (GetTickCount64() - start) >= (ULONGLONG)wait_ms) break;
+            for (int i = 0; i < 5 && !app->overlayCancel.load(); ++i) Sleep(100);
+        }
+        std::wstring msg;
+        if (cancelled) {
+            msg = L"Overlay: cancelled";
+        } else if (pid == 0) {
+            msg = L"Editor overlay: timed out waiting for " + gname;
+            log_overlay_inject(base, L"timeout waiting for " + gname + L" (" + std::to_wstring(wait_ms) + L" ms)");
+        } else {
+            InjectResult ir = inject_dll(pid, dll);
+            std::wstring pre;
+            for (size_t i = 0; i < ir.preloaded.size(); ++i) pre += (i ? L"," : L"") + ir.preloaded[i];
+            if (ir.ok) {
+                msg = ir.already_loaded ? (L"Editor overlay already loaded (PID " + std::to_wstring(pid) + L")")
+                                        : (L"Editor overlay loaded (PID " + std::to_wstring(pid) + L")");
+                log_overlay_inject(base, L"ok pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                              (ir.already_loaded ? L" already_loaded=true" : L"") +
+                                              (pre.empty() ? L"" : L" preloaded=" + pre));
+            } else {
+                msg = L"Editor overlay FAILED (PID " + std::to_wstring(pid) + L"): " + utf8_to_wide(ir.error);
+                log_overlay_inject(base, L"failed pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                              (pre.empty() ? L"" : L" preloaded=" + pre) +
+                                              L" error=" + utf8_to_wide(ir.error));
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(app->overlayMu);
+            app->overlayMsg = msg;
+        }
+        if (app->hwnd) PostMessageW(app->hwnd, WM_APP_OVERLAY_DONE, 0, 0);
+    });
+}
+
+void start_manual_overlay_inject(App* app) {
+    if (app->overlayWorking) return;
+    if (!app->gameRunning || app->gamePid == 0) {
+        app->overlayStatus = L"not injected (game is not running)";
+        app->overlayKind = 2;
+        refresh_ui(app);
+        return;
+    }
+    join_overlay_thread(app);
+    bool found = false;
+    std::wstring dll = resolve_overlay_dll(app->base, app->cfg, &found);
+    if (!found || dll.empty()) {
+        app->overlayStatus = L"DLL not found: " + dll;
+        app->overlayKind = 2;
+        log_overlay_inject(app->base, L"full-suite live skip: overlay DLL not found (expected " + dll +
+                                          L") risk=accepted");
+        refresh_ui(app);
+        return;
+    }
+    DWORD pid = app->gamePid;
+    std::wstring gname = game_exe_name(app->cfg);
+    if (gname.empty()) gname = L"mygame.exe";
+    std::wstring base = app->base;
+    app->overlayWorking = true;
+    app->liveInjectRiskNote = L"Live injection used — experimental, unsupported; you accepted full responsibility.";
+    app->overlayStatus = L"injecting iris Full Suite into " + gname + L" (PID " + std::to_wstring(pid) + L")…";
+    app->overlayKind = 3;
+    log_overlay_inject(base, L"full-suite live inject requested pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                  L" risk=accepted");
+    app->overlayThread = std::thread([app, pid, dll, base, gname]() {
+        InjectResult ir = inject_dll(pid, dll);
+        std::wstring pre;
+        for (size_t i = 0; i < ir.preloaded.size(); ++i) pre += (i ? L"," : L"") + ir.preloaded[i];
+        std::wstring msg;
+        if (ir.ok) {
+            msg = ir.already_loaded ? (L"iris Full Suite already loaded (PID " + std::to_wstring(pid) + L")")
+                                    : (L"iris Full Suite loaded (PID " + std::to_wstring(pid) + L")");
+            log_overlay_inject(base, L"full-suite live ok pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                          (ir.already_loaded ? L" already_loaded=true" : L"") +
+                                          (pre.empty() ? L"" : L" preloaded=" + pre) + L" risk=accepted");
+        } else {
+            msg = L"iris Full Suite injection FAILED (PID " + std::to_wstring(pid) + L"): " + utf8_to_wide(ir.error);
+            log_overlay_inject(base, L"full-suite live failed pid=" + std::to_wstring(pid) + L" dll=" + dll +
+                                          (pre.empty() ? L"" : L" preloaded=" + pre) +
+                                          L" error=" + utf8_to_wide(ir.error) + L" risk=accepted");
+        }
+        {
+            std::lock_guard<std::mutex> lk(app->overlayMu);
+            app->overlayMsg = msg;
+        }
+        if (app->hwnd) PostMessageW(app->hwnd, WM_APP_OVERLAY_DONE, 0, 0);
+    });
+    refresh_ui(app);
+}
+
+// ===========================================================================
+// Worker threads
+// ===========================================================================
 void fill_from_info(WorkerOutcome& o, const ControllerInfo& info, uint64_t addr) {
     o.controller_found = info.valid;
     o.ctl_addr = addr;
@@ -320,7 +1034,8 @@ bool choose_controller(const Target& t, const std::vector<uint64_t>& addrs, Cont
             best_addr = a;
             return true;
         }
-        if (!have || (info.active && !have_active) || (info.active == have_active && info.kind != "idle" && best.kind == "idle")) {
+        if (!have || (info.active && !have_active) ||
+            (info.active == have_active && info.kind != "idle" && best.kind == "idle")) {
             best = info;
             best_addr = a;
             have = true;
@@ -370,7 +1085,7 @@ void auto_capture_if_needed(App* app) {
     if (app->autoComplete) return;
     if (app->autoLastAttempt != 0 && now - app->autoLastAttempt < AUTO_RETRY_MS) return;
     app->autoLastAttempt = now;
-    app->statusCapture = L"Capture: auto-capturing " + m + L" ...";
+    app->statusCapture = L"Capture: auto-capturing " + m + L" …";
     start_capture_worker(app, false, app->gamePid, app->ctlPollAddr);
 }
 
@@ -383,6 +1098,7 @@ void start_scan_worker(App* app, DWORD pid) {
         std::lock_guard<std::mutex> lk(app->mu);
         app->progressText.clear();
     }
+    ensure_anim_timer(app);
     std::wstring gname = game_exe_name(app->cfg);
     app->worker = std::thread([app, pid, gname]() {
         WorkerOutcome o;
@@ -415,6 +1131,7 @@ void start_capture_worker(App* app, bool scan_first, DWORD known_pid, uint64_t k
         std::lock_guard<std::mutex> lk(app->mu);
         app->progressText.clear();
     }
+    ensure_anim_timer(app);
     std::wstring gname = game_exe_name(app->cfg);
     app->worker = std::thread([app, scan_first, known_pid, known_ctl, gname]() {
         WorkerOutcome o;
@@ -504,8 +1221,9 @@ void start_harvest_worker(App* app, bool force) {
         std::lock_guard<std::mutex> lk(app->mu);
         app->progressText.clear();
     }
+    ensure_anim_timer(app);
     std::wstring state = join_path(app->base, L"state");
-    std::wstring out = effective_export_dir(app->base, app->cfg);
+    std::wstring out = export_dir_path(app);
     app->worker = std::thread([app, state, out, force]() {
         WorkerOutcome o;
         o.op = 5;
@@ -526,86 +1244,342 @@ void auto_harvest_if_needed(App* app) {
     app->haveHarvestSig = true;
     app->harvestSigMtime = mt;
     app->harvestSigSize = sz;
-    app->statusHarvest = L"Local replays: harvesting new finished replays ...";
+    app->statusHarvest = L"Local replays: harvesting new finished replays …";
     start_harvest_worker(app, false);
 }
 
-void join_overlay_thread(App* app) {
-    app->overlayCancel.store(true);
-    if (app->overlayThread.joinable()) app->overlayThread.join();
-    app->overlayCancel.store(false);
-}
-
-void start_overlay_injector(App* app) {
-    join_overlay_thread(app);
-    if (!app->cfg.overlay_enabled) return;
-    std::wstring gname = game_exe_name(app->cfg);
-    if (gname.empty()) return;
-    bool found = false;
-    std::wstring dll = resolve_overlay_dll(app->base, app->cfg, &found);
-    if (!found || dll.empty()) {
-        log_overlay_inject(app->base, L"skip: overlay DLL not found (expected " + dll + L")");
-        app->footer_note = L"Overlay skipped: DLL not found";
-        return;
+void start_live_scan_worker(App* app) {
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 6;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
     }
-    std::wstring base = app->base;
-    int wait_ms = app->cfg.overlay_wait_ms;
-    app->overlayCancel.store(false);
-    app->footer_note = L"Overlay: waiting for " + gname + L"...";
-    app->overlayThread = std::thread([app, gname, dll, base, wait_ms]() {
-        ULONGLONG start = GetTickCount64();
-        DWORD pid = 0;
-        bool cancelled = false;
-        for (;;) {
-            if (app->overlayCancel.load()) {
-                cancelled = true;
-                break;
-            }
-            auto pids = find_processes(gname);
-            if (!pids.empty()) {
-                pid = pids[0];
-                break;
-            }
-            if (wait_ms > 0 && (GetTickCount64() - start) >= (ULONGLONG)wait_ms) break;
-            for (int i = 0; i < 5 && !app->overlayCancel.load(); ++i) Sleep(100);
-        }
-        std::wstring msg;
-        if (cancelled) {
-            msg = L"Overlay: cancelled";
-        } else if (pid == 0) {
-            msg = L"Editor overlay: timed out waiting for " + gname;
-            log_overlay_inject(base, L"timeout waiting for " + gname + L" (" + std::to_wstring(wait_ms) + L" ms)");
-        } else {
-            InjectResult ir = inject_dll(pid, dll);
-            std::wstring pre;
-            for (size_t i = 0; i < ir.preloaded.size(); ++i) pre += (i ? L"," : L"") + ir.preloaded[i];
-            if (ir.ok) {
-                msg = ir.already_loaded ? (L"Editor overlay already loaded (PID " + std::to_wstring(pid) + L")")
-                                        : (L"Editor overlay loaded (PID " + std::to_wstring(pid) + L")");
-                log_overlay_inject(base, L"ok pid=" + std::to_wstring(pid) + L" dll=" + dll +
-                                              (ir.already_loaded ? L" already_loaded=true" : L"") +
-                                              (pre.empty() ? L"" : L" preloaded=" + pre));
-            } else {
-                msg = L"Editor overlay FAILED (PID " + std::to_wstring(pid) + L"): " + utf8_to_wide(ir.error);
-                log_overlay_inject(base, L"failed pid=" + std::to_wstring(pid) + L" dll=" + dll +
-                                              (pre.empty() ? L"" : L" preloaded=" + pre) +
-                                              L" error=" + utf8_to_wide(ir.error));
-            }
-        }
-        {
-            std::lock_guard<std::mutex> lk(app->overlayMu);
-            app->overlayMsg = msg;
-        }
-        if (app->hwnd) PostMessageW(app->hwnd, WM_APP_OVERLAY_DONE, 0, 0);
+    ensure_anim_timer(app);
+    DWORD pid = app->gamePid;
+    std::wstring gname = game_exe_name(app->cfg);
+    std::wstring extra = app->cfg.replay_root;
+    app->liveScanStatus = L"Scanning game memory (read-only)…";
+    app->liveScanInfo = L"Scanning game memory (read-only)…";
+    app->liveScanKind = 1;
+    app->liveHarvestText.clear();
+    app->liveHarvestKind = 0;
+    refresh_ui(app);
+    app->worker = std::thread([app, pid, gname, extra]() {
+        WorkerOutcome o;
+        o.op = 6;
+        o.pid = pid;
+        o.has_live_scan = true;
+        LiveScanOptions opt;
+        opt.pid = pid;
+        opt.module_name = gname;
+        if (!extra.empty()) opt.extra_roots.push_back(extra);
+        opt.probe_timeout_ms = 3000;
+        opt.cancel = &app->cancel;
+        opt.progress = [app](const std::wstring& s) { app->post_progress(s); };
+        o.live_scan = scan_live_replays(opt);
+        finish_worker(app, std::move(o));
     });
 }
 
+void start_live_harvest_worker(App* app) {
+    if (app->busy.load()) return;
+    if (app->liveSel < 0 || (size_t)app->liveSel >= app->liveMatches.size()) return;
+    const LiveMatch& m = app->liveMatches[app->liveSel];
+    if (!m.verified || m.root.empty()) return;
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 7;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    ensure_anim_timer(app);
+    std::string match = m.match_id;
+    std::wstring root = utf8_to_wide(m.root);
+    std::wstring out = export_dir_path(app);
+    double timeout = app->cfg.live_harvest_timeout_s;
+    app->liveHarvestText = L"Starting strict harvest…";
+    app->liveHarvestKind = 1;
+    app->liveHarvestChunks = 0;
+    refresh_ui(app);
+    app->worker = std::thread([app, match, root, out, timeout]() {
+        WorkerOutcome o;
+        o.op = 7;
+        o.pid = app->gamePid;
+        o.match_id = match;
+        o.has_strict = true;
+        StrictHarvestInput hi;
+        hi.match_id = match;
+        hi.root = root;
+        hi.out_dir = out;
+        hi.chunk_timeout_s = 10;
+        hi.retries = 2;
+        hi.retry_delay_s = 0.5;
+        hi.overall_timeout_s = timeout > 0.0 ? timeout : 0.0;
+        hi.cancel = &app->cancel;
+        hi.progress = [app](const std::wstring& s) { app->post_progress(s); };
+        o.strict = harvest_replay_strict(hi);
+        finish_worker(app, std::move(o));
+    });
+}
+
+void start_import_worker(App* app, const std::wstring& prp_path) {
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 3;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    ensure_anim_timer(app);
+    app->worker = std::thread([app, prp_path]() {
+        WorkerOutcome o;
+        o.op = 3;
+        o.has_import = true;
+        ImportOptions opt;
+        opt.state_dir = join_path(app->base, L"state");
+        opt.account = app->cfg.account;
+        opt.allow_running = true;
+        o.imp = run_import_native(app->base, app->cfg, prp_path, opt);
+        finish_worker(app, std::move(o));
+    });
+}
+
+void start_play_prep_worker(App* app) {
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 4;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    app->prepProgress.clear();
+    ensure_anim_timer(app);
+    std::wstring state = join_path(app->base, L"state");
+    app->worker = std::thread([app, state]() {
+        WorkerOutcome o;
+        o.op = 4;
+        o.has_prep = true;
+        o.prep = ensure_openwatch_first_run(
+            app->base, app->cfg, state, effective_game_path(app->cfg),
+            [app](const std::wstring& s) { app->post_progress(s); }, &app->cancel);
+        finish_worker(app, std::move(o));
+    });
+}
+
+// ===========================================================================
+// User actions
+// ===========================================================================
+void on_play_offline(App* app) {
+    std::wstring gpath = effective_game_path(app->cfg);
+    std::wstring gname = game_exe_name(app->cfg);
+    auto notice = [&](int kind, const std::wstring& s) {
+        app->statusImportKind = kind;
+        app->statusImport = s;
+    };
+    if (gpath.empty()) {
+        app->footer_note = L"Play Offline failed: game_path not set";
+        notice(2, L"Game executable is not configured. Set game_path in config.json or pass --set-game PATH.");
+        refresh_ui(app);
+        return;
+    }
+    if (!file_exists(gpath)) {
+        app->footer_note = L"Play Offline failed: game exe missing";
+        notice(2, L"Game executable not found: " + gpath + L" — set game_path with --set-game PATH.");
+        refresh_ui(app);
+        return;
+    }
+    auto pids = find_processes(gname);
+    if (!pids.empty()) {
+        app->footer_note = L"Play Offline refused: " + gname + L" already running";
+        notice(2, gname + L" is already running (PID " + std::to_wstring(pids[0]) +
+                       L"). Close it first — Play Offline refuses to launch a second game.");
+        refresh_ui(app);
+        return;
+    }
+    if (app->childRunning) {
+        notice(0, L"OpenWatch is already running (started by iris).");
+        refresh_ui(app);
+        return;
+    }
+    auto owp = find_processes(L"openwatch.exe");
+    if (!owp.empty()) {
+        app->footer_note = L"Play Offline refused: openwatch.exe already running";
+        notice(2, L"An OpenWatch server is already running (openwatch.exe PID " + std::to_wstring(owp[0]) +
+                       L"). Stop it before Play Offline so the isolated offline ports stay free.");
+        refresh_ui(app);
+        return;
+    }
+    OpenwatchPaths ow = openwatch_paths(app);
+    if (!file_exists(ow.exe)) {
+        app->footer_note = L"Play Offline failed: OpenWatch missing";
+        notice(2, L"OpenWatch binary not found: " + ow.exe + L" — reinstall or run the installer.");
+        refresh_ui(app);
+        return;
+    }
+    if (!dir_exists(ow.dir)) {
+        app->footer_note = L"Play Offline failed: OpenWatch missing";
+        notice(2, L"OpenWatch working directory not found: " + ow.dir);
+        refresh_ui(app);
+        return;
+    }
+    std::wstring state = join_path(app->base, L"state");
+    bool profile_ok = openwatch_profile_ready(state) && profile_matches_game(state, gpath);
+    if (!profile_ok || !openwatch_data_ready(state)) {
+        app->footer_note = L"Preparing OpenWatch first-run data…";
+        app->statusImportKind = 0;
+        app->statusImport = profile_ok ? L"Preparing OpenWatch data (first run, a few minutes)…"
+                                       : L"Preparing OpenWatch client profile…";
+        app->prepProgress = app->statusImport;
+        start_play_prep_worker(app);
+        refresh_ui(app);
+        return;
+    }
+    std::wstring err;
+    if (!start_openwatch_child(app, err)) {
+        app->footer_note = L"Play Offline failed";
+        notice(2, err);
+        refresh_ui(app);
+        return;
+    }
+    app->footer_note.clear();
+    notice(1, L"OpenWatch started (PID " + std::to_wstring(app->childPid) + L") — waiting for the game…");
+    start_overlay_injector(app);
+    refresh_ui(app);
+}
+
+void on_capture_clicked(App* app) {
+    if (app->busy.load()) return;
+    if (!app->gameRunning) {
+        std::wstring gname = game_exe_name(app->cfg);
+        auto pids = gname.empty() ? std::vector<DWORD>() : find_processes(gname);
+        if (pids.empty()) {
+            app->statusCapture = gname.empty()
+                                     ? L"Capture: game executable is not configured (set game_path in config.json)"
+                                     : (L"Capture: " + gname + L" is not running");
+            refresh_ui(app);
+            return;
+        }
+    }
+    app->autoLastAttempt = GetTickCount64();
+    app->footer_note.clear();
+    app->statusCapture = L"Capture: scanning memory + capturing (read-only)…";
+    start_capture_worker(app, true, 0, 0);
+    refresh_ui(app);
+}
+
+void on_harvest_clicked(App* app) {
+    if (app->busy.load()) return;
+    std::wstring idx = join_path(app->base, L"state\\local\\replays\\index.json");
+    uint64_t mt = 0, sz = 0;
+    if (index_signature(idx, mt, sz)) {
+        app->haveHarvestSig = true;
+        app->harvestSigMtime = mt;
+        app->harvestSigSize = sz;
+    }
+    app->footer_note.clear();
+    app->statusHarvest = L"Local replays: harvesting state\\local\\replays …";
+    start_harvest_worker(app, false);
+    refresh_ui(app);
+}
+
+void open_replays_folder(App* app) {
+    std::wstring dir = export_dir_path(app);
+    ensure_dir(dir);
+    ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void play_in_editor(App* app) {
+    std::wstring exe = editor_exe_path(app);
+    if (app->cfg.editor_exe.empty() || !file_exists(exe)) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Play in Editor: no editor configured. Set \"editor_exe\" in config.json.";
+        refresh_ui(app);
+        return;
+    }
+    std::wstring prp;
+    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
+        prp = app->replays[app->exportSel].file.full_path;
+    else if (!app->replays.empty())
+        prp = app->replays[0].file.full_path;
+    if (prp.empty()) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Play in Editor: no exported replay available.";
+        refresh_ui(app);
+        return;
+    }
+    std::wstring params = L"\"" + prp + L"\"";
+    ShellExecuteW(app->hwnd, L"open", exe.c_str(), params.c_str(), app->base.c_str(), SW_SHOWNORMAL);
+}
+
+void on_import_clicked(App* app) {
+    if (app->busy.load()) return;
+    if (app->childRunning) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Import: stop the offline server first (OpenWatch is running in iris).";
+        refresh_ui(app);
+        return;
+    }
+    auto owp = find_processes(L"openwatch.exe");
+    if (!owp.empty()) {
+        app->footer_note = L"Import refused: openwatch.exe running";
+        app->statusImportKind = 2;
+        app->statusImport = L"Import refused: an openwatch.exe server is running (PID " + std::to_wstring(owp[0]) +
+                            L"). Stop it before importing into the offline server.";
+        refresh_ui(app);
+        return;
+    }
+    std::wstring prp;
+    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
+        prp = app->replays[app->exportSel].file.full_path;
+    else if (!app->replays.empty())
+        prp = app->replays[0].file.full_path;
+    if (prp.empty()) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Import: no exported replay available.";
+        refresh_ui(app);
+        return;
+    }
+    app->footer_note.clear();
+    app->statusImportKind = 0;
+    app->statusImport = L"Importing " + file_name(prp) + L" to offline server (native importer)…";
+    start_import_worker(app, prp);
+    refresh_ui(app);
+}
+
+void open_in_explorer_select(const std::wstring& path) {
+    std::wstring params = L"/select,\"" + path + L"\"";
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+void on_tab_changed(App* app, int tab) {
+    app->tab = tab;
+    if (tab == 1) {
+        // Scan once on tab entry when the game is running (never polled in the background).
+        if (app->gameRunning && !(app->liveScanned && app->liveScannedPid == app->gamePid) &&
+            !(app->busy.load() && app->workerOp == 6)) {
+            start_live_scan_worker(app);
+        }
+    } else if (tab == 2) {
+        refresh_file_list(app);
+    }
+    InvalidateRect(app->hwnd, nullptr, FALSE);
+}
+
+// ===========================================================================
+// Poll timer
+// ===========================================================================
 void poll_once_ui(App* app) {
     if (app->inPoll) return;
     app->inPoll = true;
     auto_harvest_if_needed(app);
 
-    // OpenWatch child exit detection
     if (app->childRunning && app->child) {
         if (WaitForSingleObject(app->child, 0) == WAIT_OBJECT_0) {
             DWORD code = 0;
@@ -651,6 +1625,17 @@ void poll_once_ui(App* app) {
         app->ctlClock = 0.0;
         app->lastScanTick = 0;
         app->autoLastAttempt = 0;
+        // Live Game state follows the running game instance.
+        app->liveMatches.clear();
+        app->liveRoots.clear();
+        app->liveSel = -1;
+        app->liveScanned = false;
+        app->liveScannedPid = 0;
+        app->liveScanStatus.clear();
+        app->liveScanInfo.clear();
+        app->liveScanKind = 0;
+        app->liveHarvestText.clear();
+        app->liveHarvestKind = 0;
         if (running) {
             std::wstring e;
             if (app->pollTarget.open(pid, gname, &e)) {
@@ -660,27 +1645,35 @@ void poll_once_ui(App* app) {
                 app->attachError = wide_to_utf8(e);
             }
         }
+        update_overlay_from_module(app);
     }
 
     if (!app->gameRunning) {
         update_live_lines(app);
-        refresh_ui(app);
+        update_footer(app);
+        compute_prep_state(app);
+        InvalidateRect(app->hwnd, nullptr, FALSE);
         app->inPoll = false;
         return;
     }
     if (app->busy.load() || !app->pollTargetOpen) {
         update_live_lines(app);
-        refresh_ui(app);
+        update_footer(app);
+        compute_prep_state(app);
+        InvalidateRect(app->hwnd, nullptr, FALSE);
         app->inPoll = false;
         return;
     }
     if (!app->ctlCacheValid || app->ctlAddrs.empty()) {
-        ULONGLONG now = GetTickCount64();
-        if (!app->ctlCacheValid || now - app->lastScanTick >= 5000) {
-            app->lastScanTick = now;
-            update_live_lines(app);
-            refresh_ui(app);
-            start_scan_worker(app, app->gamePid);
+        // On-demand fix: never scan game memory every 5 s unless Auto-monitor is explicitly on.
+        if (app->cfg.auto_monitor) {
+            ULONGLONG now = GetTickCount64();
+            if (now - app->lastScanTick >= 5000) {
+                app->lastScanTick = now;
+                update_live_lines(app);
+                update_footer(app);
+                start_scan_worker(app, app->gamePid);
+            }
         }
     } else {
         ControllerInfo info;
@@ -690,7 +1683,6 @@ void poll_once_ui(App* app) {
             fill_from_info(o, info, addr);
             apply_summary(app, o);
         } else {
-            // controller vtable no longer valid -> rescan on next tick
             app->ctlCacheValid = false;
             app->ctlAddrs.clear();
             app->ctlFound = false;
@@ -699,324 +1691,16 @@ void poll_once_ui(App* app) {
     }
     update_live_lines(app);
     auto_capture_if_needed(app);
-    refresh_ui(app);
+    update_footer(app);
+    compute_prep_state(app);
+    read_overlay_log_tail(app);
+    InvalidateRect(app->hwnd, nullptr, FALSE);
     app->inPoll = false;
 }
 
-bool start_openwatch_child(App* app, std::wstring& err) {
-    OpenwatchPaths ow = openwatch_paths(app);
-    std::wstring exe = ow.exe;
-    std::wstring dir = ow.dir;
-    if (!file_exists(exe)) {
-        err = L"OpenWatch binary not found: " + exe +
-              L"\nReinstall iris or run the installer so openwatch\\openwatch.exe is present.";
-        return false;
-    }
-    if (!dir_exists(dir)) dir = parent_dir(exe);
-    if (dir.empty() || !dir_exists(dir)) {
-        err = L"OpenWatch working directory not found: " + dir;
-        return false;
-    }
-    // OpenWatch config dir: <base>\state. Only the directory itself is created when missing;
-    // existing state contents are never touched by iris.
-    std::wstring state = join_path(app->base, L"state");
-    if (!dir_exists(state)) CreateDirectoryW(state.c_str(), nullptr);
-    if (!dir_exists(state)) {
-        err = L"Cannot create state directory: " + state;
-        return false;
-    }
-    // Isolated offline port set (openwatch_ports) so Play Offline works beside an
-    // existing OpenWatchLauncher/SSH tunnel; --log-dir keeps DLL logs in <base>\logs\openwatch-dll.
-    std::wstring logdir = resolve_path(app->base, app->cfg.log_dir.empty() ? kDefaultLogDir : app->cfg.log_dir);
-    ensure_dir(logdir);
-    std::wstring cmd = build_play_command(app->base, app->cfg);
-    std::vector<wchar_t> env = make_env_block({{L"OPENWATCH_CONFIG_DIR", state}});
-
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);
-    if (!job) {
-        err = L"CreateJobObject failed (error " + std::to_wstring(GetLastError()) + L")";
-        return false;
-    }
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
-    jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::vector<wchar_t> cmdbuf(cmd.begin(), cmd.end());
-    cmdbuf.push_back(L'\0');
-    BOOL ok = CreateProcessW(exe.c_str(), cmdbuf.data(), nullptr, nullptr, FALSE,
-                             CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env.data(), dir.c_str(),
-                             &si, &pi);
-    if (!ok) {
-        DWORD e = GetLastError();
-        CloseHandle(job);
-        err = L"CreateProcess failed for OpenWatch (error " + std::to_wstring(e) + L")";
-        return false;
-    }
-    bool assigned = AssignProcessToJobObject(job, pi.hProcess) != 0;
-    ResumeThread(pi.hThread);
-    CloseHandle(pi.hThread);
-    app->job = job;
-    app->jobAssigned = assigned;
-    app->child = pi.hProcess;
-    app->childPid = pi.dwProcessId;
-    app->childRunning = true;
-    return true;
-}
-
-// Stop terminates only the process tree started by Play Offline (job object);
-// falls back to the direct child if job assignment was refused by the OS.
-void stop_openwatch_child(App* app) {
-    join_overlay_thread(app);
-    if (!app->childRunning) return;
-    if (app->job && app->jobAssigned) {
-        TerminateJobObject(app->job, 1);
-    } else if (app->child) {
-        TerminateProcess(app->child, 1);
-    }
-    if (app->child) {
-        WaitForSingleObject(app->child, 3000);
-        CloseHandle(app->child);
-        app->child = nullptr;
-    }
-    if (app->job) {
-        CloseHandle(app->job);
-        app->job = nullptr;
-    }
-    app->jobAssigned = false;
-    app->childRunning = false;
-    app->footer_note = L"OpenWatch stopped";
-}
-
-void start_play_prep_worker(App* app) {
-    if (app->busy.exchange(true)) return;
-    if (app->worker.joinable()) app->worker.join();
-    app->workerOp = 4;
-    app->cancel.store(false);
-    {
-        std::lock_guard<std::mutex> lk(app->mu);
-        app->progressText.clear();
-    }
-    std::wstring state = join_path(app->base, L"state");
-    app->worker = std::thread([app, state]() {
-        WorkerOutcome o;
-        o.op = 4;
-        o.has_prep = true;
-        o.prep = ensure_openwatch_first_run(
-            app->base, app->cfg, state, effective_game_path(app->cfg),
-            [app](const std::wstring& s) { app->post_progress(s); }, &app->cancel);
-        finish_worker(app, std::move(o));
-    });
-}
-
-void on_play_offline(App* app) {
-    std::wstring gpath = effective_game_path(app->cfg);
-    std::wstring gname = game_exe_name(app->cfg);
-    if (gpath.empty()) {
-        std::wstring msg = L"Game executable is not configured.\nSet game_path in config.json or pass --game PATH.";
-        app->footer_note = L"Play Offline failed: game_path not set";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    if (!file_exists(gpath)) {
-        std::wstring msg = L"Game executable not found:\n" + gpath +
-                           L"\n\nSet game_path in config.json or pass --set-game PATH.";
-        app->footer_note = L"Play Offline failed: game exe missing";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    auto pids = find_processes(gname);
-    if (!pids.empty()) {
-        std::wstring msg = gname + L" is already running (PID " + std::to_wstring(pids[0]) +
-                           L").\nClose it first: Play Offline refuses to launch a second game.";
-        app->footer_note = L"Play Offline refused: " + gname + L" already running";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    if (app->childRunning) {
-        MessageBoxW(app->hwnd, L"OpenWatch is already running (started by iris).", L"iris",
-                    MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    auto owp = find_processes(L"openwatch.exe");
-    if (!owp.empty()) {
-        std::wstring msg = L"An OpenWatch server is already running (openwatch.exe PID " + std::to_wstring(owp[0]) +
-                           L").\nStop it before Play Offline so the isolated offline ports stay free.";
-        app->footer_note = L"Play Offline refused: openwatch.exe already running";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    OpenwatchPaths ow = openwatch_paths(app);
-    if (!file_exists(ow.exe)) {
-        std::wstring msg = L"OpenWatch binary not found:\n" + ow.exe +
-                           L"\n\nReinstall iris or run the installer so the openwatch\\openwatch.exe bundle is present.";
-        app->footer_note = L"Play Offline failed: OpenWatch missing";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    if (!dir_exists(ow.dir)) {
-        std::wstring msg = L"OpenWatch working directory not found:\n" + ow.dir +
-                           L"\n\nReinstall iris or run the installer.";
-        app->footer_note = L"Play Offline failed: OpenWatch missing";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    std::wstring state = join_path(app->base, L"state");
-    bool profile_ok = openwatch_profile_ready(state) && profile_matches_game(state, gpath);
-    if (!profile_ok || !openwatch_data_ready(state)) {
-        app->footer_note = L"Preparing OpenWatch first-run data...";
-        app->statusCapture = profile_ok
-                                 ? L"Preparing OpenWatch data (first run, a few minutes)..."
-                                 : L"Preparing OpenWatch client profile...";
-        start_play_prep_worker(app);
-        refresh_ui(app);
-        return;
-    }
-    std::wstring err;
-    if (!start_openwatch_child(app, err)) {
-        app->footer_note = L"Play Offline failed";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, err.c_str(), L"iris", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    app->footer_note.clear();
-    start_overlay_injector(app);
-    refresh_ui(app);
-}
-
-void on_capture_clicked(App* app) {
-    if (app->busy.load()) return;
-    if (!app->gameRunning) {
-        std::wstring gname = game_exe_name(app->cfg);
-        auto pids = gname.empty() ? std::vector<DWORD>() : find_processes(gname);
-        if (pids.empty()) {
-            app->statusCapture = gname.empty()
-                                     ? L"Capture: game executable is not configured (set game_path in config.json)"
-                                     : (L"Capture: " + gname + L" is not running");
-            refresh_ui(app);
-            return;
-        }
-    }
-    app->autoLastAttempt = GetTickCount64();
-    app->footer_note.clear();
-    app->statusCapture = L"Capture: scanning memory + capturing (read-only)...";
-    start_capture_worker(app, true, 0, 0);
-    refresh_ui(app);
-}
-
-void on_harvest_clicked(App* app) {
-    if (app->busy.load()) return;
-    // Record the current index signature so auto-harvest does not immediately repeat this run.
-    std::wstring idx = join_path(app->base, L"state\\local\\replays\\index.json");
-    uint64_t mt = 0, sz = 0;
-    if (index_signature(idx, mt, sz)) {
-        app->haveHarvestSig = true;
-        app->harvestSigMtime = mt;
-        app->harvestSigSize = sz;
-    }
-    app->footer_note.clear();
-    app->statusHarvest = L"Local replays: harvesting state\\local\\replays ...";
-    start_harvest_worker(app, false);
-    refresh_ui(app);
-}
-
-void open_replays_folder(App* app) {
-    std::wstring dir = effective_export_dir(app->base, app->cfg);
-    ensure_dir(dir);
-    ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-}
-
-void play_in_editor(App* app) {
-    std::wstring exe = editor_exe_path(app);
-    if (app->cfg.editor_exe.empty() || !file_exists(exe)) {
-        MessageBoxW(app->hwnd, L"No editor configured.\nSet \"editor_exe\" in config.json to your replay editor executable.",
-                    L"iris", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    std::wstring prp;
-    if (app->exportSel >= 0 && (size_t)app->exportSel < app->exports.size())
-        prp = app->exports[app->exportSel].full_path;
-    else if (!app->exports.empty())
-        prp = app->exports[0].full_path;
-    if (prp.empty()) {
-        MessageBoxW(app->hwnd, L"No exported replay available. Capture a replay first.", L"iris",
-                    MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    std::wstring params = L"\"" + prp + L"\"";
-    ShellExecuteW(app->hwnd, L"open", exe.c_str(), params.c_str(), app->base.c_str(), SW_SHOWNORMAL);
-}
-
-void start_import_worker(App* app, const std::wstring& prp_path) {
-    if (app->busy.exchange(true)) return;
-    if (app->worker.joinable()) app->worker.join();
-    app->workerOp = 3;
-    app->cancel.store(false);
-    {
-        std::lock_guard<std::mutex> lk(app->mu);
-        app->progressText.clear();
-    }
-    app->worker = std::thread([app, prp_path]() {
-        WorkerOutcome o;
-        o.op = 3;
-        o.has_import = true;
-        ImportOptions opt;
-        opt.state_dir = join_path(app->base, L"state");
-        opt.account = app->cfg.account;
-        // The click handler verified that no openwatch.exe is running, so an existing
-        // state\local\admin.json can only be stale (left by a hard-killed server).
-        opt.allow_running = true;
-        o.imp = run_import_native(app->base, app->cfg, prp_path, opt);
-        finish_worker(app, std::move(o));
-    });
-}
-
-void on_import_clicked(App* app) {
-    if (app->busy.load()) return;
-    if (app->childRunning) {
-        MessageBoxW(app->hwnd,
-                    L"Stop the offline server first (OpenWatch is running in this launcher).\nImport requires the server stopped.",
-                    L"iris", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    auto owp = find_processes(L"openwatch.exe");
-    if (!owp.empty()) {
-        std::wstring msg = L"An openwatch.exe server is running (PID " + std::to_wstring(owp[0]) +
-                           L").\nStop the server before importing a replay into the offline server.";
-        app->footer_note = L"Import refused: openwatch.exe running";
-        refresh_ui(app);
-        MessageBoxW(app->hwnd, msg.c_str(), L"iris", MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    std::wstring prp;
-    if (app->exportSel >= 0 && (size_t)app->exportSel < app->exports.size())
-        prp = app->exports[app->exportSel].full_path;
-    else if (!app->exports.empty())
-        prp = app->exports[0].full_path;
-    if (prp.empty()) {
-        MessageBoxW(app->hwnd, L"No exported replay available. Capture a replay first.", L"iris",
-                    MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    app->footer_note.clear();
-    app->statusCapture = L"Import: importing " + file_name(prp) + L" to offline server ...";
-    start_import_worker(app, prp);
-    refresh_ui(app);
-}
-
-void open_in_explorer_select(const std::wstring& path) {
-    std::wstring params = L"/select,\"" + path + L"\"";
-    ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
-}
-
+// ===========================================================================
+// Worker completion
+// ===========================================================================
 void on_worker_done(App* app) {
     WorkerOutcome o;
     {
@@ -1025,6 +1709,7 @@ void on_worker_done(App* app) {
     }
     if (app->worker.joinable()) app->worker.join();
     app->busy.store(false);
+    stop_anim_timer(app);
     {
         std::lock_guard<std::mutex> lk(app->mu);
         app->progressText.clear();
@@ -1046,6 +1731,71 @@ void on_worker_done(App* app) {
     }
     if (same_pid && o.controller_found) apply_summary(app, o);
 
+    if (o.has_live_scan) {
+        const LiveScanResult& r = o.live_scan;
+        if (r.cancelled) {
+            app->liveScanKind = 0;
+            app->liveScanInfo = L"Scan cancelled.";
+            app->liveScanStatus.clear();
+        } else if (!r.ok) {
+            app->liveScanKind = 3;
+            app->liveScanInfo = L"Scan failed: " + utf8_to_wide(r.error.empty() ? std::string("unknown error") : r.error);
+            app->liveScanStatus.clear();
+        } else if (!same_pid && app->gamePid != 0) {
+            app->liveScanKind = 0;
+            app->liveScanInfo = L"Game process changed during scan — scan again.";
+            app->liveScanStatus.clear();
+        } else {
+            app->liveMatches = r.matches;
+            app->liveRoots = r.roots;
+            app->liveScanned = true;
+            app->liveScannedPid = r.pid;
+            app->liveScanStatus.clear();
+            size_t verified = 0;
+            for (const auto& m : r.matches)
+                if (m.verified) ++verified;
+            std::wstring info = L"Scanned " + fmt_w(L"%.1f MB", r.mb_scanned) + L" in " + fmt_w(L"%.2f s", r.scan_sec) +
+                                L" · " + std::to_wstring(r.matches.size()) + L" replay id" +
+                                (r.matches.size() == 1 ? L"" : L"s") + L" · " + std::to_wstring(verified) + L" verified";
+            app->liveScanInfo = info;
+            app->liveScanKind = r.matches.empty() ? 0 : (verified > 0 ? 2 : 3);
+            app->liveSel = -1;
+            for (size_t i = 0; i < app->liveMatches.size(); ++i) {
+                if (app->liveMatches[i].verified) {
+                    app->liveSel = (int)i;
+                    break;
+                }
+            }
+            app->liveHarvestText.clear();
+            app->liveHarvestKind = 0;
+            app->liveScroll = 0;
+        }
+    }
+    if (o.has_strict) {
+        const StrictHarvestResult& r = o.strict;
+        if (r.ok) {
+            app->liveHarvestKind = 2;
+            app->liveHarvestText = L"Harvest complete: " + std::to_wstring(r.decoded_chunks) + L"/" +
+                                   std::to_wstring(r.total_chunks) + L" chunks · " +
+                                   fmt_w(L"%.2f MB", (double)r.wire_bytes / 1048576.0) + L" in " +
+                                   fmt_w(L"%.2f s", r.elapsed_s) + L" → " + utf8_to_wide(r.prp_file);
+            app->statusImportKind = 1;
+            app->statusImport = L"Live harvest: saved " + utf8_to_wide(r.prp_file) + L" (" +
+                                std::to_wstring(r.decoded_chunks) + L"/" + std::to_wstring(r.total_chunks) +
+                                L" chunks, " + fmt_w(L"%.2f s", r.elapsed_s) + L")";
+            refresh_file_list(app, utf8_to_wide(r.prp_file));
+        } else if (r.cancelled) {
+            app->liveHarvestKind = 4;
+            app->liveHarvestText = L"Harvest cancelled — no partial files were kept.";
+            refresh_file_list(app);
+        } else {
+            app->liveHarvestKind = 3;
+            app->liveHarvestText = L"Harvest failed: " + utf8_to_wide(r.error);
+            app->statusImportKind = 2;
+            app->statusImport = L"Live harvest failed: " + utf8_to_wide(r.error);
+            refresh_file_list(app);
+        }
+    }
     if (o.has_harvest) {
         const HarvestSummary& hs = o.harvest;
         if (!hs.ok) {
@@ -1075,9 +1825,7 @@ void on_worker_done(App* app) {
         if (cr.ok) {
             std::wstring s = cr.complete ? L"Capture: COMPLETE " : L"Capture: PARTIAL ";
             s += std::to_wstring(cr.decoded_chunks) + L"/" + std::to_wstring(cr.total_chunks) + L" chunks";
-            wchar_t b[160];
-            _snwprintf_s(b, _countof(b), _TRUNCATE, L" — %.2f s of %.2f s", cr.captured_until_s, cr.duration_total_s);
-            s += b;
+            s += fmt_w(L" — %.2f s of %.2f s", cr.captured_until_s, cr.duration_total_s);
             s += L" — " + utf8_to_wide(cr.prp_file) + L" | fetched " + std::to_wstring(cr.downloaded.size()) +
                  L", failed " + std::to_wstring(cr.failed.size());
             app->statusCapture = s;
@@ -1096,42 +1844,32 @@ void on_worker_done(App* app) {
         else if (!o.controller_found)
             app->statusCapture = L"Capture: no ReplayController found";
     }
-    if (o.op == 1 && !o.attach_error.empty()) {
-        app->statusCapture = L"Scan failed: " + utf8_to_wide(o.attach_error);
-    }
+    if (o.op == 1 && !o.attach_error.empty()) app->statusCapture = L"Scan failed: " + utf8_to_wide(o.attach_error);
     if (o.has_import) {
         const ImportResult& im = o.imp;
         if (!im.error.empty()) {
-            app->statusCapture = L"Import: FAILED - " + im.error;
-            refresh_ui(app);
-            std::wstring text = L"Import to offline server failed:\n\n" + im.error;
-            MessageBoxW(app->hwnd, text.c_str(), L"iris", MB_OK | MB_ICONWARNING);
+            app->statusImportKind = 2;
+            app->statusImport = L"Import FAILED: " + im.error;
         } else {
             std::string out = im.output;
-            const size_t kMax = 1800;
+            const size_t kMax = 600;
             if (out.size() > kMax) out = "..." + out.substr(out.size() - kMax);
             std::wstring wout = utf8_to_wide(out);
             while (!wout.empty() && (wout.back() == L'\r' || wout.back() == L'\n' || wout.back() == L' ')) wout.pop_back();
             if (im.ok) {
-                app->statusCapture = L"Import: OK - replay imported to offline server";
+                app->statusImportKind = 1;
                 app->footer_note.clear();
-                std::wstring text = L"Replay imported to the offline server.\n\n" + wout;
-                if (im.used_allow_running)
-                    text += L"\n\n(note: stale state\\local\\admin.json was present; it was allowed because no openwatch.exe is running)";
-                refresh_ui(app);
-                MessageBoxW(app->hwnd, text.c_str(), L"iris", MB_OK | MB_ICONINFORMATION);
+                app->statusImport = L"Import OK — replay imported to offline server. " + truncate_text(wout, 220);
             } else {
-                app->statusCapture = L"Import: FAILED (exit " + std::to_wstring(im.exit_code) + L")";
+                app->statusImportKind = 2;
                 app->footer_note.clear();
-                std::wstring text = L"Import to offline server failed (exit " + std::to_wstring(im.exit_code) + L"):\n\n" + wout;
-                refresh_ui(app);
-                MessageBoxW(app->hwnd, text.c_str(), L"iris", MB_OK | MB_ICONWARNING);
+                app->statusImport = L"Import FAILED (exit " + std::to_wstring(im.exit_code) + L"): " +
+                                    truncate_text(wout, 240);
             }
         }
     }
     if (o.has_prep) {
         const FirstRunResult& fr = o.prep;
-        // Keep a log of the first-run preparation for troubleshooting.
         std::string log;
         for (const auto& line : fr.log_lines) log += line + "\n";
         if (!fr.output.empty()) log += fr.output;
@@ -1142,38 +1880,40 @@ void on_worker_done(App* app) {
         }
         if (fr.ok) {
             app->footer_note.clear();
-            // Re-check that nothing conflicting started while data was being prepared.
             std::wstring gname = game_exe_name(app->cfg);
             auto game_pids = gname.empty() ? std::vector<DWORD>() : find_processes(gname);
             auto ow_pids = find_processes(L"openwatch.exe");
             if (!game_pids.empty() || !ow_pids.empty() || app->childRunning) {
                 app->footer_note = L"OpenWatch preparation finished; start Play Offline again when the game/server is closed";
+                app->statusImportKind = 0;
+                app->statusImport = app->footer_note;
                 refresh_ui(app);
             } else {
                 std::wstring serr;
                 if (!start_openwatch_child(app, serr)) {
                     app->footer_note = L"Play Offline failed";
+                    app->statusImportKind = 2;
+                    app->statusImport = L"Play Offline failed: " + serr;
                     refresh_ui(app);
-                    MessageBoxW(app->hwnd, serr.c_str(), L"iris", MB_OK | MB_ICONWARNING);
                 } else {
+                    app->statusImportKind = 1;
+                    app->statusImport = L"First-run preparation complete — OpenWatch started (PID " +
+                                        std::to_wstring(app->childPid) + L")";
                     start_overlay_injector(app);
                     refresh_ui(app);
                 }
             }
         } else if (!fr.cancelled) {
             app->footer_note = L"OpenWatch first-run preparation failed";
-            app->statusCapture = L"OpenWatch setup FAILED (" + utf8_to_wide(fr.step) + L"): " + utf8_to_wide(fr.error);
+            app->statusImportKind = 2;
+            app->statusImport = L"OpenWatch setup FAILED (" + utf8_to_wide(fr.step) + L"): " + utf8_to_wide(fr.error) +
+                                L" — log: " + log_path;
             refresh_ui(app);
-            std::string out = fr.output;
-            const size_t kMax = 1800;
-            if (out.size() > kMax) out = "..." + out.substr(out.size() - kMax);
-            std::wstring wout = utf8_to_wide(out);
-            while (!wout.empty() && (wout.back() == L'\r' || wout.back() == L'\n' || wout.back() == L' ')) wout.pop_back();
-            std::wstring text = L"OpenWatch first-run preparation failed (" + utf8_to_wide(fr.step) + L"):\n\n" +
-                                utf8_to_wide(fr.error);
-            if (!wout.empty()) text += L"\n\n" + wout;
-            text += L"\n\nLog: " + log_path;
-            MessageBoxW(app->hwnd, text.c_str(), L"iris", MB_OK | MB_ICONWARNING);
+        } else {
+            app->footer_note = L"OpenWatch preparation cancelled";
+            app->statusImportKind = 0;
+            app->statusImport = L"First-run preparation cancelled.";
+            refresh_ui(app);
         }
     }
     update_live_lines(app);
@@ -1181,116 +1921,2239 @@ void on_worker_done(App* app) {
     refresh_ui(app);
 }
 
-HWND make_child(HWND parent, const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id,
-                HFONT font, HINSTANCE inst) {
-    HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent, (HMENU)(INT_PTR)id, inst,
-                             nullptr);
-    if (c && font) SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
-    return c;
+// ===========================================================================
+// Action dispatch (mouse / keyboard)
+// ===========================================================================
+void save_cfg(App* app) {
+    std::string e2;
+    save_config(app->base, app->cfg, e2);
 }
 
-LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_CREATE) {
-        App* app = g_app;
-        if (!app) return -1;
-        app->hwnd = hwnd;
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)app);
-        app->font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                                CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
-                                L"Segoe UI");
-        HFONT f = app->font;
-        // Client area 588x328
-        app->lblStatus = make_child(hwnd, L"STATIC", L"", SS_LEFT, 12, 8, 564, 92, IDC_STATUS, f, app->inst);
-        app->btnPlay = make_child(hwnd, L"BUTTON", L"Play Offline", BS_PUSHBUTTON | WS_TABSTOP, 12, 104, 96, 28,
-                                  IDC_BTN_PLAY, f, app->inst);
-        app->btnStop = make_child(hwnd, L"BUTTON", L"Stop", BS_PUSHBUTTON | WS_TABSTOP, 114, 104, 56, 28, IDC_BTN_STOP,
-                                  f, app->inst);
-        app->btnCapture = make_child(hwnd, L"BUTTON", L"Capture Replay", BS_PUSHBUTTON | WS_TABSTOP, 176, 104, 110,
-                                     28, IDC_BTN_CAPTURE, f, app->inst);
-        app->btnOpen = make_child(hwnd, L"BUTTON", L"Open Replays Folder", BS_PUSHBUTTON | WS_TABSTOP, 292, 104, 122,
-                                  28, IDC_BTN_OPEN, f, app->inst);
-        app->btnHarvest = make_child(hwnd, L"BUTTON", L"Harvest Local Replays", BS_PUSHBUTTON | WS_TABSTOP, 420, 104,
-                                     156, 28, IDC_BTN_HARVEST, f, app->inst);
-        app->btnEditor = make_child(hwnd, L"BUTTON", L"Play in Editor", BS_PUSHBUTTON | WS_TABSTOP, 12, 138, 108, 28,
-                                    IDC_BTN_EDITOR, f, app->inst);
-        app->btnImport = make_child(hwnd, L"BUTTON", L"Import to Offline Server", BS_PUSHBUTTON | WS_TABSTOP, 126, 138,
-                                    170, 28, IDC_BTN_IMPORT, f, app->inst);
-        app->chkAuto = make_child(hwnd, L"BUTTON", L"Auto-monitor", BS_AUTOCHECKBOX | WS_TABSTOP, 302, 143, 120, 20,
-                                  IDC_CHK_AUTO, f, app->inst);
-        if (app->cfg.auto_monitor) SendMessageW(app->chkAuto, BM_SETCHECK, BST_CHECKED, 0);
-        app->chkHarvest = make_child(hwnd, L"BUTTON", L"Auto-harvest local", BS_AUTOCHECKBOX | WS_TABSTOP, 432, 143, 144,
-                                     20, IDC_CHK_HARVEST, f, app->inst);
-        if (app->cfg.harvest_local_auto) SendMessageW(app->chkHarvest, BM_SETCHECK, BST_CHECKED, 0);
-        app->lblFiles = make_child(hwnd, L"STATIC", L"Exported replays (data\\replays):", SS_LEFT, 12, 172, 564, 18,
-                                   IDC_LBL_FILES, f, app->inst);
-        app->lstFiles = make_child(hwnd, L"LISTBOX", L"", WS_VSCROLL | WS_BORDER | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_TABSTOP,
-                                   12, 192, 564, 124, IDC_LIST, f, app->inst);
-        if (!app->cfg.harvest_local_auto) app->statusHarvest = L"Local replays: auto-harvest off";
-        refresh_file_list(app);
-        update_live_lines(app);
-        refresh_ui(app);
-        SetTimer(hwnd, TIMER_POLL, (UINT)app->cfg.poll_ms, nullptr);
-        poll_once_ui(app);
-        return 0;
+void activate(App* app, int act, int param) {
+    if (act == ACT_NONE) return;
+    // ---- modal dialogs capture all actions
+    if (app->injectModal) {
+        switch (act) {
+            case ACT_INJECT_ACK:
+                app->injectAck = !app->injectAck;
+                app->focusAct = ACT_INJECT_ACK;
+                app->focusParam = 0;
+                break;
+            case ACT_INJECT_CANCEL:
+                app->injectModal = false;
+                app->injectAck = false;
+                app->focusAct = 0;
+                app->focusParam = 0;
+                break;
+            case ACT_INJECT_CONFIRM:
+                if (app->injectAck) {
+                    app->injectModal = false;
+                    app->injectAck = false;
+                    app->focusAct = 0;
+                    app->focusParam = 0;
+                    app->footer_note = L"Live injection: experimental/unsupported — you accepted all risk";
+                    app->liveInjectRiskNote = L"Live injection used — experimental, unsupported; you accepted full responsibility.";
+                    if (app->gameRunning && !app->overlayWorking) start_manual_overlay_inject(app);
+                }
+                break;
+            default:
+                break;
+        }
+        InvalidateRect(app->hwnd, nullptr, FALSE);
+        return;
     }
-
-    App* app = (App*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    switch (msg) {
-        case WM_COMMAND: {
-            if (!app) break;
-            int id = LOWORD(wp);
-            int code = HIWORD(wp);
-            if (id == IDC_BTN_PLAY && code == BN_CLICKED) {
-                on_play_offline(app);
-            } else if (id == IDC_BTN_STOP && code == BN_CLICKED) {
-                if (app->childRunning) {
+    if (app->confirmDelete) {
+        if (act == ACT_DELETE_CANCEL) {
+            app->confirmDelete = false;
+            app->focusAct = 0;
+            app->focusParam = 0;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+        } else if (act == ACT_DELETE_CONFIRM) {
+            perform_delete_selected(app);
+        }
+        return;
+    }
+    switch (act) {
+        case ACT_TITLE_MIN: ShowWindow(app->hwnd, SW_MINIMIZE); return;
+        case ACT_TITLE_MAX: ShowWindow(app->hwnd, IsZoomed(app->hwnd) ? SW_RESTORE : SW_MAXIMIZE); return;
+        case ACT_TITLE_CLOSE: PostMessageW(app->hwnd, WM_CLOSE, 0, 0); return;
+        case ACT_TAB_PLAY: case ACT_TAB_LIVE: case ACT_TAB_REPLAYS: {
+            int newtab = act - ACT_TAB_PLAY;
+            if (app->tab == 2 && newtab != 2 && app->activeEdit != 0) {
+                if (!commit_edit(app)) {
+                    InvalidateRect(app->hwnd, nullptr, FALSE);
+                    return;
+                }
+            }
+            on_tab_changed(app, newtab);
+            refresh_ui(app);
+            return;
+        }
+        case ACT_PLAY_TOGGLE:
+            if (app->childRunning) {
+                if (!app->busy.load()) {
                     stop_openwatch_child(app);
                     refresh_ui(app);
                 }
-            } else if (id == IDC_BTN_CAPTURE && code == BN_CLICKED) {
-                on_capture_clicked(app);
-            } else if (id == IDC_BTN_OPEN && code == BN_CLICKED) {
-                open_replays_folder(app);
-            } else if (id == IDC_BTN_EDITOR && code == BN_CLICKED) {
-                play_in_editor(app);
-            } else if (id == IDC_BTN_IMPORT && code == BN_CLICKED) {
-                on_import_clicked(app);
-            } else if (id == IDC_BTN_HARVEST && code == BN_CLICKED) {
-                on_harvest_clicked(app);
-            } else if (id == IDC_CHK_AUTO && code == BN_CLICKED) {
-                bool on = SendMessageW(app->chkAuto, BM_GETCHECK, 0, 0) == BST_CHECKED;
-                app->cfg.auto_monitor = on;
-                std::string e2;
-                save_config(app->base, app->cfg, e2);
-                if (on) auto_capture_if_needed(app);
-                refresh_ui(app);
-            } else if (id == IDC_CHK_HARVEST && code == BN_CLICKED) {
-                bool on = SendMessageW(app->chkHarvest, BM_GETCHECK, 0, 0) == BST_CHECKED;
-                app->cfg.harvest_local_auto = on;
-                std::string e2;
-                save_config(app->base, app->cfg, e2);
-                if (on) {
-                    app->haveHarvestSig = false;
-                    app->statusHarvest = L"Local replays: auto-harvest on";
-                    auto_harvest_if_needed(app);
-                } else {
-                    app->statusHarvest = L"Local replays: auto-harvest off";
+            } else if (!app->busy.load()) {
+                on_play_offline(app);
+            }
+            return;
+        case ACT_CANCEL:
+            if (app->busy.load()) {
+                app->cancel.store(true);
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+            }
+            return;
+        case ACT_OPEN_REPLAYS_FOLDER:
+            open_replays_folder(app);
+            return;
+        case ACT_LIVE_SCAN:
+            if (!app->busy.load() && app->gameRunning) start_live_scan_worker(app);
+            return;
+        case ACT_LIVE_INJECT:
+            // Never inject directly from the Live Game tab: open the explicit risk modal first.
+            if (app->gameRunning && !app->overlayWorking) {
+                app->injectModal = true;
+                app->injectAck = false;
+                app->focusAct = ACT_INJECT_CANCEL;
+                app->focusParam = 0;
+                app->hoverAct = 0;
+                app->hoverParam = 0;
+                app->pressAct = 0;
+                app->pressParam = 0;
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                UpdateWindow(app->hwnd);
+            }
+            return;
+        case ACT_INJECT_ACK:
+            app->injectAck = !app->injectAck;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        case ACT_INJECT_CANCEL:
+            app->injectModal = false;
+            app->injectAck = false;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        case ACT_INJECT_CONFIRM:
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        case ACT_LIVE_HARVEST:
+            if (!app->busy.load()) start_live_harvest_worker(app);
+            return;
+        case ACT_REPLAYS_HARVEST:
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            on_harvest_clicked(app);
+            return;
+        case ACT_REPLAYS_IMPORT:
+            on_import_clicked(app);
+            return;
+        case ACT_REPLAYS_EDITOR:
+            play_in_editor(app);
+            return;
+        case ACT_REPLAYS_CAPTURE:
+            on_capture_clicked(app);
+            return;
+        case ACT_EDIT_NAME:
+        case ACT_EDIT_DATE: {
+            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
+            if (app->replays[app->exportSel].meta.partial) return;
+            if (app->activeEdit != 0 && app->activeEdit != (act == ACT_EDIT_DATE ? 2 : 1)) {
+                if (!commit_edit(app)) {
+                    InvalidateRect(app->hwnd, nullptr, FALSE);
+                    return;
                 }
+            }
+            app->activeEdit = act == ACT_EDIT_DATE ? 2 : 1;
+            app->editAnchor = -1;
+            app->editCaret = (int)active_edit_text(app).size();
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        }
+        case ACT_SAVE_DETAILS: {
+            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
+            if (app->replays[app->exportSel].meta.partial) return;
+            if (app->activeEdit == 0) app->activeEdit = 1;  // allow explicit save of current buffers
+            commit_edit(app);
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        }
+        case ACT_DELETE_REPLAY:
+            if (app->busy.load()) return;
+            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            app->confirmDelete = true;
+            app->confirmMatch = wide_to_utf8(app->replays[app->exportSel].file.name);
+            app->focusAct = ACT_DELETE_CANCEL;
+            app->focusParam = 0;
+            app->hoverAct = 0;
+            app->hoverParam = 0;
+            app->pressAct = 0;
+            app->pressParam = 0;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            UpdateWindow(app->hwnd);
+            return;
+        case ACT_DELETE_CANCEL:
+            app->confirmDelete = false;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        case ACT_DELETE_CONFIRM:
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        case ACT_TOGGLE_AUTO_MONITOR:
+            app->cfg.auto_monitor = !app->cfg.auto_monitor;
+            save_cfg(app);
+            if (app->cfg.auto_monitor) {
+                app->lastScanTick = 0;
+                auto_capture_if_needed(app);
+            } else {
+                app->footer_note.clear();
+            }
+            refresh_ui(app);
+            return;
+        case ACT_TOGGLE_AUTO_HARVEST:
+            app->cfg.harvest_local_auto = !app->cfg.harvest_local_auto;
+            save_cfg(app);
+            if (app->cfg.harvest_local_auto) {
+                app->haveHarvestSig = false;
+                app->statusHarvest = L"Local replays: auto-harvest on";
+                auto_harvest_if_needed(app);
+            } else {
+                app->statusHarvest = L"Local replays: auto-harvest off";
+            }
+            refresh_ui(app);
+            return;
+        default: break;
+    }
+    if (act >= ACT_LIVE_ITEM_BASE && act < ACT_LIVE_ITEM_BASE + 500) {
+        int idx = act - ACT_LIVE_ITEM_BASE;
+        if (idx >= 0 && (size_t)idx < app->liveMatches.size()) {
+            if (app->liveSel != idx) {
+                app->liveSel = idx;
+                app->liveHarvestText.clear();
+                app->liveHarvestKind = 0;
+            }
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+        }
+        return;
+    }
+    if (act >= ACT_REPLAYS_ITEM_BASE && act < ACT_REPLAYS_ITEM_BASE + 1000) {
+        int idx = act - ACT_REPLAYS_ITEM_BASE;
+        if (idx >= 0 && (size_t)idx < app->replays.size()) {
+            ULONGLONG now = GetTickCount64();
+            bool dbl = (app->lastClickAct == act && app->lastClickParam == param &&
+                        now - app->lastClickTick <= (ULONGLONG)GetDoubleClickTime());
+            app->lastClickAct = act;
+            app->lastClickParam = param;
+            app->lastClickTick = now;
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            if (app->exportSel != idx) {
+                app->exportSel = idx;
+                load_edit_buffers(app, true);
+            }
+            if (dbl && app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
+                open_in_explorer_select(app->replays[app->exportSel].file.full_path);
+            else
                 refresh_ui(app);
-            } else if (id == IDC_LIST && code == LBN_SELCHANGE) {
-                int sel = (int)SendMessageW(app->lstFiles, LB_GETCURSEL, 0, 0);
-                app->exportSel = (sel == LB_ERR) ? -1 : sel;
-                refresh_ui(app);
-            } else if (id == IDC_LIST && code == LBN_DBLCLK) {
-                int sel = (int)SendMessageW(app->lstFiles, LB_GETCURSEL, 0, 0);
-                if (sel != LB_ERR && (size_t)sel < app->exports.size())
-                    open_in_explorer_select(app->exports[sel].full_path);
+        }
+        return;
+    }
+}
+
+// ===========================================================================
+// Window proc helpers: hit testing, mouse, keyboard, DPI
+// ===========================================================================
+typedef UINT(WINAPI* PfnGetDpiForWindow)(HWND);
+
+UINT query_dpi(HWND hwnd) {
+    static PfnGetDpiForWindow fn = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        HMODULE u = GetModuleHandleW(L"user32.dll");
+        if (u) fn = (PfnGetDpiForWindow)(void*)GetProcAddress(u, "GetDpiForWindow");
+    }
+    if (fn && hwnd) {
+        UINT d = fn(hwnd);
+        if (d >= 72 && d <= 480) return d;
+    }
+    HDC dc = GetDC(nullptr);
+    UINT d = dc ? (UINT)GetDeviceCaps(dc, LOGPIXELSX) : 96;
+    if (dc) ReleaseDC(nullptr, dc);
+    return d >= 72 && d <= 480 ? d : 96;
+}
+
+const Hit* hit_at(App* app, int x, int y, bool enabled_only) {
+    for (auto it = app->hits.rbegin(); it != app->hits.rend(); ++it) {
+        if (enabled_only && !it->enabled) continue;
+        if (x >= it->r.left && x < it->r.right && y >= it->r.top && y < it->r.bottom) return &*it;
+    }
+    return nullptr;
+}
+
+void update_hover(App* app, int x, int y) {
+    const Hit* h = hit_at(app, x, y, true);
+    int a = h ? h->act : 0;
+    int p = h ? h->param : 0;
+    if (a != app->hoverAct || p != app->hoverParam) {
+        app->hoverAct = a;
+        app->hoverParam = p;
+        InvalidateRect(app->hwnd, nullptr, FALSE);
+    }
+}
+
+// ===========================================================================
+// GDI resources & drawing primitives
+// ===========================================================================
+HFONT make_font(UINT dpi, int px, int weight, const wchar_t* face) {
+    LOGFONTW lf{};
+    lf.lfHeight = -MulDiv(px, (int)dpi, 96);
+    lf.lfWeight = weight;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfOutPrecision = OUT_DEFAULT_PRECIS;
+    lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lf.lfPitchAndFamily = DEFAULT_PITCH | FF_DONTCARE;
+    wcscpy_s(lf.lfFaceName, face);
+    return CreateFontIndirectW(&lf);
+}
+
+void destroy_fonts(App* app) {
+    HFONT* list[] = {&app->fonts.body,       &app->fonts.bodyStrong, &app->fonts.small,    &app->fonts.smallStrong,
+                     &app->fonts.tiny,       &app->fonts.heading,    &app->fonts.heading2, &app->fonts.button,
+                     &app->fonts.buttonStrong, &app->fonts.brand,    &app->fonts.title,    &app->fonts.mono,
+                     &app->fonts.monoSmall};
+    for (HFONT* f : list) {
+        if (*f) {
+            DeleteObject(*f);
+            *f = nullptr;
+        }
+    }
+}
+
+void create_fonts(App* app) {
+    destroy_fonts(app);
+    UINT d = app->dpi;
+    const wchar_t* ui = L"Segoe UI";
+    const wchar_t* semi = L"Segoe UI Semibold";
+    app->fonts.body = make_font(d, 13, FW_NORMAL, ui);
+    app->fonts.bodyStrong = make_font(d, 13, FW_SEMIBOLD, semi);
+    app->fonts.small = make_font(d, 12, FW_NORMAL, ui);
+    app->fonts.smallStrong = make_font(d, 11, FW_SEMIBOLD, semi);
+    app->fonts.tiny = make_font(d, 11, FW_NORMAL, ui);
+    app->fonts.heading = make_font(d, 22, FW_SEMIBOLD, semi);
+    app->fonts.heading2 = make_font(d, 15, FW_SEMIBOLD, semi);
+    app->fonts.button = make_font(d, 13, FW_NORMAL, ui);
+    app->fonts.buttonStrong = make_font(d, 13, FW_SEMIBOLD, semi);
+    app->fonts.brand = make_font(d, 17, FW_SEMIBOLD, semi);
+    app->fonts.title = make_font(d, 12, FW_SEMIBOLD, semi);
+    app->fonts.mono = make_font(d, 13, FW_NORMAL, L"Consolas");
+    app->fonts.monoSmall = make_font(d, 11, FW_NORMAL, L"Consolas");
+}
+
+void release_gdi(App* app) {
+    if (app->backDC) {
+        if (app->backOld) SelectObject(app->backDC, app->backOld);
+        DeleteDC(app->backDC);
+        app->backDC = nullptr;
+        app->backOld = nullptr;
+    }
+    if (app->backBmp) {
+        DeleteObject(app->backBmp);
+        app->backBmp = nullptr;
+    }
+    for (auto& kv : app->brushes) DeleteObject(kv.second);
+    app->brushes.clear();
+    for (auto& kv : app->pens) DeleteObject(kv.second);
+    app->pens.clear();
+    app->backW = app->backH = 0;
+}
+
+HBRUSH get_brush(App* app, COLORREF c) {
+    auto it = app->brushes.find(c);
+    if (it != app->brushes.end()) return it->second;
+    HBRUSH b = CreateSolidBrush(c);
+    app->brushes[c] = b;
+    return b;
+}
+
+HPEN get_pen(App* app, COLORREF c, int w) {
+    unsigned long long key = ((unsigned long long)c << 20) | (unsigned int)(w & 0xFFFFF);
+    auto it = app->pens.find(key);
+    if (it != app->pens.end()) return it->second;
+    HPEN p = CreatePen(PS_SOLID, w < 1 ? 1 : w, c);
+    app->pens[key] = p;
+    return p;
+}
+
+void fill_rect(App* app, HDC dc, int l, int t, int r, int b, COLORREF c) {
+    RECT rc{l, t, r, b};
+    FillRect(dc, &rc, get_brush(app, c));
+}
+
+void fill_round(App* app, HDC dc, const RECT& r, int radius, COLORREF fill, COLORREF border, int bw) {
+    if (r.right <= r.left || r.bottom <= r.top) return;
+    HBRUSH br = fill == C_INVALID ? (HBRUSH)GetStockObject(NULL_BRUSH) : get_brush(app, fill);
+    HPEN pn = border == C_INVALID ? (HPEN)GetStockObject(NULL_PEN) : get_pen(app, border, bw);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pn);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius * 2, radius * 2);
+    SelectObject(dc, op);
+    SelectObject(dc, ob);
+}
+
+void stroke_round(App* app, HDC dc, const RECT& r, int radius, COLORREF border, int bw) {
+    fill_round(app, dc, r, radius, C_INVALID, border, bw);
+}
+
+void fill_circle(App* app, HDC dc, const RECT& r, COLORREF fill, COLORREF border, int bw) {
+    HBRUSH br = fill == C_INVALID ? (HBRUSH)GetStockObject(NULL_BRUSH) : get_brush(app, fill);
+    HPEN pn = border == C_INVALID ? (HPEN)GetStockObject(NULL_PEN) : get_pen(app, border, bw);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pn);
+    Ellipse(dc, r.left, r.top, r.right, r.bottom);
+    SelectObject(dc, op);
+    SelectObject(dc, ob);
+}
+
+void draw_line(App* app, HDC dc, int x1, int y1, int x2, int y2, COLORREF c, int w) {
+    HPEN pn = get_pen(app, c, w);
+    HGDIOBJ op = SelectObject(dc, pn);
+    MoveToEx(dc, x1, y1, nullptr);
+    LineTo(dc, x2, y2);
+    SelectObject(dc, op);
+}
+
+void draw_text(HDC dc, const std::wstring& s, RECT r, HFONT f, COLORREF c, UINT flags) {
+    if (s.empty()) return;
+    HFONT old = (HFONT)SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, c);
+    DrawTextW(dc, s.c_str(), (int)s.size(), &r, flags | DT_NOPREFIX);
+    SelectObject(dc, old);
+}
+
+int text_width(HDC dc, const std::wstring& s, HFONT f) {
+    if (s.empty()) return 0;
+    HFONT old = (HFONT)SelectObject(dc, f);
+    SIZE sz{};
+    GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &sz);
+    SelectObject(dc, old);
+    return sz.cx;
+}
+
+void ellipsize_to_width(HDC dc, std::wstring& s, HFONT f, int maxw) {
+    if (text_width(dc, s, f) <= maxw) return;
+    const std::wstring ell = L"…";
+    while (!s.empty() && text_width(dc, s + ell, f) > maxw) s.pop_back();
+    while (!s.empty() && s.back() == L' ') s.pop_back();
+    s += ell;
+}
+
+void wrap_lines(HDC dc, const std::wstring& text, HFONT f, int maxw, int maxlines, std::vector<std::wstring>& out) {
+    out.clear();
+    if (maxw <= 0 || maxlines <= 0 || text.empty()) return;
+    std::vector<std::wstring> all;
+    size_t pos = 0;
+    for (;;) {
+        size_t nl = text.find(L'\n', pos);
+        std::wstring para = text.substr(pos, nl == std::wstring::npos ? std::wstring::npos : nl - pos);
+        if (para.empty()) {
+            all.push_back(L"");
+        } else {
+            size_t i = 0;
+            std::wstring cur;
+            while (i < para.size()) {
+                while (i < para.size() && para[i] == L' ') ++i;
+                size_t j = i;
+                while (j < para.size() && para[j] != L' ') ++j;
+                if (j == i) break;
+                std::wstring word = para.substr(i, j - i);
+                i = j;
+                std::wstring cand = cur.empty() ? word : cur + L" " + word;
+                if (text_width(dc, cand, f) <= maxw) {
+                    cur = cand;
+                    continue;
+                }
+                if (!cur.empty()) {
+                    all.push_back(cur);
+                    cur.clear();
+                }
+                if (text_width(dc, word, f) > maxw) {
+                    std::wstring part;
+                    for (wchar_t ch : word) {
+                        if (!part.empty() && text_width(dc, part + ch, f) > maxw) {
+                            all.push_back(part);
+                            part.clear();
+                        }
+                        part += ch;
+                    }
+                    cur = part;
+                } else {
+                    cur = word;
+                }
+            }
+            if (!cur.empty()) all.push_back(cur);
+        }
+        if (nl == std::wstring::npos) break;
+        pos = nl + 1;
+        if (pos >= text.size()) break;
+    }
+    bool truncated = (int)all.size() > maxlines;
+    if (truncated) all.resize((size_t)maxlines);
+    if (truncated && !all.empty()) ellipsize_to_width(dc, all.back(), f, maxw);
+    out = std::move(all);
+}
+
+void draw_wrapped(HDC dc, const std::wstring& text, int x, int y, int w, int maxlines, int line_h, HFONT f, COLORREF c) {
+    std::vector<std::wstring> lines;
+    wrap_lines(dc, text, f, w, maxlines, lines);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        RECT r{x, y + (int)i * line_h, x + w, y + (int)(i + 1) * line_h};
+        draw_text(dc, lines[i], r, f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+}
+
+bool contains_ci(const std::wstring& s, const wchar_t* needle) {
+    return lower_w(s).find(lower_w(needle)) != std::wstring::npos;
+}
+
+std::wstring human_size(uint64_t bytes) {
+    if (bytes >= 1024ull * 1024ull * 1024ull) return fmt_w(L"%.2f GB", (double)bytes / 1073741824.0);
+    if (bytes >= 1024ull * 1024ull) return fmt_w(L"%.2f MB", (double)bytes / 1048576.0);
+    if (bytes >= 1024ull) return fmt_w(L"%.0f KB", (double)bytes / 1024.0);
+    return fmt_w(L"%llu B", (unsigned long long)bytes);
+}
+
+void draw_check_glyph(App* app, HDC dc, const RECT& box, COLORREF c) {
+    int w = box.right - box.left;
+    int x = box.left, y = box.top;
+    int w1 = std::max(1, w / 8);
+    draw_line(app, dc, x + (int)std::lround(w * 0.24), y + (int)std::lround(w * 0.52), x + (int)std::lround(w * 0.43),
+              y + (int)std::lround(w * 0.71), c, w1);
+    draw_line(app, dc, x + (int)std::lround(w * 0.43), y + (int)std::lround(w * 0.71), x + (int)std::lround(w * 0.77),
+              y + (int)std::lround(w * 0.31), c, w1);
+}
+
+void draw_iris_mark(App* app, HDC dc, int x, int y, int size) {
+    RECT r{x, y, x + size, y + size};
+    fill_round(app, dc, r, std::max(2, size / 4), C_ACCENT_DEEP, C_INVALID, 0);
+    // subtle top highlight band
+    RECT hi{x + 1, y + 1, x + size - 1, y + size / 2};
+    fill_round(app, dc, hi, std::max(2, size / 4), hexrgb(0x9a80f6), C_INVALID, 0);
+    fill_round(app, dc, r, std::max(2, size / 4), C_INVALID, hexrgb(0xbca9ff), 1);
+    int cx = x + size / 2, cy = y + size / 2;
+    int rx = std::max(3, (int)(size * 0.30)), ry = std::max(2, (int)(size * 0.20));
+    RECT eye{cx - rx, cy - ry, cx + rx + 1, cy + ry + 1};
+    fill_circle(app, dc, eye, hexrgb(0xf7f7f5), C_INVALID, 0);
+    int rx2 = std::max(2, (int)(rx * 0.66)), ry2 = std::max(1, (int)(ry * 0.60));
+    RECT inner{cx - rx2, cy - ry2, cx + rx2 + 1, cy + ry2 + 1};
+    fill_circle(app, dc, inner, C_ACCENT_DEEP, C_INVALID, 0);
+    int pr = std::max(1, (int)(size * 0.10));
+    RECT pupil{cx - pr, cy - pr, cx + pr + 1, cy + pr + 1};
+    fill_circle(app, dc, pupil, hexrgb(0x1c1538), C_INVALID, 0);
+}
+
+void draw_nav_glyph(App* app, HDC dc, int kind, const RECT& r, COLORREF c) {
+    int w = r.right - r.left;
+    int x = r.left, y = r.top;
+    if (kind == 0) {
+        // Play triangle
+        POINT pts[3] = {{x + w * 28 / 100, y + w * 14 / 100},
+                        {x + w * 80 / 100, y + w * 50 / 100},
+                        {x + w * 28 / 100, y + w * 86 / 100}};
+        HBRUSH br = get_brush(app, c);
+        HGDIOBJ ob = SelectObject(dc, br);
+        HGDIOBJ op = SelectObject(dc, GetStockObject(NULL_PEN));
+        Polygon(dc, pts, 3);
+        SelectObject(dc, op);
+        SelectObject(dc, ob);
+    } else if (kind == 1) {
+        // Broadcast ring + dot
+        int lw = std::max(1, w / 10);
+        RECT ring{x + w * 12 / 100, y + w * 12 / 100, x + w * 88 / 100, y + w * 88 / 100};
+        fill_circle(app, dc, ring, C_INVALID, c, lw);
+        RECT dot{x + w * 37 / 100, y + w * 37 / 100, x + w * 63 / 100 + 1, y + w * 63 / 100 + 1};
+        fill_circle(app, dc, dot, c, C_INVALID, 0);
+    } else {
+        // Replay list: 3 dots + 3 lines
+        int lw = std::max(1, w / 9);
+        int ys[3] = {y + w * 22 / 100, y + w * 50 / 100, y + w * 78 / 100};
+        for (int i = 0; i < 3; ++i) {
+            RECT d{x + w * 8 / 100, ys[i] - w * 6 / 100, x + w * 20 / 100 + 1, ys[i] + w * 6 / 100 + 1};
+            fill_circle(app, dc, d, c, C_INVALID, 0);
+            draw_line(app, dc, x + w * 32 / 100, ys[i], x + w * 90 / 100, ys[i], c, lw);
+        }
+    }
+}
+
+void draw_pill(App* app, HDC dc, int right, int centerY, const std::wstring& text, COLORREF bg, COLORREF fg, double scale) {
+    int tw = text_width(dc, text, app->fonts.smallStrong);
+    int ph = (int)std::lround(21.0 * scale);
+    int pw = tw + (int)std::lround(18.0 * scale);
+    RECT pr{right - pw, centerY - ph / 2, right, centerY - ph / 2 + ph};
+    fill_round(app, dc, pr, ph / 2, bg, C_INVALID, 0);
+    draw_text(dc, text, pr, app->fonts.smallStrong, fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+}
+
+COLORREF kind_color(int kind) {
+    switch (kind) {
+        case 1: return C_SUCCESS;
+        case 2: return C_ERROR;
+        case 3: return C_ACCENT;
+        default: return C_MUTED;
+    }
+}
+
+COLORREF pill_bg(int kind) {
+    switch (kind) {
+        case 1: return C_PILL_OK_BG;
+        case 2: return C_PILL_ERR_BG;
+        case 3: return C_ACCENT_TINT;
+        default: return C_PILL_NEUTRAL_BG;
+    }
+}
+
+void draw_scrollbar(App* app, HDC dc, const RECT& listRect, int scroll, int maxScroll, int contentH, int scale) {
+    if (maxScroll <= 0) return;
+    int tw = std::max(3, (int)std::lround(3.0 * scale));
+    int x = listRect.right - std::max(5, (int)std::lround(6.0 * scale));
+    RECT track{x, listRect.top + 2 * scale / 1, x + tw, listRect.bottom - 2 * scale / 1};
+    if (track.bottom - track.top < 20) return;
+    fill_round(app, dc, track, tw / 2, C_TRACK, C_INVALID, 0);
+    double frac = (double)(listRect.bottom - listRect.top) / (double)std::max(1, contentH);
+    int thumbH = std::max((int)std::lround(22.0 * scale), (int)((track.bottom - track.top) * frac));
+    if (thumbH > track.bottom - track.top) thumbH = track.bottom - track.top;
+    int travel = (track.bottom - track.top) - thumbH;
+    int ty = track.top + (maxScroll > 0 ? (int)((double)scroll / (double)maxScroll * travel) : 0);
+    RECT thumb{track.left, ty, track.right, ty + thumbH};
+    fill_round(app, dc, thumb, tw / 2, C_SCROLL_THUMB, C_INVALID, 0);
+}
+
+// ===========================================================================
+// Full custom paint (double-buffered)
+// ===========================================================================
+void paint_app(App* app, HDC dc, int w, int h) {
+    app->hits.clear();
+    const double s = (double)app->dpi / 96.0;
+    auto sc = [&](double v) { return (int)std::lround(v * s); };
+    auto LR = [&](double x, double y, double ww, double hh) -> RECT {
+        return RECT{sc(x), sc(y), sc(x + ww), sc(y + hh)};
+    };
+    const double lw = (double)w / s;
+    const double lh = (double)h / s;
+
+    auto add_hit = [&](int act, int param, double x, double y, double ww, double hh, bool enabled, bool focusable) {
+        Hit hit;
+        hit.r = LR(x, y, ww, hh);
+        hit.act = act;
+        hit.param = param;
+        hit.enabled = enabled;
+        hit.focusable = focusable;
+        app->hits.push_back(hit);
+    };
+    auto is_hover = [&](int act, int param) { return app->hoverAct == act && app->hoverParam == param; };
+    auto is_press = [&](int act, int param) { return app->pressAct == act && app->pressParam == param; };
+
+    enum { BTN_SECONDARY = 0, BTN_PRIMARY = 1, BTN_WARN = 2, BTN_DANGER = 3 };
+    auto draw_button = [&](double x, double y, double ww, double hh, const std::wstring& label, int act, int param,
+                           bool enabled, int style) {
+        RECT r = LR(x, y, ww, hh);
+        bool hov = enabled && is_hover(act, param);
+        bool pressed = hov && is_press(act, param);
+        int radius = std::max(4, sc(8));
+        COLORREF fill, border, ink;
+        if (style == BTN_PRIMARY) {
+            fill = enabled ? (pressed ? C_ACCENT_DEEP : (hov ? C_ACCENT_HOVER : C_ACCENT)) : hexrgb(0x2b2740);
+            border = enabled ? C_INVALID : hexrgb(0x3a3452);
+            ink = enabled ? hexrgb(0x17131f) : hexrgb(0x8b8699);
+        } else if (style == BTN_WARN) {
+            fill = enabled ? (pressed ? hexrgb(0x4a371d) : (hov ? hexrgb(0x3d2f1b) : hexrgb(0x2d2418))) : hexrgb(0x232018);
+            border = enabled ? (hov ? hexrgb(0xf0b25e) : hexrgb(0x7d5a2a)) : hexrgb(0x41382a);
+            ink = enabled ? hexrgb(0xf5bd6f) : hexrgb(0x8a7a62);
+        } else if (style == BTN_DANGER) {
+            fill = enabled ? (pressed ? hexrgb(0x8f3323) : (hov ? hexrgb(0xc9523a) : hexrgb(0xb2442f))) : hexrgb(0x35231f);
+            border = enabled ? hexrgb(0xe06a52) : hexrgb(0x4a322d);
+            ink = enabled ? hexrgb(0xfff6f3) : hexrgb(0x97776f);
+        } else {
+            fill = enabled ? (pressed ? hexrgb(0x35313f) : (hov ? C_BTN_HOVER : C_BTN_BG)) : C_DISABLED_BG;
+            border = enabled ? (hov ? C_BTN_BORDER_HOVER : C_BTN_BORDER) : C_DISABLED_BORDER;
+            ink = enabled ? C_INK : C_DISABLED_INK;
+        }
+        if (style == BTN_DANGER && enabled) {
+            // Danger outline uses a red-tinted secondary look for non-modal Delete buttons
+            if (act == ACT_DELETE_REPLAY) {
+                fill = pressed ? hexrgb(0x3a2422) : (hov ? hexrgb(0x3a2523) : C_BTN_BG);
+                border = hov ? hexrgb(0xd06550) : hexrgb(0x5a3633);
+                ink = hexrgb(0xf0958b);
+            }
+        }
+        fill_round(app, dc, r, radius, fill, border, std::max(1, sc(1)));
+        HFONT f = (style == BTN_PRIMARY || style == BTN_WARN || style == BTN_DANGER) ? app->fonts.buttonStrong
+                                                                                      : app->fonts.button;
+        if (style == BTN_WARN) {
+            int tw = text_width(dc, label, f);
+            int iconW = sc(13), gap = sc(6);
+            int total = iconW + gap + tw;
+            int midOff = (int)((r.right - r.left - total) / 2);
+            int startX = r.left + std::max(sc(6), midOff);
+            int cy = r.top + (r.bottom - r.top) / 2;
+            // warning triangle with exclamation mark
+            int hh2 = sc(11);
+            POINT tri[3] = {{startX + iconW / 2, cy - hh2 / 2}, {startX + iconW, cy + hh2 / 2},
+                            {startX, cy + hh2 / 2}};
+            HPEN pn = get_pen(app, ink, std::max(1, sc(1)));
+            HBRUSH br = get_brush(app, ink);
+            HGDIOBJ op = SelectObject(dc, pn);
+            HGDIOBJ ob = SelectObject(dc, br);
+            Polygon(dc, tri, 3);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            int ex = startX + iconW / 2, ey = cy + sc(1);
+            draw_line(app, dc, ex, ey - sc(3), ex, ey + sc(1), hexrgb(0x2d2418), std::max(1, sc(2)));
+            RECT tr{startX + iconW + gap, r.top, r.right - sc(6), r.bottom};
+            draw_text(dc, label, tr, f, ink, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        } else {
+            RECT tr = r;
+            tr.left += sc(8);
+            tr.right -= sc(8);
+            draw_text(dc, label, tr, f, ink, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
+        if (enabled && app->focusAct == act && app->focusParam == param) {
+            RECT fr{r.left + sc(2), r.top + sc(2), r.right - sc(2), r.bottom - sc(2)};
+            stroke_round(app, dc, fr, std::max(3, radius - sc(2)),
+                         style == BTN_PRIMARY ? C_INK : (style == BTN_WARN ? hexrgb(0xf5bd6f) : C_ACCENT),
+                         std::max(1, sc(2)));
+        }
+        add_hit(act, param, x, y, ww, hh, enabled, true);
+    };
+
+    auto draw_checkbox = [&](double x, double y, const std::wstring& label, bool checked, int act) -> double {
+        int box = sc(16);
+        RECT br = LR(x, y, 16, 16);
+        bool hov = app->hoverAct == act;
+        fill_round(app, dc, br, std::max(2, sc(4)), checked ? C_ACCENT : (hov ? C_ROW_HOVER : C_BTN_BG),
+                   checked ? C_ACCENT : (hov ? C_ACCENT_BORDER : C_BTN_BORDER), std::max(1, sc(1)));
+        if (checked) draw_check_glyph(app, dc, br, hexrgb(0x17131f));
+        int tw = text_width(dc, label, app->fonts.small);
+        RECT tr = LR(x + 16 + 7, y - 3, (double)tw / s + 8, 22);
+        draw_text(dc, label, tr, app->fonts.small, (checked || hov) ? C_INK : C_MUTED,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        double hitW = 16 + 7 + (double)tw / s + 8;
+        add_hit(act, 0, x, y - 5, hitW, 26, true, true);
+        if (app->focusAct == act && app->focusParam == 0) {
+            RECT fr{br.left - sc(2), br.top - sc(2), br.right + sc(2), br.bottom + sc(2)};
+            stroke_round(app, dc, fr, std::max(3, sc(5)), C_INK, std::max(1, sc(1)));
+        }
+        return hitW;
+    };
+
+    auto draw_indeterminate = [&](double x, double y, double ww, double hh) {
+        RECT track = LR(x, y, ww, hh);
+        fill_round(app, dc, track, std::max(1, sc((int)hh / 2)), C_TRACK, C_INVALID, 0);
+        double phase = (double)(GetTickCount64() % 1500) / 1500.0;
+        double segW = ww * 0.28;
+        double sx = x + phase * (ww - segW);
+        RECT seg = LR(sx, y, segW, hh);
+        fill_round(app, dc, seg, std::max(1, sc((int)hh / 2)), C_ACCENT, C_INVALID, 0);
+    };
+
+    // -----------------------------------------------------------------------
+    // Background
+    // -----------------------------------------------------------------------
+    fill_rect(app, dc, 0, 0, w, h, C_SURFACE);
+    const int titleH = sc(36);
+    const int sideW = sc(176);
+
+    // -----------------------------------------------------------------------
+    // Title bar
+    // -----------------------------------------------------------------------
+    fill_rect(app, dc, 0, 0, w, titleH, C_TITLE);
+    fill_rect(app, dc, 0, titleH - std::max(1, sc(1)), w, titleH, C_TITLE_LINE);
+    {
+        int mk = sc(18);
+        draw_iris_mark(app, dc, sc(11), (titleH - mk) / 2, mk);
+        RECT tr = LR(35, 0, 200, 36);
+        draw_text(dc, L"iris", tr, app->fonts.title, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    {
+        const double btnW = 44.0;
+        int btnH = sc(36);
+        struct TB { int act; int glyph; };
+        TB tbs[3] = {{ACT_TITLE_MIN, 0}, {ACT_TITLE_MAX, 1}, {ACT_TITLE_CLOSE, 2}};
+        for (int i = 0; i < 3; ++i) {
+            double bx = lw - btnW * (3 - i);
+            RECT r = LR(bx, 0, btnW, 36);
+            bool hov = app->hoverAct == tbs[i].act;
+            if (hov) fill_rect(app, dc, r.left, r.top, r.right, r.bottom, tbs[i].glyph == 2 ? C_CLOSE_HOVER : C_TITLE_HOVER);
+            int cx = r.left + (r.right - r.left) / 2;
+            int cy = r.top + (r.bottom - r.top) / 2;
+            int g = std::max(4, sc(5));
+            int pw = std::max(1, sc(1));
+            if (tbs[i].glyph == 0) {
+                draw_line(app, dc, cx - g, cy, cx + g, cy, C_INK, pw);
+            } else if (tbs[i].glyph == 1) {
+                if (IsZoomed(app->hwnd)) {
+                    RECT f{cx - g + sc(1), cy - g + sc(3), cx + g - sc(3), cy + g};
+                    stroke_round(app, dc, f, 1, C_INK, pw);
+                    draw_line(app, dc, cx - g + sc(3), cy - g + sc(3), cx - g + sc(3), cy - g + sc(1), C_INK, pw);
+                    draw_line(app, dc, cx - g + sc(3), cy - g + sc(1), cx + g - sc(1), cy - g + sc(1), C_INK, pw);
+                    draw_line(app, dc, cx + g - sc(1), cy - g + sc(1), cx + g - sc(1), cy + g - sc(3), C_INK, pw);
+                } else {
+                    RECT f{cx - g, cy - g, cx + g + 1, cy + g + 1};
+                    stroke_round(app, dc, f, 1, C_INK, pw);
+                }
+            } else {
+                draw_line(app, dc, cx - g, cy - g, cx + g, cy + g, C_INK, pw);
+                draw_line(app, dc, cx + g, cy - g, cx - g, cy + g, C_INK, pw);
+            }
+            add_hit(tbs[i].act, 0, bx, 0, btnW, 36, true, false);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Sidebar
+    // -----------------------------------------------------------------------
+    fill_rect(app, dc, 0, titleH, sideW, h, C_SIDEBAR);
+    fill_rect(app, dc, sideW - std::max(1, sc(1)), titleH, sideW, h, C_LINE);
+    {
+        int mk = sc(28);
+        draw_iris_mark(app, dc, sc(14), titleH + sc(16), mk);
+        draw_text(dc, L"iris", LR(50, 36 + 11, 114, 24), app->fonts.brand, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        draw_text(dc, L"v1.1.0 · OW2 tools", LR(50, 36 + 34, 120, 14), app->fonts.tiny, C_DIM,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+    {
+        const wchar_t* names[3] = {L"Play", L"Live Game", L"Replays"};
+        double navY = 36 + 72;
+        for (int i = 0; i < 3; ++i) {
+            double nx = 12, nw = 152, nh = 40, gap = 8;
+            RECT r = LR(nx, navY, nw, nh);
+            bool sel = app->tab == i;
+            int act = ACT_TAB_PLAY + i;
+            bool hov = app->hoverAct == act;
+            if (sel) {
+                fill_round(app, dc, r, sc(9), hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT, C_ACCENT_BORDER, std::max(1, sc(1)));
+                RECT bar = LR(nx + 4, navY + 11, 3, 18);
+                fill_round(app, dc, bar, std::max(1, sc(2)), C_ACCENT, C_INVALID, 0);
+            } else if (hov) {
+                fill_round(app, dc, r, sc(9), hexrgb(0x26272d), C_INVALID, 0);
+            }
+            draw_nav_glyph(app, dc, i, LR(nx + 19, navY + 12, 16, 16), sel ? C_ACCENT : (hov ? C_INK : C_MUTED));
+            draw_text(dc, names[i], LR(nx + 45, navY, nw - 50, nh), sel ? app->fonts.bodyStrong : app->fonts.body,
+                      sel ? C_INK : (hov ? C_INK : C_MUTED), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            if (app->focusAct == act) {
+                RECT fr{r.left + sc(2), r.top + sc(2), r.right - sc(2), r.bottom - sc(2)};
+                stroke_round(app, dc, fr, std::max(3, sc(7)), C_INK, std::max(1, sc(1)));
+            }
+            add_hit(act, 0, nx, navY, nw, nh, true, true);
+            navY += nh + gap;
+        }
+    }
+    {
+        // Sidebar footer
+        draw_text(dc, L"v1.1.0", LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        std::wstring cnt = std::to_wstring(app->replays.size()) + (app->replays.size() == 1 ? L" export" : L" exports");
+        draw_text(dc, cnt, LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // -----------------------------------------------------------------------
+    // Content area
+    // -----------------------------------------------------------------------
+    const double x0 = 176 + 24;
+    const double y0 = 36 + 20;
+    const double cw = lw - 176 - 48;
+    const double bottom = lh - 18;
+    const bool busy = app->busy.load();
+    const bool ext_ow = !app->extOpenwatchProcs.empty();
+    const std::wstring gname = game_exe_name(app->cfg);
+    const std::wstring gpath = effective_game_path(app->cfg);
+    const std::wstring owexe = openwatch_exe_path(app);
+
+    if (app->tab == 0) {
+        // -------------------------------------------------------------------
+        // PLAY TAB
+        // -------------------------------------------------------------------
+        draw_text(dc, L"Play Offline", LR(x0, y0, cw, 28), app->fonts.heading, C_INK,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        draw_text(dc, L"Run the bundled local OpenWatch server and client, then launch the game with the editor overlay.",
+                  LR(x0, y0 + 30, cw, 18), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        double y = y0 + 56;
+        bool prepBusy = busy && app->workerOp == 4;
+        bool play_enabled = false;
+        bool stop_mode = app->childRunning;
+        std::wstring play_label;
+        if (stop_mode) {
+            play_label = L"Stop OpenWatch Server";
+            play_enabled = true;
+        } else if (prepBusy) {
+            play_label = L"Preparing…";
+            play_enabled = false;
+        } else {
+            play_label = L"Play Offline";
+            play_enabled = !app->gameRunning && !busy && !ext_ow;
+        }
+        draw_button(x0, y, 230, 44, play_label, ACT_PLAY_TOGGLE, 0, play_enabled, BTN_PRIMARY);
+        if (prepBusy) draw_button(x0 + 230 + 10, y, 96, 44, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+        draw_button(x0 + cw - 150, y, 150, 44, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
+
+        std::wstring hint;
+        COLORREF hc = C_MUTED;
+        if (app->childRunning) {
+            hint = L"OpenWatch is running (PID " + std::to_wstring(app->childPid) +
+                   L"). Stop it to release the isolated offline ports.";
+            hc = C_SUCCESS;
+        } else if (prepBusy) {
+            hint = L"Preparing OpenWatch first-run data — this can take a few minutes. Cancel is safe.";
+            hc = C_ACCENT;
+        } else if (app->gameRunning) {
+            hint = gname + L" is already running (PID " + std::to_wstring(app->gamePid) +
+                   L") — close the game to start the offline session.";
+            hc = hexrgb(0xe0bd82);
+        } else if (ext_ow) {
+            hint = L"An external OpenWatch server is running (PID " + std::to_wstring(app->extOpenwatchProcs[0]) +
+                   L") — stop it before going offline.";
+            hc = hexrgb(0xe0bd82);
+        } else if (busy) {
+            hint = L"Another task is running — wait for it to finish or cancel it.";
+        } else if (gpath.empty()) {
+            hint = L"Game executable is not configured — set game_path in config.json or run --set-game PATH.";
+            hc = C_ERROR;
+        } else if (!file_exists(gpath)) {
+            hint = L"Game executable not found: " + gpath;
+            hc = C_ERROR;
+        } else if (!file_exists(owexe)) {
+            hint = L"Bundled OpenWatch binary not found: " + owexe;
+            hc = C_ERROR;
+        } else {
+            hint = L"Ready — isolated offline ports (replays 23728, sign-on 23726); Play launches OpenWatch and injects the overlay.";
+        }
+        draw_text(dc, hint, LR(x0, y + 48, cw, 16), app->fonts.small, hc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+        double cardTop = y + 72;
+        double cardH = 192;
+        RECT card = LR(x0, cardTop, cw, cardH);
+        fill_round(app, dc, card, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        double px = x0 + 16, py = cardTop + 13;
+        draw_text(dc, L"Status", LR(px, py, 160, 22), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        {
+            std::wstring pill_text;
+            COLORREF pbg = C_PILL_NEUTRAL_BG, pfg = C_MUTED;
+            if (app->childRunning) {
+                pill_text = L"RUNNING";
+                pbg = C_PILL_OK_BG;
+                pfg = C_SUCCESS;
+            } else if (prepBusy) {
+                pill_text = L"PREPARING";
+                pbg = C_ACCENT_TINT;
+                pfg = C_ACCENT;
+            } else if (busy) {
+                pill_text = L"WORKING";
+            } else if (app->gameRunning) {
+                pill_text = L"GAME RUNNING";
+            } else {
+                pill_text = L"OFFLINE · IDLE";
+            }
+            draw_pill(app, dc, sc(x0 + cw - 16), sc(py + 11), pill_text, pbg, pfg, s);
+        }
+        double ry = py + 30;
+        auto srow = [&](const std::wstring& label, COLORREF dot, const std::wstring& value, COLORREF vcol) {
+            RECT dr = LR(px + 1, ry + 6.5, 7, 7);
+            fill_circle(app, dc, dr, dot, C_INVALID, 0);
+            draw_text(dc, label, LR(px + 16, ry, 84, 21), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            draw_text(dc, value, LR(px + 104, ry, cw - 32 - 104, 21), app->fonts.body, vcol,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            ry += 23;
+        };
+        // Game
+        {
+            COLORREF dot = app->gameRunning ? C_SUCCESS : ((gpath.empty() || !file_exists(gpath)) ? C_ERROR : C_DIM);
+            std::wstring v;
+            COLORREF vc = C_INK;
+            if (app->gameRunning) {
+                v = (gname.empty() ? std::wstring(L"game") : gname) + L" · PID " + std::to_wstring(app->gamePid);
+            } else if (gname.empty()) {
+                v = L"not configured (set game_path in config.json)";
+                vc = hexrgb(0xe0bd82);
+            } else if (!file_exists(gpath)) {
+                v = gname + L" · executable not found";
+                vc = C_ERROR;
+            } else {
+                v = gname + L" · not running";
+            }
+            srow(L"Game", dot, v, vc);
+        }
+        // OpenWatch
+        {
+            COLORREF dot = app->childRunning ? C_SUCCESS : (ext_ow ? C_SUCCESS : (file_exists(owexe) ? C_DIM : C_ERROR));
+            std::wstring v;
+            COLORREF vc = C_INK;
+            if (app->childRunning) {
+                v = L"running · PID " + std::to_wstring(app->childPid) + L" (started by iris)";
+            } else if (ext_ow) {
+                v = L"external server running · PID " + std::to_wstring(app->extOpenwatchProcs[0]);
+            } else if (!file_exists(owexe)) {
+                v = L"bundled binary missing";
+                vc = C_ERROR;
+            } else {
+                v = L"stopped · bundled build present";
+            }
+            srow(L"OpenWatch", dot, v, vc);
+        }
+        // Overlay
+        srow(L"Overlay", kind_color(app->overlayKind), app->overlayStatus,
+             app->overlayKind == 2 ? C_ERROR : C_INK);
+        // Replay monitor
+        {
+            std::wstring v;
+            if (app->cfg.auto_monitor) {
+                v = app->statusReplay;
+                if (v.rfind(L"Replay: ", 0) == 0) v = v.substr(8);
+            } else if (app->ctlCacheValid && app->ctlFound) {
+                v = app->statusReplay;
+                if (v.rfind(L"Replay: ", 0) == 0) v = v.substr(8);
+            } else {
+                v = L"Auto-monitor off · on-demand capture only";
+            }
+            srow(L"Replay monitor", app->cfg.auto_monitor ? C_ACCENT : C_DIM, v, C_INK);
+        }
+        // First run
+        {
+            COLORREF dot = app->prepKind == 1 ? C_SUCCESS : (app->prepKind == 3 ? C_ACCENT : C_DIM);
+            COLORREF vc = app->prepKind == 1 ? C_INK : (app->prepKind == 3 ? C_ACCENT : C_MUTED);
+            srow(L"First run", dot, app->prepLine, vc);
+        }
+        if (prepBusy) draw_indeterminate(px, cardTop + cardH - 16, cw - 32, 4);
+
+        double actTop = cardTop + cardH + 12;
+        double actH = std::max(72.0, bottom - actTop);
+        RECT acard = LR(x0, actTop, cw, actH);
+        fill_round(app, dc, acard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        draw_text(dc, L"Activity", LR(px, actTop + 12, 200, 22), app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        double ly = actTop + 38;
+        double limit = actTop + actH - 12;
+        auto act_line = [&](const std::wstring& text, int maxLines, HFONT f, COLORREF c, int lineH) {
+            if (text.empty() || ly >= limit) return;
+            int canLines = std::min(maxLines, std::max(0, (int)((limit - ly) / lineH)));
+            if (canLines <= 0) return;
+            draw_wrapped(dc, text, sc(px), sc(ly), sc(cw - 32), canLines, sc(lineH), f, c);
+            ly += canLines * lineH;
+        };
+        if (!app->statusImport.empty()) {
+            COLORREF c = app->statusImportKind == 2 ? C_ERROR : (app->statusImportKind == 1 ? C_SUCCESS : C_ACCENT);
+            act_line(app->statusImport, 1, app->fonts.small, c, 17);
+        }
+        if (!app->footer_note.empty()) {
+            COLORREF c = (contains_ci(app->footer_note, L"fail") || contains_ci(app->footer_note, L"refus") ||
+                          contains_ci(app->footer_note, L"missing"))
+                             ? C_ERROR
+                             : C_ACCENT;
+            act_line(app->footer_note, 1, app->fonts.small, c, 17);
+        }
+        act_line(app->statusFooter, 2, app->fonts.tiny, C_MUTED, 15);
+        if (!app->overlayLogTail.empty()) act_line(L"Last overlay log: " + app->overlayLogTail, 1, app->fonts.tiny, C_DIM, 15);
+        act_line(L"Logs: logs\\openwatch-prep.log · logs\\overlay-inject.log", 1, app->fonts.tiny, C_DIM, 15);
+    } else if (app->tab == 1) {
+        // -------------------------------------------------------------------
+        // LIVE GAME TAB
+        // -------------------------------------------------------------------
+        double y = y0;
+        draw_text(dc, L"Live Game", LR(x0, y, cw, 28), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        y += 30;
+        const std::wstring hint =
+            L"Play on the OpenWatch server, then open Career → Replays and select a replay (press Share if you like). "
+            L"iris scans the running game read-only, verifies the replay manifest, and harvests it headlessly — no playback needed.";
+        draw_wrapped(dc, hint, sc(x0), sc(y), sc(cw), 2, sc(16), app->fonts.small, C_MUTED);
+        y += 32 + 8;
+        const bool hasRisk = !app->liveInjectRiskNote.empty();
+        const double statusH = hasRisk ? 108 : 88;
+        RECT card = LR(x0, y, cw, statusH);
+        fill_round(app, dc, card, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        double rowY = y + 14;
+        auto lrow = [&](const std::wstring& label, COLORREF dot, const std::wstring& value, COLORREF vcol) {
+            fill_circle(app, dc, LR(x0 + 16 + 1, rowY + 6.5, 7, 7), dot, C_INVALID, 0);
+            draw_text(dc, label, LR(x0 + 32, rowY, 96, 20), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            draw_text(dc, value, LR(x0 + 132, rowY, cw - 32 - 116, 20), app->fonts.body, vcol,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            rowY += 20.5;
+        };
+        {
+            std::wstring v;
+            COLORREF vc = C_INK;
+            if (app->gameRunning) {
+                v = (gname.empty() ? std::wstring(L"game") : gname) + L" · PID " + std::to_wstring(app->gamePid) + L" · memory scan is read-only";
+            } else if (gname.empty()) {
+                v = L"not configured (set game_path in config.json)";
+                vc = hexrgb(0xe0bd82);
+            } else {
+                v = gname + L" · not running — launch the game through OpenWatch first";
+                vc = C_MUTED;
+            }
+            lrow(L"Game", app->gameRunning ? C_SUCCESS : C_DIM, v, vc);
+        }
+        {
+            std::wstring rootText;
+            COLORREF rc = C_INK;
+            COLORREF dot = C_DIM;
+            if (app->liveSel >= 0 && (size_t)app->liveSel < app->liveMatches.size() && app->liveMatches[app->liveSel].verified) {
+                rootText = utf8_to_wide(app->liveMatches[app->liveSel].root);
+                rc = C_ACCENT;
+                dot = C_SUCCESS;
+            } else {
+                for (const auto& m : app->liveMatches) {
+                    if (m.verified) {
+                        rootText = utf8_to_wide(m.root);
+                        rc = C_ACCENT;
+                        dot = C_SUCCESS;
+                        break;
+                    }
+                }
+            }
+            if (rootText.empty()) {
+                rootText = app->liveRoots.empty()
+                               ? L"—  ·  scan to detect (config " + trim_root_display(app->cfg.replay_root) + L")"
+                               : app->liveRoots[0].url;
+                rc = C_MUTED;
+            }
+            lrow(L"Replay root", dot, rootText, rc);
+        }
+        lrow(L"Overlay", kind_color(app->overlayKind), app->overlayStatus, app->overlayKind == 2 ? C_ERROR : C_INK);
+        if (hasRisk) {
+            fill_circle(app, dc, LR(x0 + 16 + 1, rowY + 6.5, 7, 7), hexrgb(0xe0bd82), C_INVALID, 0);
+            draw_text(dc, L"Risk", LR(x0 + 32, rowY, 96, 20), app->fonts.small, hexrgb(0xe0bd82),
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            draw_text(dc, app->liveInjectRiskNote, LR(x0 + 132, rowY, cw - 32 - 116, 20), app->fonts.small,
+                      hexrgb(0xe0bd82), DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            rowY += 20.5;
+        }
+
+        y += statusH + 10;
+        double bh = 36;
+        bool scanning = busy && app->workerOp == 6;
+        bool harvesting = busy && app->workerOp == 7;
+        bool scan_enabled = app->gameRunning && !busy;
+        double bx = x0;
+        draw_button(bx, y, 140, bh, scanning ? L"Scanning…" : L"Scan Live Game", ACT_LIVE_SCAN, 0, scan_enabled, BTN_PRIMARY);
+        bx += 140 + 6;
+        if (scanning) {
+            draw_button(bx, y, 66, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+            bx += 66 + 6;
+        }
+        bool inject_enabled = app->gameRunning && !app->overlayWorking;
+        draw_button(bx, y, 246, bh,
+                    app->overlayWorking ? L"Injecting iris Full Suite…" : L"Inject iris Full Suite (Live Game)",
+                    ACT_LIVE_INJECT, 0, inject_enabled, BTN_WARN);
+        draw_button(x0 + cw - 152, y, 152, bh, L"Open Replays Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
+
+        y += bh + 6;
+        {
+            std::wstring info;
+            int ik = 0;
+            if (scanning) {
+                info = app->liveScanStatus.empty() ? L"Scanning game memory (read-only)…" : app->liveScanStatus;
+                ik = 1;
+            } else if (!app->gameRunning) {
+                info = L"Game is not running — start the game through OpenWatch, then Scan Live Game.";
+            } else if (!app->liveScanInfo.empty()) {
+                info = app->liveScanInfo;
+                ik = app->liveScanKind;
+            } else {
+                info = L"No scan yet for this game session — click Scan Live Game.";
+            }
+            COLORREF ic = ik == 1 ? C_ACCENT : (ik == 2 ? C_SUCCESS : (ik == 3 ? C_ERROR : C_MUTED));
+            draw_text(dc, info, LR(x0, y, cw, 16), app->fonts.small, ic, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            y += 16 + 8;
+        }
+
+        const double msgH = 34;
+        const double harvestH = 40;
+        double harvestY = bottom - msgH - 6 - harvestH;
+        double listTop = y;
+        double listH = std::max(78.0, harvestY - 10 - listTop);
+        RECT listCard = LR(x0, listTop, cw, listH);
+        fill_round(app, dc, listCard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        draw_text(dc, L"Live replays", LR(x0 + 14, listTop + 9, 200, 22), app->fonts.heading2, C_INK,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        {
+            size_t verifiedCount = 0;
+            for (const auto& m : app->liveMatches)
+                if (m.verified) ++verifiedCount;
+            std::wstring ct = app->liveMatches.empty()
+                                  ? std::wstring(L"none found")
+                                  : (std::to_wstring(app->liveMatches.size()) + L" found · " + std::to_wstring(verifiedCount) +
+                                     L" verified");
+            draw_text(dc, ct, LR(x0 + 14, listTop + 9, cw - 28, 22), app->fonts.small, C_MUTED,
+                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+        }
+        RECT listRect = LR(x0 + 8, listTop + 36, cw - 16, listH - 44);
+        app->liveListRect = listRect;
+        {
+            const double rowH = 50.0, rowGap = 6.0;
+            int n = (int)app->liveMatches.size();
+            int rowStepDev = sc(rowH + rowGap);
+            int contentH = n > 0 ? sc(4.0) + n * rowStepDev : 0;
+            int listPxH = listRect.bottom - listRect.top;
+            int maxScroll = std::max(0, contentH - listPxH);
+            if (app->liveScroll > maxScroll) app->liveScroll = maxScroll;
+            if (app->liveScroll < 0) app->liveScroll = 0;
+
+            int saved = SaveDC(dc);
+            HRGN clip = CreateRectRgn(listRect.left, listRect.top, listRect.right, listRect.bottom);
+            SelectClipRgn(dc, clip);
+            for (int i = 0; i < n; ++i) {
+                int rowTopDev = listRect.top + sc(2) + i * rowStepDev - app->liveScroll;
+                int rowBotDev = rowTopDev + sc(rowH);
+                if (rowBotDev < listRect.top || rowTopDev > listRect.bottom) continue;
+                const LiveMatch& m = app->liveMatches[i];
+                int act = ACT_LIVE_ITEM_BASE + i;
+                bool sel = app->liveSel == i;
+                bool hov = app->hoverAct == act;
+                RECT rr{listRect.left + sc(4), rowTopDev, listRect.right - sc(8), rowBotDev};
+                COLORREF rfill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
+                fill_round(app, dc, rr, sc(8), rfill, sel ? C_ACCENT_BORDER : C_INVALID, std::max(1, sc(1)));
+                if (sel) {
+                    RECT bar{rr.left + sc(4), rr.top + sc(10), rr.left + sc(7), rr.bottom - sc(10)};
+                    fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
+                }
+                std::wstring tagText;
+                COLORREF tbg = C_PILL_NEUTRAL_BG, tfg = C_MUTED;
+                if (m.verified) {
+                    if (export_saved(app, m.match_id)) {
+                        tagText = L"saved";
+                        tbg = C_ACCENT_TINT_HOVER;
+                        tfg = C_ACCENT;
+                    } else {
+                        tagText = L"ready";
+                        tbg = C_PILL_OK_BG;
+                        tfg = C_SUCCESS;
+                    }
+                } else if (m.status == "expired") {
+                    tagText = L"expired";
+                    tbg = C_PILL_ERR_BG;
+                    tfg = C_ERROR;
+                } else {
+                    tagText = L"unreachable";
+                }
+                int tw = text_width(dc, tagText, app->fonts.smallStrong);
+                int pillW = tw + sc(18);
+                int pillH = sc(21);
+                RECT pr{rr.right - sc(10) - pillW, rr.top + sc(7), rr.right - sc(10), rr.top + sc(7) + pillH};
+                fill_round(app, dc, pr, pillH / 2, tbg, C_INVALID, 0);
+                draw_text(dc, tagText, pr, app->fonts.smallStrong, tfg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                RECT tr{rr.left + sc(16), rr.top + sc(6), pr.left - sc(8), rr.top + sc(27)};
+                draw_text(dc, utf8_to_wide(m.match_id), tr, app->fonts.mono, sel ? C_INK : hexrgb(0xe9e9e6),
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring sub;
+                if (m.verified) {
+                    sub = fmt_w(L"%.1f s · %zu chunks · %s · %s", m.duration_s, m.chunks, human_size(m.wire_bytes).c_str(),
+                                trim_root_display(utf8_to_wide(m.root)).c_str());
+                } else {
+                    sub = utf8_to_wide(m.error.empty() ? std::string("manifest unavailable") : m.error);
+                    if (m.manifest_ref) sub += L" · replay open in game";
+                    else sub += L" · " + std::to_wstring(m.memory_hits) + L" memory hits";
+                }
+                RECT sr{rr.left + sc(16), rr.top + sc(27), rr.right - sc(10), rr.bottom - sc(4)};
+                draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                Hit h;
+                h.r = rr;
+                IntersectRect(&h.r, &rr, &listRect);
+                if (!IsRectEmpty(&h.r)) {
+                    h.act = act;
+                    h.param = 0;
+                    h.enabled = true;
+                    h.focusable = true;
+                    app->hits.push_back(h);
+                }
+            }
+            RestoreDC(dc, saved);
+            DeleteObject(clip);
+
+            if (n == 0) {
+                std::wstring l1, l2;
+                if (scanning) {
+                    l1 = L"Scanning game memory (read-only)…";
+                    l2 = L"Looking for replay ids (r/<id>/) and replay roots in the running game.";
+                } else if (!app->liveScanned) {
+                    l1 = L"No scan yet.";
+                    l2 = L"Click Scan Live Game to look for replay ids in the running game.";
+                } else {
+                    l1 = L"No replay ids found in game memory.";
+                    l2 = L"In-game: Career → Replays → open a replay (or press Share), then Scan Live Game.";
+                }
+                int midY = (listRect.top + listRect.bottom) / 2;
+                RECT r1{listRect.left + sc(16), midY - sc(20), listRect.right - sc(16), midY - sc(2)};
+                RECT r2{listRect.left + sc(16), midY + sc(2), listRect.right - sc(16), midY + sc(20)};
+                draw_text(dc, l1, r1, scanning ? app->fonts.bodyStrong : app->fonts.body, scanning ? C_ACCENT : C_MUTED,
+                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, l2, r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            } else {
+                draw_scrollbar(app, dc, listRect, app->liveScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
+            }
+        }
+
+        // Harvest row
+        bool selected_verified = app->liveSel >= 0 && (size_t)app->liveSel < app->liveMatches.size() &&
+                                 app->liveMatches[app->liveSel].verified;
+        bool harvest_enabled = selected_verified && !busy;
+        draw_button(x0, harvestY, 172, harvestH, harvesting ? L"Harvesting…" : L"Harvest Replay", ACT_LIVE_HARVEST, 0,
+                    harvest_enabled, BTN_PRIMARY);
+        double hx = x0 + 172 + 8;
+        if (harvesting) {
+            draw_button(hx, harvestY, 82, harvestH, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+            hx += 82 + 8;
+        }
+        if (x0 + cw - hx > 150) {
+            draw_text(dc, L"Strict · no partial files", LR(hx, harvestY, x0 + cw - hx, harvestH), app->fonts.small, C_DIM,
+                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
+        // Harvest message / progress
+        {
+            std::wstring msg;
+            COLORREF mc = C_DIM;
+            if (harvesting) {
+                msg = app->liveHarvestText.empty() ? L"Starting strict harvest…" : app->liveHarvestText;
+                mc = C_ACCENT;
+            } else if (app->liveHarvestKind == 2) {
+                msg = app->liveHarvestText;
+                mc = C_SUCCESS;
+            } else if (app->liveHarvestKind == 3) {
+                msg = app->liveHarvestText;
+                mc = C_ERROR;
+            } else if (app->liveHarvestKind == 4 || app->liveHarvestKind == 1) {
+                msg = app->liveHarvestText;
+                mc = C_MUTED;
+            } else {
+                msg = L"Select a verified replay, then Harvest Replay. Headless HTTP harvest (manifest → chunks → verify → assemble); output: " +
+                      export_dir_path(app);
+            }
+            draw_wrapped(dc, msg, sc(x0), sc(bottom - msgH), sc(cw), 2, sc(16), app->fonts.small, mc);
+        }
+    } else {
+        // -------------------------------------------------------------------
+        // REPLAYS TAB -- Replay Manager (list + details editor)
+        // -------------------------------------------------------------------
+        double y = y0;
+        draw_text(dc, L"Replays", LR(x0, y, cw, 28), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        y += 30;
+        draw_text(dc, L"Replay manager — rename, date, delete, local harvest, capture, and offline import.",
+                  LR(x0, y, cw, 18), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        y += 18 + 8;
+        const double bh = 32;
+        bool localBusy = busy && app->workerOp == 5;
+        bool captureBusy = busy && app->workerOp == 2;
+        {
+            double bx = x0;
+            draw_button(bx, y, 162, bh, localBusy ? L"Harvesting…" : L"Harvest Local Replays", ACT_REPLAYS_HARVEST, 0,
+                        !busy, BTN_PRIMARY);
+            bx += 162 + 6;
+            if (localBusy) {
+                draw_button(bx, y, 62, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+                bx += 62 + 6;
+            }
+            double cbw = draw_checkbox(bx, y + 8, L"Auto-harvest local", app->cfg.harvest_local_auto, ACT_TOGGLE_AUTO_HARVEST);
+            bx += cbw + 6;
+            draw_checkbox(bx, y + 8, L"Auto-monitor", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
+            bool capture_ok = app->gameRunning && !busy;
+            double capW = 124;
+            double capX = x0 + cw - capW;
+            if (captureBusy) draw_button(capX - 68, y, 62, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+            draw_button(capX, y, capW, bh, captureBusy ? L"Capturing…" : L"Capture Replay", ACT_REPLAYS_CAPTURE, 0,
+                        capture_ok, BTN_SECONDARY);
+        }
+        y += bh + 10;
+        const double statusH = 66;
+        double statusTop = bottom - statusH;
+        double mainTop = y;
+        double mainH = std::max(180.0, statusTop - 8 - mainTop);
+        double leftW = (cw - 10) * 0.52;
+        double rightX = x0 + leftW + 10;
+        double rightW = cw - leftW - 10;
+
+        // ---- Left: exported replays list (display name, local date, duration, size, partial tag)
+        RECT listCard = LR(x0, mainTop, leftW, mainH);
+        fill_round(app, dc, listCard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        draw_text(dc, L"Exported replays", LR(x0 + 14, mainTop + 9, 200, 22), app->fonts.heading2, C_INK,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        {
+            size_t partials = 0;
+            for (const auto& e : app->replays)
+                if (e.file.partial) ++partials;
+            std::wstring ct = app->replays.empty()
+                                  ? std::wstring(L"empty")
+                                  : (std::to_wstring(app->replays.size()) + (app->replays.size() == 1 ? L" file" : L" files") +
+                                     (partials ? L" · " + std::to_wstring(partials) + L" partial" : L""));
+            draw_text(dc, ct, LR(x0 + 14, mainTop + 9, leftW - 28, 22), app->fonts.small, partials ? C_ERROR : C_MUTED,
+                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+        }
+        RECT listRect = LR(x0 + 8, mainTop + 36, leftW - 16, mainH - 44);
+        app->replaysListRect = listRect;
+        {
+            const double rowH = 44.0, rowGap = 4.0;
+            int n = (int)app->replays.size();
+            int rowStepDev = sc(rowH + rowGap);
+            int contentH = n > 0 ? sc(4.0) + n * rowStepDev : 0;
+            int listPxH = listRect.bottom - listRect.top;
+            int maxScroll = std::max(0, contentH - listPxH);
+            if (app->replaysScroll > maxScroll) app->replaysScroll = maxScroll;
+            if (app->replaysScroll < 0) app->replaysScroll = 0;
+            int saved = SaveDC(dc);
+            HRGN clip = CreateRectRgn(listRect.left, listRect.top, listRect.right, listRect.bottom);
+            SelectClipRgn(dc, clip);
+            for (int i = 0; i < n; ++i) {
+                int rowTopDev = listRect.top + sc(2) + i * rowStepDev - app->replaysScroll;
+                int rowBotDev = rowTopDev + sc(rowH);
+                if (rowBotDev < listRect.top || rowTopDev > listRect.bottom) continue;
+                const ReplayEntry& re = app->replays[i];
+                const ReplayMeta& m = re.meta;
+                int act = ACT_REPLAYS_ITEM_BASE + i;
+                bool sel = app->exportSel == i;
+                bool hov = app->hoverAct == act;
+                RECT rr{listRect.left + sc(4), rowTopDev, listRect.right - sc(8), rowBotDev};
+                COLORREF rfill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
+                fill_round(app, dc, rr, sc(8), rfill, sel ? C_ACCENT_BORDER : C_INVALID, std::max(1, sc(1)));
+                if (sel) {
+                    RECT bar{rr.left + sc(4), rr.top + sc(9), rr.left + sc(7), rr.bottom - sc(9)};
+                    fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
+                }
+                int rightEdge = rr.right - sc(10);
+                if (re.file.partial) {
+                    std::wstring tag = L"partial";
+                    int tw = text_width(dc, tag, app->fonts.smallStrong);
+                    int pw = tw + sc(16);
+                    int ph = sc(19);
+                    RECT pr{rightEdge - pw, rr.top + sc(6), rightEdge, rr.top + sc(6) + ph};
+                    fill_round(app, dc, pr, ph / 2, C_PILL_ERR_BG, C_INVALID, 0);
+                    draw_text(dc, tag, pr, app->fonts.smallStrong, C_ERROR, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    rightEdge = pr.left - sc(8);
+                }
+                RECT nr{rr.left + sc(16), rr.top + sc(4), rightEdge, rr.top + sc(24)};
+                draw_text(dc, m.display_name, nr, sel ? app->fonts.bodyStrong : app->fonts.body,
+                          re.file.partial ? hexrgb(0xe6b0aa) : C_INK,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring sub = local_display_from_iso(m.happened_at);
+                if (m.duration_s > 0.0) sub += fmt_w(L" · %.1f s", m.duration_s);
+                sub += L" · " + human_size(re.file.size);
+                if (re.file.partial) sub += L" · partial capture";
+                RECT sr{rr.left + sc(16), rr.top + sc(23), rr.right - sc(10), rr.bottom - sc(3)};
+                draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                Hit h;
+                h.r = rr;
+                IntersectRect(&h.r, &rr, &listRect);
+                if (!IsRectEmpty(&h.r)) {
+                    h.act = act;
+                    h.param = 0;
+                    h.enabled = true;
+                    h.focusable = true;
+                    app->hits.push_back(h);
+                }
+            }
+            RestoreDC(dc, saved);
+            DeleteObject(clip);
+            if (n == 0) {
+                int midY = (listRect.top + listRect.bottom) / 2;
+                RECT r1{listRect.left + sc(14), midY - sc(20), listRect.right - sc(14), midY - sc(2)};
+                RECT r2{listRect.left + sc(14), midY + sc(2), listRect.right - sc(14), midY + sc(20)};
+                draw_text(dc, L"No exported replays yet.", r1, app->fonts.body, C_MUTED,
+                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, L"Harvest Local Replays, Harvest Replay (Live Game), or Capture Replay.", r2,
+                          app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            } else {
+                draw_scrollbar(app, dc, listRect, app->replaysScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
+            }
+        }
+
+        // ---- Right: details / editor pane
+        RECT dcard = LR(rightX, mainTop, rightW, mainH);
+        fill_round(app, dc, dcard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        draw_text(dc, L"Details", LR(rightX + 14, mainTop + 9, 160, 22), app->fonts.heading2, C_INK,
+                  DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        const bool hasSel = app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size();
+        if (!hasSel) {
+            int midY = (int)(mainTop + mainH / 2);
+            RECT r1{sc(rightX + 16), midY - sc(22), sc(rightX + rightW - 16), midY - sc(4)};
+            RECT r2{sc(rightX + 16), midY, sc(rightX + rightW - 16), midY + sc(18)};
+            draw_text(dc, L"Select a replay to view or edit its details.", r1, app->fonts.body, C_MUTED,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            draw_text(dc, L"Name and happened date are saved in <match>.meta.json.", r2, app->fonts.small, C_DIM,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        } else {
+            const ReplayEntry& re = app->replays[app->exportSel];
+            const ReplayMeta& m = re.meta;
+            const double dx = rightX + 14;
+            const double dw = rightW - 28;
+            double dy = mainTop + 36;
+            auto draw_field = [&](const RECT& fr, const std::wstring& text, const std::wstring& placeholder, bool focused,
+                                  bool enabledField, int caret, int selA, int selB) {
+                fill_round(app, dc, fr, sc(7), enabledField ? hexrgb(0x15161a) : hexrgb(0x1b1c1f),
+                           focused ? C_ACCENT : (enabledField ? C_BTN_BORDER : C_DISABLED_BORDER),
+                           std::max(1, sc(focused ? 2 : 1)));
+                RECT ir{fr.left + sc(10), fr.top, fr.right - sc(10), fr.bottom};
+                std::wstring shown = text.empty() && !focused ? placeholder : text;
+                COLORREF tc = enabledField ? ((text.empty() && !focused) ? C_DIM : C_INK) : C_MUTED;
+                if (focused && enabledField) {
+                    int n = (int)text.size();
+                    int ca = std::max(0, std::min(n, caret));
+                    selA = std::max(0, std::min(n, selA));
+                    selB = std::max(0, std::min(n, selB));
+                    int availW = ir.right - ir.left - sc(2);
+                    int prefixToCaret = text_width(dc, text.substr(0, (size_t)ca), app->fonts.body);
+                    int scrollX = prefixToCaret > availW ? prefixToCaret - availW : 0;
+                    if (scrollX > 0) scrollX += sc(6);
+                    int savedDC = SaveDC(dc);
+                    IntersectClipRect(dc, ir.left, ir.top + sc(2), ir.right, ir.bottom - sc(2));
+                    if (selB > selA) {
+                        int x1 = ir.left + text_width(dc, text.substr(0, (size_t)selA), app->fonts.body) - scrollX;
+                        int x2 = ir.left + text_width(dc, text.substr(0, (size_t)selB), app->fonts.body) - scrollX;
+                        RECT hr{x1, fr.top + sc(5), x2, fr.bottom - sc(5)};
+                        fill_round(app, dc, hr, sc(2), hexrgb(0x463a82), C_INVALID, 0);
+                    }
+                    int fullW = text_width(dc, text, app->fonts.body);
+                    RECT tr{ir.left - scrollX, fr.top, ir.left - scrollX + fullW + sc(6), fr.bottom};
+                    draw_text(dc, text, tr, app->fonts.body, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                    int cx = ir.left + prefixToCaret - scrollX;
+                    draw_line(app, dc, cx, fr.top + sc(6), cx, fr.bottom - sc(6), C_ACCENT, std::max(1, sc(2)));
+                    RestoreDC(dc, savedDC);
+                } else {
+                    draw_text(dc, shown, ir, app->fonts.body, tc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                }
+            };
+
+            // Name field
+            draw_text(dc, L"Name", LR(dx, dy, dw, 14), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            dy += 15;
+            RECT nfr = LR(dx, dy, dw, 28);
+            app->nameFieldRect = nfr;
+            {
+                bool focus = app->activeEdit == 1 && !m.partial;
+                int sa = 0, sb = 0;
+                if (focus) edit_sel_bounds(app, sa, sb);
+                if (m.partial) {
+                    draw_field(nfr, m.display_name, L"", false, false, 0, 0, 0);
+                } else {
+                    draw_field(nfr, app->editName, L"Replay name", focus, true, app->editCaret, sa, sb);
+                    add_hit(ACT_EDIT_NAME, 0, dx, dy, dw, 28, true, true);
+                    if (app->focusAct == ACT_EDIT_NAME && app->focusParam == 0 && !focus) {
+                        RECT fr{nfr.left + sc(2), nfr.top + sc(2), nfr.right - sc(2), nfr.bottom - sc(2)};
+                        stroke_round(app, dc, fr, sc(5), C_ACCENT_BORDER, std::max(1, sc(1)));
+                    }
+                }
+            }
+            dy += 28 + 7;
+            // Happened date field (local time)
+            draw_text(dc, L"Happened (local time)", LR(dx, dy, dw, 14), app->fonts.small, C_MUTED,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            dy += 15;
+            RECT dfr = LR(dx, dy, dw, 28);
+            app->dateFieldRect = dfr;
+            {
+                bool focus = app->activeEdit == 2 && !m.partial;
+                int sa = 0, sb = 0;
+                if (focus) edit_sel_bounds(app, sa, sb);
+                if (m.partial) {
+                    draw_field(dfr, local_display_from_iso(m.happened_at), L"", false, false, 0, 0, 0);
+                } else {
+                    draw_field(dfr, app->editDate, L"YYYY-MM-DD HH:MM", focus, true, app->editCaret, sa, sb);
+                    add_hit(ACT_EDIT_DATE, 0, dx, dy, dw, 28, true, true);
+                    if (app->focusAct == ACT_EDIT_DATE && app->focusParam == 0 && !focus) {
+                        RECT fr{dfr.left + sc(2), dfr.top + sc(2), dfr.right - sc(2), dfr.bottom - sc(2)};
+                        stroke_round(app, dc, fr, sc(5), C_ACCENT_BORDER, std::max(1, sc(1)));
+                    }
+                }
+            }
+            dy += 28 + 4;
+            draw_text(dc, L"Local time input · saved as UTC (e.g. 2027-01-01 21:13)", LR(dx, dy, dw, 14),
+                      app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            dy += 16;
+            // Meta summary
+            {
+                std::wstring info = m.partial ? std::wstring(L"Partial capture")
+                                              : (L"Source: " + utf8_to_wide(m.source));
+                if (m.duration_s > 0.0) info += fmt_w(L" · %.1f s", m.duration_s);
+                info += L" · " + human_size(re.file.size);
+                if (m.has_map) info += L" · map " + std::to_wstring(m.map);
+                if (m.has_mode) info += L" · mode " + std::to_wstring(m.mode);
+                draw_text(dc, info, LR(dx, dy, dw, 14), app->fonts.tiny, C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 18;
+            }
+            // Details status
+            {
+                std::wstring st;
+                COLORREF stc = C_DIM;
+                if (m.partial) {
+                    st = L"Partial capture — editing disabled.";
+                    stc = hexrgb(0xe0bd82);
+                } else if (app->activeEdit != 0) {
+                    if (!app->detailsStatus.empty() && app->detailsStatusKind == 2) {
+                        st = app->detailsStatus;
+                        stc = C_ERROR;
+                    } else {
+                        st = L"Enter or Save Details to commit · Esc cancels.";
+                        stc = C_DIM;
+                    }
+                } else if (!app->detailsStatus.empty()) {
+                    st = app->detailsStatus;
+                    stc = app->detailsStatusKind == 2 ? C_ERROR : (app->detailsStatusKind == 1 ? C_SUCCESS : C_MUTED);
+                }
+                if (!st.empty())
+                    draw_text(dc, st, LR(dx, dy, dw, 15), app->fonts.small, stc,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                dy += 17;
+            }
+            // Action buttons anchored at the bottom of the details card
+            const double btnH = 30;
+            const double btnW2 = (dw - 6) / 2;
+            double by = mainTop + mainH - 14 - (3 * btnH + 2 * 5);
+            std::wstring editor = editor_exe_path(app);
+            bool editor_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !busy;
+            bool import_ok = !app->childRunning && !busy && !ext_ow;
+            bool save_ok = !m.partial && !busy;
+            draw_button(dx, by, btnW2, btnH, L"Save Details", ACT_SAVE_DETAILS, 0, save_ok, BTN_PRIMARY);
+            draw_button(dx + btnW2 + 6, by, btnW2, btnH, L"Delete Replay", ACT_DELETE_REPLAY, 0, !busy, BTN_DANGER);
+            by += btnH + 5;
+            draw_button(dx, by, btnW2, btnH, L"Open Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
+            draw_button(dx + btnW2 + 6, by, btnW2, btnH, L"Play in Editor", ACT_REPLAYS_EDITOR, 0, editor_ok, BTN_SECONDARY);
+            by += btnH + 5;
+            draw_button(dx, by, dw, btnH, L"Import to Offline Server", ACT_REPLAYS_IMPORT, 0, import_ok, BTN_SECONDARY);
+        }
+
+        // ---- Bottom status box (3 lines)
+        RECT sb = LR(x0, statusTop, cw, statusH);
+        fill_round(app, dc, sb, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
+        double sx = x0 + 14, sy = statusTop + 8;
+        auto sline = [&](const std::wstring& text, COLORREF c, HFONT f) {
+            if (text.empty() || sy > statusTop + statusH - 14) return;
+            draw_text(dc, text, LR(sx, sy, cw - 28, 16), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            sy += 16.5;
+        };
+        {
+            COLORREF c1 = C_MUTED;
+            if (contains_ci(app->statusHarvest, L"failed") || contains_ci(app->statusHarvest, L"fail")) c1 = C_ERROR;
+            sline(app->statusHarvest, c1, app->fonts.small);
+            COLORREF c2 = C_MUTED;
+            if (contains_ci(app->statusCapture, L"failed")) c2 = C_ERROR;
+            else if (contains_ci(app->statusCapture, L"complete") && !contains_ci(app->statusCapture, L"partial")) c2 = C_SUCCESS;
+            sline(app->statusCapture, c2, app->fonts.small);
+            if (!app->statusImport.empty()) {
+                sline(app->statusImport,
+                      kind_color(app->statusImportKind == 2 ? 2 : (app->statusImportKind == 1 ? 1 : 0)),
+                      app->fonts.small);
+            } else if (app->childRunning || ext_ow) {
+                sline(L"Import is disabled while an OpenWatch server is running.", C_DIM, app->fonts.small);
+            } else {
+                sline(L"Tip: double-click an export to reveal it in Explorer. Metadata lives in <match>.meta.json.",
+                      C_DIM, app->fonts.small);
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Modal dialogs (drawn last; replace all hit targets so nothing underneath is clickable)
+    // -----------------------------------------------------------------------
+    if (app->confirmDelete || app->injectModal) {
+        app->hits.clear();
+        if (app->injectModal) {
+            double mw = 560, mh = 364;
+            double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
+            RECT sh = LR(mx + 6, my + 8, mw, mh);
+            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
+            RECT mr = LR(mx, my, mw, mh);
+            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0xa05a34), std::max(1, sc(2)));
+            RECT strip = LR(mx + 14, my + 1, mw - 28, 4);
+            fill_round(app, dc, strip, sc(2), hexrgb(0xe09a48), C_INVALID, 0);
+            const double dx = mx + 24, dw = mw - 48;
+            double dy = my + 22;
+            {
+                int ix = sc(dx), iy = sc(dy + 2), iw = sc(20), ih = sc(18);
+                POINT tri[3] = {{ix + iw / 2, iy}, {ix + iw, iy + ih}, {ix, iy + ih}};
+                HPEN pn = get_pen(app, hexrgb(0xf5bd6f), std::max(1, sc(1)));
+                HBRUSH br = get_brush(app, hexrgb(0xf5bd6f));
+                HGDIOBJ op = SelectObject(dc, pn);
+                HGDIOBJ ob = SelectObject(dc, br);
+                Polygon(dc, tri, 3);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+                int ex = ix + iw / 2;
+                draw_line(app, dc, ex, iy + sc(6), ex, iy + sc(11), hexrgb(0x1c1d21), std::max(1, sc(2)));
+                draw_line(app, dc, ex, iy + sc(13), ex, iy + sc(14), hexrgb(0x1c1d21), std::max(1, sc(2)));
+            }
+            draw_text(dc, L"LIVE GAME INJECTION — USE AT YOUR OWN RISK", LR(dx + 30, dy, dw - 30, 24),
+                      app->fonts.heading2, hexrgb(0xf5bd6f), DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            dy += 30;
+            {
+                std::wstring target = L"Target: " + (gname.empty() ? std::wstring(L"game") : gname) + L" · PID " +
+                                      std::to_wstring(app->gamePid) +
+                                      L" · injects overlay\\ow2_overlay.dll (+ MSVC runtime preload)";
+                draw_wrapped(dc, target, sc(dx), sc(dy), sc(dw), 2, sc(16), app->fonts.small, C_MUTED);
+                dy += 34;
+            }
+            draw_line(app, dc, sc(dx), sc(dy), sc(dx + dw), sc(dy), C_LINE, std::max(1, sc(1)));
+            dy += 8;
+            for (const wchar_t* raw : kLiveInjectWarnLines) {
+                std::wstring line = std::wstring(L"•  ") + raw;
+                std::vector<std::wstring> lines;
+                wrap_lines(dc, line, app->fonts.small, sc(dw), 3, lines);
+                for (const auto& ln : lines) {
+                    draw_text(dc, ln, LR(dx, dy, dw, 16), app->fonts.small, hexrgb(0xf0e8dc),
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    dy += 16.5;
+                }
+                dy += 2.5;
+            }
+            draw_text(dc, L"You accept full responsibility for any consequences.", LR(dx, dy + 1, dw, 18),
+                      app->fonts.bodyStrong, hexrgb(0xf5bd6f), DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            dy += 26;
+            draw_checkbox(dx, dy, L"I understand the risks and accept full responsibility", app->injectAck, ACT_INJECT_ACK);
+            double by = my + mh - 22 - 36;
+            const double confirmW = 150, cancelW = 96;
+            double confirmX = mx + mw - 24 - confirmW;
+            double cancelX = confirmX - 8 - cancelW;
+            if (!app->injectAck && cancelX - dx > 120) {
+                draw_text(dc, L"Tick the box to enable injection", LR(dx, by, cancelX - dx - 8, 36), app->fonts.small,
+                          C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            }
+            draw_button(cancelX, by, cancelW, 36, L"Cancel", ACT_INJECT_CANCEL, 0, true, BTN_SECONDARY);
+            draw_button(confirmX, by, confirmW, 36, L"Inject Anyway", ACT_INJECT_CONFIRM, 0, app->injectAck, BTN_DANGER);
+        } else {
+            double mw = 440, mh = 190;
+            double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
+            RECT sh = LR(mx + 6, my + 8, mw, mh);
+            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
+            RECT mr = LR(mx, my, mw, mh);
+            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x6a3f3a), std::max(1, sc(2)));
+            const double dx = mx + 22, dw = mw - 44;
+            draw_text(dc, L"Delete replay?", LR(dx, my + 18, dw, 24), app->fonts.heading2, C_INK,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            std::wstring name;
+            bool partial = false;
+            for (const auto& e : app->replays) {
+                if (!app->confirmMatch.empty() && iequals_w(e.file.name, utf8_to_wide(app->confirmMatch))) {
+                    name = e.meta.display_name;
+                    partial = e.file.partial;
+                    break;
+                }
+            }
+            std::wstring body = L"Permanently delete \"" + name + L"\"?";
+            if (partial)
+                body += L" This removes the partial .prp and its partial metadata file. The complete export (if any) is kept.";
+            else
+                body += L" This removes the .prp, .manifest.json, .meta.json and any raw capture folder from data\\replays.";
+            draw_wrapped(dc, body, sc(dx), sc(my + 50), sc(dw), 4, sc(17), app->fonts.small, C_MUTED);
+            double by = my + mh - 20 - 34;
+            const double delW = 136, cancelW = 96;
+            double delX = mx + mw - 22 - delW;
+            double cancelX = delX - 8 - cancelW;
+            draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_DELETE_CANCEL, 0, true, BTN_SECONDARY);
+            draw_button(delX, by, delW, 34, L"Delete Replay", ACT_DELETE_CONFIRM, 0, true, BTN_DANGER);
+        }
+    }
+
+    // Thin outer edge border (non-maximized)
+    if (!IsZoomed(app->hwnd)) {
+        RECT er{0, 0, w, h};
+        HBRUSH fr = get_brush(app, C_BORDER_EDGE);
+        FrameRect(dc, &er, fr);
+    }
+}
+
+// ===========================================================================
+// Back buffer & window procedure
+// ===========================================================================
+void ensure_backbuffer(App* app) {
+    if (app->backDC && app->backW == app->clientW && app->backH == app->clientH) return;
+    if (app->backDC) {
+        if (app->backOld) SelectObject(app->backDC, app->backOld);
+        DeleteDC(app->backDC);
+        app->backDC = nullptr;
+        app->backOld = nullptr;
+    }
+    if (app->backBmp) {
+        DeleteObject(app->backBmp);
+        app->backBmp = nullptr;
+    }
+    HDC screen = GetDC(app->hwnd);
+    app->backDC = CreateCompatibleDC(screen);
+    app->backBmp = CreateCompatibleBitmap(screen, std::max(1, app->clientW), std::max(1, app->clientH));
+    ReleaseDC(app->hwnd, screen);
+    app->backOld = (HBITMAP)SelectObject(app->backDC, app->backBmp);
+    app->backW = app->clientW;
+    app->backH = app->clientH;
+}
+
+LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    App* app = (App*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+
+    switch (msg) {
+        case WM_CREATE: {
+            App* a = g_app;
+            if (!a) return -1;
+            a->hwnd = hwnd;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)a);
+            a->dpi = query_dpi(hwnd);
+            a->iconBig = (HICON)LoadImageW(a->inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
+                                           GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+            a->iconSmall = (HICON)LoadImageW(a->inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                             GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+            if (a->iconBig) SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)a->iconBig);
+            if (a->iconSmall) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)a->iconSmall);
+            create_fonts(a);
+            if (!a->cfg.harvest_local_auto)
+                a->statusHarvest = L"Local replays: auto-harvest off";
+            else
+                a->statusHarvest = L"Local replays: ready (auto-harvest on)";
+            refresh_file_list(a);
+            update_live_lines(a);
+            update_footer(a);
+            compute_prep_state(a);
+            read_overlay_log_tail(a);
+            SetTimer(hwnd, TIMER_POLL, (UINT)std::max(200, a->cfg.poll_ms), nullptr);
+            poll_once_ui(a);
+            return 0;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            if (app) {
+                RECT rc;
+                GetClientRect(hwnd, &rc);
+                app->clientW = rc.right;
+                app->clientH = rc.bottom;
+                if (app->clientW > 0 && app->clientH > 0) {
+                    ensure_backbuffer(app);
+                    paint_app(app, app->backDC, app->clientW, app->clientH);
+                    BitBlt(dc, 0, 0, app->clientW, app->clientH, app->backDC, 0, 0, SRCCOPY);
+                }
+            }
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_SIZE: {
+            if (app) {
+                app->clientW = LOWORD(lp);
+                app->clientH = HIWORD(lp);
+                app->trackingMouse = false;
+                app->hoverAct = 0;
+                app->hoverParam = 0;
+                if (app->clientW > 0 && app->clientH > 0) ensure_backbuffer(app);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         }
-        case WM_TIMER:
-            if (app && wp == TIMER_POLL) poll_once_ui(app);
+        case WM_DPICHANGED: {
+            if (app) {
+                app->dpi = HIWORD(wp);
+                create_fonts(app);
+                RECT* suggested = (RECT*)lp;
+                if (suggested) SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                                            suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
             return 0;
+        }
+        case WM_GETMINMAXINFO: {
+            MINMAXINFO* mmi = (MINMAXINFO*)lp;
+            UINT dpi = app ? app->dpi : query_dpi(hwnd);
+            mmi->ptMinTrackSize.x = MulDiv(860, (int)dpi, 96);
+            mmi->ptMinTrackSize.y = MulDiv(560, (int)dpi, 96);
+            HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{sizeof(mi)};
+            if (GetMonitorInfoW(mon, &mi)) {
+                mmi->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
+                mmi->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
+                mmi->ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
+                mmi->ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
+            }
+            return 0;
+        }
+        case WM_NCCALCSIZE:
+            if (wp == TRUE) return 0;
+            break;
+        case WM_NCHITTEST: {
+            if (!app) break;
+            if (IsZoomed(hwnd)) return HTCLIENT;
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(hwnd, &pt);
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            int b = MulDiv(6, (int)app->dpi, 96);
+            bool left = pt.x < b, right = pt.x >= rc.right - b, top = pt.y < b, bottom = pt.y >= rc.bottom - b;
+            if (top && left) return HTTOPLEFT;
+            if (top && right) return HTTOPRIGHT;
+            if (bottom && left) return HTBOTTOMLEFT;
+            if (bottom && right) return HTBOTTOMRIGHT;
+            if (left) return HTLEFT;
+            if (right) return HTRIGHT;
+            if (top) return HTTOP;
+            if (bottom) return HTBOTTOM;
+            int titleH = MulDiv(36, (int)app->dpi, 96);
+            int btnsW = MulDiv(132, (int)app->dpi, 96);
+            if (pt.y < titleH && pt.x < rc.right - btnsW) return HTCAPTION;
+            return HTCLIENT;
+        }
+        case WM_NCLBUTTONDBLCLK: {
+            if (app && wp == HTCAPTION) {
+                ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+                return 0;
+            }
+            break;
+        }
+        case WM_MOUSEMOVE: {
+            if (!app) break;
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (!app->trackingMouse) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                TrackMouseEvent(&tme);
+                app->trackingMouse = true;
+            }
+            update_hover(app, x, y);
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            if (app) {
+                app->trackingMouse = false;
+                if (app->hoverAct != 0) {
+                    app->hoverAct = 0;
+                    app->hoverParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+            }
+            return 0;
+        }
+        case WM_LBUTTONDOWN: {
+            if (!app) break;
+            SetFocus(hwnd);
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            // Inline metadata editing (Replay Manager): commit/switch fields, block clicks on invalid edits.
+            if (!app->confirmDelete && !app->injectModal && app->activeEdit != 0) {
+                int targetField = 0;
+                POINT cp{x, y};
+                if (PtInRect(&app->nameFieldRect, cp)) targetField = 1;
+                else if (PtInRect(&app->dateFieldRect, cp)) targetField = 2;
+                if (targetField != 0) {
+                    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size() ||
+                        app->replays[app->exportSel].meta.partial)
+                        return 0;
+                    if (app->activeEdit != targetField) {
+                        if (!commit_edit(app)) {
+                            InvalidateRect(hwnd, nullptr, FALSE);
+                            return 0;
+                        }
+                        app->activeEdit = targetField;
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                        UpdateWindow(hwnd);
+                    }
+                    RECT fr = targetField == 1 ? app->nameFieldRect : app->dateFieldRect;
+                    const std::wstring& txt = targetField == 1 ? app->editName : app->editDate;
+                    app->editCaret = caret_from_x(app, fr, txt, x);
+                    app->editAnchor = -1;
+                    app->focusAct = targetField == 1 ? ACT_EDIT_NAME : ACT_EDIT_DATE;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (!commit_edit(app)) {
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                UpdateWindow(hwnd);  // rows may have re-sorted after a date edit
+            }
+            const Hit* h = hit_at(app, x, y, true);
+            if (h) {
+                int ha = h->act, hp = h->param;
+                bool hf = h->focusable;
+                if (ha == ACT_EDIT_NAME || ha == ACT_EDIT_DATE) {
+                    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return 0;
+                    if (app->replays[app->exportSel].meta.partial) return 0;
+                    int field = ha == ACT_EDIT_DATE ? 2 : 1;
+                    if (app->activeEdit != field) {
+                        app->activeEdit = field;
+                        app->hoverAct = 0;
+                        app->hoverParam = 0;
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                        UpdateWindow(hwnd);
+                    }
+                    RECT fr = field == 1 ? app->nameFieldRect : app->dateFieldRect;
+                    const std::wstring& txt = field == 1 ? app->editName : app->editDate;
+                    app->editCaret = caret_from_x(app, fr, txt, x);
+                    app->editAnchor = -1;
+                    app->focusAct = ha;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                app->pressAct = ha;
+                app->pressParam = hp;
+                if (hf) {
+                    app->focusAct = ha;
+                    app->focusParam = hp;
+                }
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (!app) break;
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (app->pressAct != 0) {
+                int pa = app->pressAct, pp = app->pressParam;
+                app->pressAct = 0;
+                app->pressParam = 0;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                const Hit* h = hit_at(app, x, y, true);
+                if (h && h->act == pa && h->param == pp) activate(app, pa, pp);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_CAPTURECHANGED:
+            if (app && app->pressAct != 0) {
+                app->pressAct = 0;
+                app->pressParam = 0;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        case WM_MOUSEWHEEL: {
+            if (!app) break;
+            if (app->confirmDelete || app->injectModal) return 0;
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(hwnd, &pt);
+            int delta = GET_WHEEL_DELTA_WPARAM(wp);
+            int ptr = PtInRect(&app->liveListRect, pt) ? 1 : (PtInRect(&app->replaysListRect, pt) ? 2 : 0);
+            if (ptr == 0) return 0;
+            app->wheelAccum += delta;
+            int steps = app->wheelAccum / WHEEL_DELTA;
+            if (steps != 0) {
+                app->wheelAccum -= steps * WHEEL_DELTA;
+                int s = std::max(1, (int)std::lround((double)app->dpi / 96.0));
+                if (ptr == 1) {
+                    app->liveScroll -= steps * 112 * s;
+                    if (app->liveScroll < 0) app->liveScroll = 0;
+                } else {
+                    app->replaysScroll -= steps * 96 * s;
+                    if (app->replaysScroll < 0) app->replaysScroll = 0;
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_SETCURSOR: {
+            if (app && LOWORD(lp) == HTCLIENT) {
+                static HCURSOR hand = LoadCursorW(nullptr, IDC_HAND);
+                static HCURSOR arrow = LoadCursorW(nullptr, IDC_ARROW);
+                SetCursor(app->hoverAct != 0 ? hand : arrow);
+                return TRUE;
+            }
+            break;
+        }
+        case WM_CHAR: {
+            if (!app) break;
+            if (app->injectModal || app->confirmDelete) return 0;
+            if (app->activeEdit != 0) {
+                wchar_t ch = (wchar_t)wp;
+                if (ch >= 32 && ch != 127) {
+                    if (app->detailsStatusKind == 2) {
+                        app->detailsStatus.clear();
+                        app->detailsStatusKind = 0;
+                    }
+                    edit_insert(app, ch);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                return 0;
+            }
+            break;
+        }
+        case WM_KEYDOWN: {
+            if (!app) break;
+            if (app->injectModal) {
+                if (wp == VK_ESCAPE) {
+                    app->injectModal = false;
+                    app->injectAck = false;
+                    app->focusAct = 0;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
+            } else if (app->confirmDelete) {
+                if (wp == VK_ESCAPE) {
+                    app->confirmDelete = false;
+                    app->focusAct = 0;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
+            } else if (app->activeEdit != 0) {
+                std::wstring& t = active_edit_text(app);
+                int n = (int)t.size();
+                bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+                bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                if (wp == VK_ESCAPE) {
+                    load_edit_buffers(app, true);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_RETURN) {
+                    commit_edit(app);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp == VK_TAB) {
+                    if (!commit_edit(app)) {
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                        return 0;
+                    }
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    UpdateWindow(hwnd);
+                    // fall through to global Tab navigation
+                } else if (wp == VK_BACK) {
+                    int a, b;
+                    edit_sel_bounds(app, a, b);
+                    if (b > a) {
+                        edit_delete_sel(app);
+                    } else if (app->editCaret > 0) {
+                        t.erase((size_t)(app->editCaret - 1), 1);
+                        app->editCaret--;
+                        app->editAnchor = -1;
+                    }
+                    if (app->detailsStatusKind == 2) {
+                        app->detailsStatus.clear();
+                        app->detailsStatusKind = 0;
+                    }
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_DELETE) {
+                    int a, b;
+                    edit_sel_bounds(app, a, b);
+                    if (b > a) {
+                        edit_delete_sel(app);
+                    } else if (app->editCaret < n) {
+                        t.erase((size_t)app->editCaret, 1);
+                        app->editAnchor = -1;
+                    }
+                    if (app->detailsStatusKind == 2) {
+                        app->detailsStatus.clear();
+                        app->detailsStatusKind = 0;
+                    }
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_LEFT) {
+                    if (!shift) app->editAnchor = -1;
+                    else if (app->editAnchor < 0) app->editAnchor = app->editCaret;
+                    if (app->editCaret > 0) app->editCaret--;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_RIGHT) {
+                    if (!shift) app->editAnchor = -1;
+                    else if (app->editAnchor < 0) app->editAnchor = app->editCaret;
+                    if (app->editCaret < n) app->editCaret++;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_HOME) {
+                    if (!shift) app->editAnchor = -1;
+                    else if (app->editAnchor < 0) app->editAnchor = app->editCaret;
+                    app->editCaret = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_END) {
+                    if (!shift) app->editAnchor = -1;
+                    else if (app->editAnchor < 0) app->editAnchor = app->editCaret;
+                    app->editCaret = n;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (ctrl && wp == 'A') {
+                    app->editAnchor = n > 0 ? 0 : -1;
+                    app->editCaret = n;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (ctrl && wp == 'C') {
+                    edit_copy(app, false);
+                    return 0;
+                } else if (ctrl && wp == 'X') {
+                    edit_copy(app, true);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (ctrl && wp == 'V') {
+                    edit_paste(app);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                } else if (wp == VK_SPACE) {
+                    return 0;  // inserted via WM_CHAR
+                } else {
+                    return 0;
+                }
+            }
+            if (wp == VK_ESCAPE) {
+                if (app->busy.load()) {
+                    app->cancel.store(true);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                return 0;
+            }
+            if (wp == VK_TAB) {
+                std::vector<const Hit*> f;
+                for (const auto& h : app->hits)
+                    if (h.focusable && h.enabled) f.push_back(&h);
+                if (f.empty()) return 0;
+                int cur = -1;
+                for (int i = 0; i < (int)f.size(); ++i)
+                    if (f[i]->act == app->focusAct && f[i]->param == app->focusParam) cur = i;
+                bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                int next = cur < 0 ? (shift ? (int)f.size() - 1 : 0)
+                                   : (cur + (shift ? -1 : 1) + (int)f.size()) % (int)f.size();
+                app->focusAct = f[next]->act;
+                app->focusParam = f[next]->param;
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (wp == VK_RETURN || wp == VK_SPACE) {
+                if (app->focusAct != 0) {
+                    int a = 0, p = 0;
+                    for (const auto& h : app->hits) {
+                        if (h.act == app->focusAct && h.param == app->focusParam && h.enabled) {
+                            a = h.act;
+                            p = h.param;
+                            break;
+                        }
+                    }
+                    if (a != 0) activate(app, a, p);
+                }
+                return 0;
+            }
+            break;
+        }
+        case WM_TIMER: {
+            if (!app) break;
+            if (wp == TIMER_POLL) {
+                poll_once_ui(app);
+                return 0;
+            }
+            if (wp == TIMER_ANIM) {
+                if (app->busy.load()) {
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                } else {
+                    KillTimer(hwnd, TIMER_ANIM);
+                    app->animTimer = false;
+                }
+                return 0;
+            }
+            break;
+        }
         case WM_APP_PROGRESS: {
             if (app && app->busy.load()) {
                 std::wstring s;
@@ -1299,20 +4162,27 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     s = app->progressText;
                 }
                 if (!s.empty()) {
-                    if (app->workerOp == 4)
-                        app->statusCapture = s;
-                    else if (app->workerOp == 5)
+                    if (app->workerOp == 4) {
+                        app->prepProgress = s;
+                        app->prepKind = 3;
+                        app->prepLine = s;
+                    } else if (app->workerOp == 5) {
                         app->statusHarvest = L"Local replays: " + s;
-                    else
+                    } else if (app->workerOp == 6) {
+                        app->liveScanStatus = s;
+                        app->liveScanInfo = s;
+                        app->liveScanKind = 1;
+                    } else if (app->workerOp == 7) {
+                        app->liveHarvestText = s;
+                        app->liveHarvestKind = 1;
+                    } else {
                         app->statusCapture = L"Capture: " + s;
-                    refresh_ui(app);
+                    }
+                    InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }
             return 0;
         }
-        case WM_APP_WORKER_DONE:
-            if (app) on_worker_done(app);
-            return 0;
         case WM_APP_OVERLAY_DONE: {
             if (app) {
                 std::wstring msg;
@@ -1320,20 +4190,39 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     std::lock_guard<std::mutex> lk(app->overlayMu);
                     msg = app->overlayMsg;
                 }
-                if (!msg.empty() && msg != L"Overlay: cancelled") app->footer_note = msg;
+                if (msg == L"Overlay: cancelled") {
+                    // Auto-injector wait cancelled (e.g. by Stop or manual inject): keep current status.
+                } else if (!msg.empty()) {
+                    app->overlayWorking = false;
+                    app->footer_note = msg;
+                    if (msg.find(L"FAILED") != std::wstring::npos || msg.find(L"timed out") != std::wstring::npos) {
+                        app->overlayStatus = msg;
+                        app->overlayKind = 2;
+                    } else {
+                        app->overlayStatus = msg;
+                        app->overlayKind = 1;
+                    }
+                    read_overlay_log_tail(app);
+                }
                 refresh_ui(app);
             }
             return 0;
         }
+        case WM_APP_WORKER_DONE:
+            if (app) on_worker_done(app);
+            return 0;
         case WM_CLOSE:
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY: {
             if (app) {
                 KillTimer(hwnd, TIMER_POLL);
+                KillTimer(hwnd, TIMER_ANIM);
+                app->animTimer = false;
                 app->cancel.store(true);
                 if (app->worker.joinable()) app->worker.join();
-                join_overlay_thread(app);
+                app->overlayCancel.store(true);
+                if (app->overlayThread.joinable()) app->overlayThread.join();
                 if (app->childRunning) {
                     if (app->job && app->jobAssigned)
                         TerminateJobObject(app->job, 1);
@@ -1354,15 +4243,24 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     app->pollTarget.close();
                     app->pollTargetOpen = false;
                 }
-                if (app->font) {
-                    DeleteObject(app->font);
-                    app->font = nullptr;
+                release_gdi(app);
+                destroy_fonts(app);
+                if (app->iconBig) {
+                    DestroyIcon(app->iconBig);
+                    app->iconBig = nullptr;
+                }
+                if (app->iconSmall) {
+                    DestroyIcon(app->iconSmall);
+                    app->iconSmall = nullptr;
                 }
                 app->hwnd = nullptr;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             }
             PostQuitMessage(0);
             return 0;
         }
+        default:
+            break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -1381,29 +4279,57 @@ int run_gui(HINSTANCE hInst, int nCmdShow, const std::wstring& game_override) {
         app->cfg.export_dir = effective_export_dir(app->base, app->cfg);
     }
     if (!game_override.empty()) app->cfg.game_path = game_override;
+
+    // Per-monitor DPI awareness (v2 when available).
+    HMODULE u32 = GetModuleHandleW(L"user32.dll");
+    if (u32) {
+        typedef BOOL(WINAPI * PfnSetCtx)(HANDLE);
+        auto set_ctx = (PfnSetCtx)(void*)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
+        if (set_ctx)
+            set_ctx((HANDLE)-4);
+        else
+            SetProcessDPIAware();
+    }
+
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
+    wc.style = 0;
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = hInst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    wc.lpszClassName = L"irisMainWindow";
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wc.hIconSm = wc.hIcon;
+    wc.hbrBackground = nullptr;
+    wc.lpszClassName = L"IrisMainWindow";
+    wc.hIcon = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR);
+    wc.hIconSm = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
     if (!RegisterClassExW(&wc)) {
         g_app = nullptr;
         return 1;
     }
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT rc{0, 0, 588, 328};
-    AdjustWindowRect(&rc, style, FALSE);
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"iris", style, CW_USEDEFAULT, CW_USEDEFAULT,
-                                rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, hInst, nullptr);
+    UINT dpi = query_dpi(nullptr);
+    DWORD style = WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    int ww = MulDiv(900, (int)dpi, 96), wh = MulDiv(600, (int)dpi, 96);
+    RECT wa{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int px = wa.left + ((wa.right - wa.left) - ww) / 2;
+    int py = wa.top + ((wa.bottom - wa.top) - wh) / 2;
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, kAppTitle, style, px, py, ww, wh, nullptr, nullptr, hInst, nullptr);
     if (!hwnd) {
         g_app = nullptr;
         return 1;
     }
-    ShowWindow(hwnd, nCmdShow);
+    // Best-effort dark title/frame + rounded corners on Windows 11.
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (dwm) {
+        typedef HRESULT(WINAPI * PfnDwmSet)(HWND, DWORD, LPCVOID, DWORD);
+        auto fn = (PfnDwmSet)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
+        if (fn) {
+            BOOL dark = TRUE;
+            fn(hwnd, 20, &dark, sizeof(dark));
+            DWORD corner = 2;  // DWMWCP_ROUND
+            fn(hwnd, 33, &corner, sizeof(corner));
+        }
+    }
+    ShowWindow(hwnd, nCmdShow ? nCmdShow : SW_SHOWNORMAL);
     UpdateWindow(hwnd);
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

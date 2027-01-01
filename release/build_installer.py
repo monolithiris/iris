@@ -37,7 +37,7 @@ What it does
 Usage
 -----
     python release\\build_installer.py                  # version from VERSION or release/VERSION
-    python release\\build_installer.py --version 1.0.1-dev.3
+    python release\\build_installer.py --version 1.1.0-dev.3
     python release\\build_installer.py --payload-dir path\\to\\payload
     python release\\build_installer.py --game-exe "C:\\Overwatch\\_retail_\\Overwatch.exe"
     python release\\build_installer.py --ensure-inno    # only install/locate ISCC, then exit
@@ -572,13 +572,17 @@ This installer redistributes compiled OpenWatch binaries and runtime data
 the OpenWatch license notices under openwatch\\ (LICENSE, NOTICE and
 LICENSES\\). The same notices are installed into the application folder.
 
-iris 1.0.1 also bundles the replay editor overlay
-overlay\\ow2_overlay.dll. The launcher injects it into the game after Play
-Offline (or on request with --inject-overlay); press Insert in game to open
-or close the camera/replay editor controls. The overlay is iris code
-and includes Dear ImGui (MIT License, Copyright (c) 2014-2025 Omar Cornut)
-and MinHook / Hacker Disassembler Engine (BSD 2-Clause); full notices are
-installed as overlay\\NOTICE.txt.
+iris 1.1.0 also bundles the replay editor overlay
+overlay\\ow2_overlay.dll. The launcher auto-injects it into the game launched
+by Play Offline; press Insert in game to open or close the camera/replay
+editor controls. Manual injection into an already-running/live game is
+available through the Live Game tab's warning modal (Inject iris Full Suite
+(Live Game): accepts the experimental/unsupported and possible anti-cheat,
+ban, crash, and server-rule risks on your own account) or the
+--inject-full-suite ... --accept-injection-risk / --inject-overlay CLI. The
+overlay is iris code and includes Dear ImGui (MIT License, Copyright
+(c) 2014-2025 Omar Cornut) and MinHook / Hacker Disassembler Engine
+(BSD 2-Clause); full notices are installed as overlay\\NOTICE.txt.
 
 OpenWatch is source-available (non-commercial) software licensed under the
 OpenWatch Snapshot License, Version 1.0. It is provided AS IS, WITHOUT WARRANTY
@@ -698,7 +702,60 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append(f"Windows x64 installer and portable build of iris `{version}` "
                  f"(file version `{numeric}`).")
     notes.append("")
-    if version.split("-", 1)[0] == "1.0.1":
+    if version.split("-", 1)[0] == "1.1.0":
+        notes.append("## What's new in 1.1.0")
+        notes.append("")
+        notes.append("- **Redesigned GUI** - compact dark OpenWatch-launcher-inspired window (dark title bar, sidebar, "
+                     "cards) with a purple accent, custom-drawn rounded buttons/cards/selectable lists, custom title-bar "
+                     "minimize/maximize/close, and sidebar tabs **Play** (offline), **Live Game**, and **Replays**.")
+        notes.append("- **Live Game tab (official/remote OpenWatch servers)** - play on OpenWatch, open Career > Replays "
+                     "in game (Share optional), then in iris open **Live Game** and click **Scan Live Game** "
+                     "(read-only, user-triggered scan of game memory for `r/<matchid>/` rows, replay root URLs such as "
+                     "`http://<server>:13728/`, and the ReplayController source; verifies manifests over HTTP). Select a "
+                     "replay and click **Harvest Replay** for a headless HTTP fetch of the manifest + all chunks, "
+                     "SHA-256 verification, raw-block zstd decode, and assembly of `<match>.prp` + sidecar + meta into "
+                     "`data\\replays`. No background memory scan runs while playing.")
+        notes.append("- **Live Game full-suite injection with risk warnings** - warning-styled **Inject iris Full Suite "
+                     "(Live Game)** opens a modal with the experimental/unsupported warnings (may not work fully, may "
+                     "crash/destabilize the game, may cause false-positive anti-cheat/automated bans or violate server "
+                     "rules; own account/risk); **Inject Anyway** is enabled only after ticking **I understand the risks "
+                     "and accept full responsibility** (Cancel/Esc closes without injecting). Confirmed attempts show a "
+                     "Risk row/note and log `risk=accepted`. Auto-injection remains Play Offline only, never into an "
+                     "already-running game. CLI: `--inject-full-suite [--pid N] [--game PATH] [--overlay PATH] "
+                     "--accept-injection-risk` (refuses without the flag, exit 2 + warnings); `--inject-overlay` remains "
+                     "explicit automation (live use unsupported/risky).")
+        notes.append("- **Replay Manager + metadata** - **Replays** tab split view: exported list (display name, local "
+                     "date, duration, size, partial tag) + details pane with editable **Name** and **Happened (local "
+                     "time)** fields (inline editing, Ctrl+A/C/X/V, Enter/Tab/click-elsewhere/Save Details save, Esc "
+                     "revert, validation), **Save Details**, **Delete Replay** (dark confirm modal; removes `.prp`, "
+                     "`.manifest.json`, `.meta.json` and raw `<match>\\` folder; deleting a partial keeps the complete "
+                     "sibling), **Open Folder**, **Play in Editor**, **Import to Offline Server**. Metadata sidecars "
+                     "`<match>.meta.json` / `<match>.partial.meta.json` (`version`, `match_id`, `name`, `happened_at` "
+                     "UTC, `source`, `duration_s`, optional `map`/`mode`, `updated_utc`), defaults `Replay <id8>`, "
+                     "re-harvest never overwrites existing meta. CLI: `--list-replays [--out DIR] [--json]`, "
+                     "`--set-replay-meta <match> [--out DIR] --name NAME --date DATE [--json]`, "
+                     "`--delete-replay <match> [--out DIR]`.")
+        notes.append("- **Strict live harvest** - live/HTTP harvest requires all chunks; any 404, timeout, hash/size or "
+                     "decode error, incomplete stream, or cancel aborts the harvest, deletes temporary/partial files "
+                     "(including `.partial.prp`), and shows a clear error. It never leaves a partial live export behind. "
+                     "`--harvest-match` / `--harvest-live` are strict.")
+        notes.append("- **Timeouts** - per-request/per-chunk timeout 10 s; overall timeout is adaptive by default "
+                     "(`live_harvest_timeout_s` default `0` = auto: `max(10 s, ceil(total_wire_bytes / 1.5 MiB/s) + 10 s)`: "
+                     "1.35 MB -> 11 s, 30 MB -> 30 s, 128 MiB -> 96 s) or configurable via `live_harvest_timeout_s` / "
+                     "`--timeout SEC` (`--deadline SEC` on `--harvest-match`), since the remote 2 MiB/s download pacer "
+                     "gives a 30 MB replay a 14.5 s pace floor (measured official 1.35 MB harvest 0.81-0.97 s; local "
+                     "loopback 30 MB 0.34 s) and makes a fixed 10 s overall limit too short for large replays.")
+        notes.append("- **New CLI** - `iris.exe --scan-live [--pid N] [--game PATH] [--root URL] [--json]`, "
+                     "`iris.exe --harvest-live [--match ID] [--root URL] [--pid N] [--game PATH] [--out DIR] "
+                     "[--timeout SEC]`, `--harvest-match ... [--deadline S]` (strict), `--list-replays [--out DIR] "
+                     "[--json]`, `--set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]`, "
+                     "`--delete-replay <match> [--out DIR]`, and `--inject-full-suite ... --accept-injection-risk`. "
+                     "Scan is user-triggered only; there is no background memory scan while playing.")
+        notes.append("- **Existing config auto-upgrade** - older/minimal `config.json` files are rewritten in place on "
+                     "load, adding `live_harvest_timeout_s: 0` (auto). Offline selftest runs 64/64 checks (strict "
+                     "harvest, Replay Manager metadata, deletion/partial handling).")
+        notes.append("")
+    elif version.split("-", 1)[0] == "1.0.1":
         notes.append("## What's new in 1.0.1")
         notes.append("")
         notes.append("- **Bundled replay editor overlay** - `overlay\\ow2_overlay.dll` is installed with the "
@@ -736,8 +793,12 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append("- No Python, Go, Git, Visual Studio, or separate OpenWatch download/build is needed to run it.")
     notes.append("- Run the installer, launch **iris**, click **Play Offline**. On first use it prepares "
                  "the OpenWatch data cache/collision from your game install (a few minutes, ~1 GB, one-time), then starts the game.")
-    notes.append("- **Capture Replay** grabs streamed replays from another running OpenWatch server; **Import to Offline Server** "
-                 "adds `.prp` files to Career -> Replays. **Harvest Local Replays** exports finished local OpenWatch replays "
+    notes.append("- **Play Offline** plays offline; **Live Game** scans a running official/remote OpenWatch session and "
+                 "harvests its replays over HTTP (**Scan Live Game** -> select replay -> **Harvest Replay**), or opens "
+                 "the risk-warning modal for manual live injection (**Inject iris Full Suite (Live Game)**; experimental "
+                 "and risky - use on your own account at your own risk). **Replays** is the Replay Manager (rename/date "
+                 "details, delete with confirmation, local harvest, capture); **Import to Offline Server** adds `.prp` "
+                 "files to Career -> Replays. **Harvest Local Replays** exports finished local OpenWatch replays "
                  "headlessly without opening the game.")
     notes.append("- The portable zip is an alternative if you do not want an installer (unzip anywhere and run `iris.exe`).")
     notes.append("- Building from source requires the repo plus Visual Studio 2022 C++ Build Tools, Python 3.12+, "
@@ -788,8 +849,10 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
         notes.append("- `openwatch\\addons\\` - OpenWatch addons.")
     if "overlay/ow2_overlay.dll" in fset:
         notes.append("- `overlay\\ow2_overlay.dll` - bundled replay editor overlay (camera/replay editor controls; "
-                     "press **Insert** in game to toggle the menu; auto-injected after **Play Offline** or with "
-                     "`--inject-overlay`). Third-party notices: `overlay\\NOTICE.txt` (Dear ImGui MIT, MinHook BSD-2).")
+                     "press **Insert** in game to toggle the menu; auto-injected only after **Play Offline**; manual "
+                     "live-game injection uses the Live Game risk-warning modal or `--inject-full-suite ... "
+                     "--accept-injection-risk` / explicit `--inject-overlay`). Third-party notices: `overlay\\NOTICE.txt` "
+                     "(Dear ImGui MIT, MinHook BSD-2).")
     lic = [n for n in ("openwatch/LICENSE", "openwatch/NOTICE", "openwatch/CREDITS.md") if n in fset]
     if any(f.startswith("openwatch/LICENSES/") for f in files):
         lic.append("openwatch/LICENSES/")

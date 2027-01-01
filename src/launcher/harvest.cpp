@@ -8,6 +8,7 @@
 #include "import.h"
 #include "json.h"
 #include "prp.h"
+#include "replaymeta.h"
 #include "sha256.h"
 #include "util.h"
 
@@ -290,6 +291,8 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             }
         }
 
+        // Initialize <match>.meta.json when missing (keeps existing user-edited metadata).
+        ensure_replay_meta(out_dir, utf8_to_wide(item.dest_file));
         if (item.status == "exported")
             ++sum.exported;
         else if (item.status == "updated")

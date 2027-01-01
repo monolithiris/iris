@@ -21,7 +21,7 @@
 namespace ct {
 
 constexpr const wchar_t* kToolName = L"iris";
-constexpr const wchar_t* kToolVersion = L"1.0.1";
+constexpr const wchar_t* kToolVersion = L"1.1.0";
 // Default candidate kept only to migrate older config.json files; detection is generic.
 constexpr const wchar_t* kDefaultGamePath = L"C:\\Overwatch\\_retail_\\mygame.exe";
 constexpr const wchar_t* kDefaultAccount = L"Player";
@@ -55,6 +55,9 @@ struct Config {
     int http_timeout_s = 15;
     int http_retries = 3;
     double http_retry_delay_s = 1.0;
+    // Strict harvest overall deadline override in seconds; 0 = auto
+    // (max(10 s, ceil(total_wire_bytes / 1.5 MiB/s) + 10 s)).
+    double live_harvest_timeout_s = 0.0;
     std::wstring repo_dir;           // source/build repo (absolute)
     std::wstring openwatch_exe;      // empty = auto: repo vendor build, else <base>\openwatch\openwatch.exe
     std::wstring openwatch_dir;      // empty = folder of the resolved openwatch_exe

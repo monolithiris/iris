@@ -20,7 +20,9 @@
 #include "capture.h"
 #include "http.h"
 #include "json.h"
+#include "live.h"
 #include "prp.h"
+#include "replaymeta.h"
 #include "selftest.h"
 #include "sha256.h"
 #include "util.h"
@@ -79,6 +81,42 @@ int count_files(const std::wstring& dir, const wchar_t* pattern) {
     return n;
 }
 
+int count_dirs(const std::wstring& dir, const wchar_t* pattern) {
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(join_path(dir, pattern).c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int n = 0;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ++n;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+
+std::string make_test_manifest(const std::string& first16, const std::string& second16,
+                               const std::vector<std::string>& wires) {
+    unsigned a_hi = 0, a_lo = 0, b_hi = 0, b_lo = 0;
+    sscanf_s(first16.c_str(), "%8x%8x", &a_hi, &a_lo);
+    sscanf_s(second16.c_str(), "%8x%8x", &b_hi, &b_lo);
+    std::string m =
+        "{\"version\":1,\"epoch\":1,\"final\":true,\"paused\":false,\"desc_hi\":0,\"desc_lo\":0,\"header\":{"
+        "\"magic\":158364272,\"build\":104319,\"map\":91,\"mode\":20,\"param\":0,\"flags\":0,\"tickMS\":16,"
+        "\"stepMS\":1000,\"team0_color\":0,\"team1_color\":0,\"instance_id\":{\"seq_hi\":" +
+        std::to_string(a_hi) + ",\"seq_lo\":" + std::to_string(a_lo) + ",\"src_hi\":" + std::to_string(b_hi) +
+        ",\"src_lo\":" + std::to_string(b_lo) + "}},\"channels\":[{\"channel\":1,\"chunks\":[";
+    uint64_t offset = 0;
+    for (size_t i = 0; i < wires.size(); ++i) {
+        if (i) m += ",";
+        const std::string& w = wires[i];
+        m += "{\"offset\":" + std::to_string(offset) + ",\"time\":" + std::to_string(i * 0.5) +
+             ",\"end\":" + std::to_string((i + 1) * 0.5) + ",\"size\":" + std::to_string(w.size()) + ",\"hash\":\"" +
+             sha256_hex(w) + "\",\"keyframes\":[]}";
+        offset += 16384;
+    }
+    m += "]}]}";
+    return m;
+}
+
 // Minimal loopback fixture server mirroring replay_archiver.py's selftest server:
 //   GET /r/<match>/manifest.json -> 200 manifest
 //   GET /r/<match>/<hash>        -> fail_once_hash first request 503, then 200 wire; unknown 404
@@ -90,6 +128,8 @@ struct LoopbackServer {
     std::string match;
     std::map<std::string, std::string> wires;
     std::string fail_once_hash;
+    std::string delay_hash;  // optional: sleep delay_ms before answering this chunk name
+    int delay_ms = 0;
     std::map<std::string, int> counts;
     std::mutex mu;
     int port = 0;
@@ -205,6 +245,7 @@ struct LoopbackServer {
                 }
             }
         }
+        if (delay_ms > 0 && !delay_hash.empty() && path == "/r/" + match + "/" + delay_hash) Sleep((DWORD)delay_ms);
         char hdr[256];
         const char* reason = code == 200 ? "OK" : (code == 503 ? "Service Unavailable" : "Not Found");
         _snprintf_s(hdr, sizeof(hdr), _TRUNCATE,
@@ -612,6 +653,446 @@ int run_selftest(const std::wstring& fixture_dir) {
               sha_ok ? sha256_hex(pdata) : std::string("sha mismatch"));
         if (s2ok) s2.stop_server();
         remove_tree(t2);
+    }
+
+    // ---- Strict harvest (live): all-or-nothing, atomic replace, cleanup on every failure
+    {
+        std::string d0 = rec(1, true, "AAAA", 0.0f) + rec(2, false, "BB", 0.5f);
+        std::string d1 = rec(3, false, "CCC", 0.5f);
+        std::string d2 = rec(4, false, "DDDD", 0.5f);
+        std::string w0 = zstd_raw_encode((const uint8_t*)d0.data(), d0.size());
+        std::string w1 = zstd_raw_encode((const uint8_t*)d1.data(), d1.size());
+        std::string w2 = zstd_raw_encode((const uint8_t*)d2.data(), d2.size());
+        std::string h0 = sha256_hex(w0), h1 = sha256_hex(w1), h2 = sha256_hex(w2);
+        const std::string M1 = "0000000000000001-0000000000000002";
+        const std::string M2 = "0000000000000011-0000000000000012";
+        const std::string M3 = "0000000000000021-0000000000000022";
+        const std::string M4 = "0000000000000031-0000000000000032";
+        const std::string M5 = "0000000000000041-0000000000000042";
+        auto first16 = [](const std::string& m) { return m.substr(0, 16); };
+        auto second16 = [](const std::string& m) { return m.substr(17, 16); };
+        std::string man1 = make_test_manifest(first16(M1), second16(M1), {w0, w1});
+        std::string man2 = make_test_manifest(first16(M2), second16(M2), {w0, w1, w2});
+        std::string man3 = make_test_manifest(first16(M3), second16(M3), {w0, w1});
+        std::string man4 = make_test_manifest(first16(M4), second16(M4), {w0, w1, w2});
+        std::string man5 = make_test_manifest(first16(M5), second16(M5), {w0, w1, w2});
+
+        // Manifest summary helper
+        ManifestInfo mi_ok = parse_manifest_info(man2, M2);
+        ManifestInfo mi_bad = parse_manifest_info(man2, M1);
+        check("strict: manifest summary (chunks/wire bytes/duration) + match id mismatch rejected",
+              mi_ok.ok && mi_ok.match_id == M2 && mi_ok.chunks == 3 && mi_ok.wire_bytes == w0.size() + w1.size() + w2.size() &&
+                  std::fabs(mi_ok.duration_s - 1.5) < 1e-9 && !mi_bad.ok,
+              mi_bad.error);
+
+        // Automatic deadline formula
+        check("strict: auto deadline max(10, ceil(wire/1.5MiB)+10)",
+              auto_harvest_deadline_s(1351472) == 11.0 && auto_harvest_deadline_s(30ull * 1048576ull) == 30.0 &&
+                  auto_harvest_deadline_s(0) == 10.0,
+              fmt("1.35MB=%.0f 30MB=%.0f 0=%.0f", auto_harvest_deadline_s(1351472),
+                  auto_harvest_deadline_s(30ull * 1048576ull), auto_harvest_deadline_s(0)));
+
+        // Memory hint extraction
+        {
+            std::string blob = std::string("junk r/07723ea2154c13f8-0603c9885ed21694/ mid "
+                                           "r/07723ea2154c13f8-0603c9885ed21694/manifest.json "
+                                           "http://132.145.201.135:13728/ x https://proxy.example:8443/base "
+                                           "\"http://10.0.0.5:23728/\" r/zzzz r/07723ea2154c13f8-0603c9885ed2169X/ "
+                                           "http://nope/ http://host:0/");
+            MemoryHints h;
+            extract_live_hints(blob.data(), blob.size(), h);
+            bool match_ok = h.matches.size() == 1 && h.matches[0].first == "07723ea2154c13f8-0603c9885ed21694" &&
+                            h.matches[0].second == 2;
+            bool mref_ok = h.manifest_refs.size() == 1 &&
+                           h.manifest_refs[0].first == "07723ea2154c13f8-0603c9885ed21694" && h.manifest_refs[0].second == 1;
+            bool roots_ok = h.roots.size() == 3 && h.roots[0].first == "http://132.145.201.135:13728/" &&
+                            h.roots[1].first == "https://proxy.example:8443/" &&
+                            h.roots[2].first == "http://10.0.0.5:23728/";
+            check("strict: memory hint extraction finds r/<id>/ + manifest ref + http(s) roots only",
+                  match_ok && mref_ok && roots_ok,
+                  fmt("matches=%zu refs=%zu roots=%zu", h.matches.size(), h.manifest_refs.size(), h.roots.size()));
+        }
+
+        std::wstring base_tmp = join_path(temp_dir(), L"iris_selftest_strict_" +
+                                                         std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(base_tmp);
+        ensure_dir(base_tmp);
+
+        // A. Success + atomic replace of a prior complete export
+        {
+            LoopbackServer s;
+            s.manifest_bytes = man1;
+            s.match = M1;
+            s.wires[h0] = w0;
+            s.wires[h1] = w1;
+            std::string serr;
+            bool sok = s.start(serr);
+            std::wstring t3 = join_path(base_tmp, L"ok");
+            ensure_dir(t3);
+            StrictHarvestInput hi;
+            hi.match_id = M1;
+            hi.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";
+            hi.out_dir = t3;
+            hi.chunk_timeout_s = 5;
+            hi.retries = 2;
+            hi.retry_delay_s = 0.05;
+            StrictHarvestResult r1 = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            std::wstring prp = join_path(t3, utf8_to_wide(M1) + L".prp");
+            std::wstring sc = join_path(t3, utf8_to_wide(M1) + L".manifest.json");
+            std::wstring partial = join_path(t3, utf8_to_wide(M1) + L".partial.prp");
+            std::wstring meta1 = join_path(t3, utf8_to_wide(M1) + L".meta.json");
+            std::string prp_bytes, sc_raw, psha1, meta_raw;
+            bool have1 = read_file(prp, prp_bytes) && sha256_hex(prp_bytes) == r1.prp_sha256;
+            bool sc1 = read_file(sc, sc_raw) && sc_raw.find("\"complete\": true") != std::string::npos &&
+                       sc_raw.find("\"strict\": true") != std::string::npos;
+            bool meta1_ok = read_file(meta1, meta_raw) && meta_raw.find("\"source\": \"http\"") != std::string::npos &&
+                            meta_raw.find("\"name\": \"Replay 00000000\"") != std::string::npos &&
+                            meta_raw.find("\"map\": 91") != std::string::npos;
+            check("strict: complete harvest 2/2 -> <match>.prp + sidecar + meta only, no partial/temp leftovers",
+                  sok && r1.ok && r1.complete && r1.decoded_chunks == 2 && r1.total_chunks == 2 && have1 && sc1 && meta1_ok &&
+                      !file_exists(partial) && count_files(t3, L"*") == 3 && count_dirs(t3, L".iris-harvest-*") == 0 &&
+                      r1.prp_file == M1 + ".prp" && std::fabs(r1.deadline_s - 11.0) < 1e-9,
+                  r1.ok ? fmt("size=%zu elapsed=%.2f", r1.prp_size, r1.elapsed_s) : r1.error);
+            psha1 = r1.prp_sha256;
+            // stale partial + user-edited meta + second run replaces complete export atomically (meta preserved)
+            {
+                std::string werr;
+                write_file_atomic(partial, "stale-partial", 13, &werr);
+                ExportFile ef;
+                ef.name = utf8_to_wide(M1) + L".prp";
+                ef.full_path = prp;
+                ef.size = prp_bytes.size();
+                ef.mtime = file_mtime_unix(prp);
+                ReplayMeta mm;
+                std::string merr;
+                bool mok = load_replay_meta(t3, ef, mm, true, &merr);
+                mm.display_name = L"User Named Match";
+                mm.updated_utc = now_iso();
+                mok = mok && save_replay_meta(mm, &merr);
+                (void)mok;
+            }
+            StrictHarvestResult r2 = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            std::string prp_bytes2, meta_after;
+            bool have2 = read_file(prp, prp_bytes2) && sha256_hex(prp_bytes2) == psha1;
+            bool meta_kept = read_file(meta1, meta_after) && meta_after.find("\"name\": \"User Named Match\"") != std::string::npos;
+            check("strict: re-harvest atomically replaces prior export, removes stale .partial.prp, keeps edited meta",
+                  r2.ok && r2.complete && r2.replaced_existing && have2 && meta_kept && !file_exists(partial) &&
+                      count_files(t3, L"*") == 3 && count_dirs(t3, L".iris-harvest-*") == 0,
+                  r2.ok ? fmt("replaced=%d meta_kept=%d", (int)r2.replaced_existing, (int)meta_kept) : r2.error);
+            // failure with existing complete export + stale partial: complete export is preserved, partial removed
+            if (sok) s.stop_server();
+            {
+                std::string werr;
+                write_file_atomic(partial, "stale-partial", 13, &werr);
+            }
+            StrictHarvestInput hf = hi;
+            hf.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";  // server stopped -> connection refused
+            hf.retries = 1;
+            hf.chunk_timeout_s = 1;
+            StrictHarvestResult rf = harvest_replay_strict(hf);
+            std::string after;
+            bool prior_intact = read_file(prp, after) && sha256_hex(after) == psha1 && file_exists(sc);
+            check("strict: failed harvest preserves prior complete export, removes stale .partial.prp, clean error",
+                  !rf.ok && !rf.complete && !rf.error.empty() &&
+                      rf.error.find("partial output removed") != std::string::npos && prior_intact &&
+                      !file_exists(partial) && count_dirs(t3, L".iris-harvest-*") == 0,
+                  rf.error);
+        }
+
+        // B. Missing chunk (404): prior incomplete files removed, no outputs left
+        {
+            LoopbackServer s;
+            s.manifest_bytes = man2;
+            s.match = M2;
+            s.wires[h0] = w0;  // h1 missing -> 404
+            s.wires[h2] = w2;
+            std::string serr;
+            bool sok = s.start(serr);
+            std::wstring t4 = join_path(base_tmp, L"missing");
+            ensure_dir(t4);
+            {
+                std::string werr;
+                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".prp"), "garbage-incomplete", 18, &werr);
+                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".manifest.json"), "{\"complete\":false}", 17,
+                                  &werr);
+                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".partial.prp"), "stale", 5, &werr);
+            }
+            StrictHarvestInput hi;
+            hi.match_id = M2;
+            hi.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";
+            hi.out_dir = t4;
+            hi.chunk_timeout_s = 5;
+            hi.retries = 1;
+            StrictHarvestResult r = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            check("strict: missing chunk 404 -> incomplete replay (1/3 chunks), error, zero artifacts (prior incomplete removed)",
+                  !r.ok && r.decoded_chunks == 1 && r.total_chunks == 3 &&
+                      r.error.find("incomplete replay (1/3 chunks)") != std::string::npos &&
+                      r.error.find("chunk 1/3: HTTP 404") != std::string::npos &&
+                      r.error.find("partial output removed") != std::string::npos &&
+                      count_files(t4, L"*") == 0 && count_dirs(t4, L".iris-harvest-*") == 0,
+                  r.error);
+            if (sok) s.stop_server();
+        }
+
+        // C. Hash mismatch
+        {
+            std::string badw0 = w0;
+            badw0[badw0.size() / 2] ^= 0x5A;
+            LoopbackServer s;
+            s.manifest_bytes = man3;
+            s.match = M3;
+            s.wires[h0] = badw0;  // same size as manifest says, wrong sha
+            s.wires[h1] = w1;
+            std::string serr;
+            bool sok = s.start(serr);
+            std::wstring t5 = join_path(base_tmp, L"hash");
+            ensure_dir(t5);
+            StrictHarvestInput hi;
+            hi.match_id = M3;
+            hi.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";
+            hi.out_dir = t5;
+            hi.chunk_timeout_s = 5;
+            hi.retries = 1;
+            StrictHarvestResult r = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            check("strict: chunk sha256 mismatch -> fails with zero artifacts",
+                  !r.ok && r.decoded_chunks == 0 && r.total_chunks == 2 &&
+                      r.error.find("sha256 mismatch") != std::string::npos &&
+                      r.error.find("partial output removed") != std::string::npos &&
+                      count_files(t5, L"*") == 0 && count_dirs(t5, L".iris-harvest-*") == 0,
+                  r.error);
+            if (sok) s.stop_server();
+        }
+
+        // D. Cancellation mid-harvest
+        {
+            LoopbackServer s;
+            s.manifest_bytes = man4;
+            s.match = M4;
+            s.wires[h0] = w0;
+            s.wires[h1] = w1;
+            s.wires[h2] = w2;
+            s.delay_hash = h1;
+            s.delay_ms = 600;
+            std::string serr;
+            bool sok = s.start(serr);
+            std::wstring t6 = join_path(base_tmp, L"cancel");
+            ensure_dir(t6);
+            std::atomic<bool> cancel{false};
+            std::thread killer([&cancel]() {
+                Sleep(200);
+                cancel.store(true);
+            });
+            StrictHarvestInput hi;
+            hi.match_id = M4;
+            hi.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";
+            hi.out_dir = t6;
+            hi.chunk_timeout_s = 10;
+            hi.retries = 1;
+            hi.cancel = &cancel;
+            StrictHarvestResult r = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            killer.join();
+            check("strict: cancel mid-harvest -> cancelled=true, error, zero artifacts",
+                  !r.ok && r.cancelled && r.error.find("cancelled") != std::string::npos &&
+                      r.error.find("partial output removed") != std::string::npos && count_files(t6, L"*") == 0 &&
+                      count_dirs(t6, L".iris-harvest-*") == 0 && r.elapsed_s >= 0.1 && r.decoded_chunks >= 1 && r.decoded_chunks < 3,
+                  r.error + fmt(" (decoded=%zu/3 elapsed=%.2f)", r.decoded_chunks, r.elapsed_s));
+            if (sok) s.stop_server();
+        }
+
+        // E. Overall deadline override
+        {
+            LoopbackServer s;
+            s.manifest_bytes = man5;
+            s.match = M5;
+            s.wires[h0] = w0;
+            s.wires[h1] = w1;
+            s.wires[h2] = w2;
+            s.delay_hash = h1;
+            s.delay_ms = 1600;
+            std::string serr;
+            bool sok = s.start(serr);
+            std::wstring t7 = join_path(base_tmp, L"deadline");
+            ensure_dir(t7);
+            StrictHarvestInput hi;
+            hi.match_id = M5;
+            hi.root = L"http://127.0.0.1:" + std::to_wstring(s.port) + L"/";
+            hi.out_dir = t7;
+            hi.chunk_timeout_s = 10;
+            hi.retries = 1;
+            hi.overall_timeout_s = 0.8;
+            StrictHarvestResult r = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
+            check("strict: overall deadline override bounds stalled chunk -> fails in time, zero artifacts",
+                  !r.ok && r.deadline_s == 0.8 && r.error.find("overall deadline exceeded (0.8 s)") != std::string::npos &&
+                      r.error.find("partial output removed") != std::string::npos && r.elapsed_s < 1.6 &&
+                      count_files(t7, L"*") == 0 && count_dirs(t7, L".iris-harvest-*") == 0,
+                  r.error + fmt(" (elapsed=%.2f)", r.elapsed_s));
+            if (sok) s.stop_server();
+        }
+
+        remove_tree(base_tmp);
+        check("strict: temp dirs cleaned", !dir_exists(base_tmp), wide_to_utf8(base_tmp));
+    }
+
+    // ---- Replay Manager metadata (<match>.meta.json)
+    {
+        std::wstring tmeta = join_path(temp_dir(), L"iris_selftest_meta_" +
+                                                      std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(tmeta);
+        ensure_dir(tmeta);
+        const std::string A = "4e6be95aad8b8d32-5babd045b03577aa";
+        const std::string B = "1111222233334444-5555666677778888";
+        const std::string C = "aaaabbbbccccdddd-eeeeddddccccbbbb";
+        std::string werr;
+        auto write_str = [&](const std::wstring& p, const std::string& s) { write_file_atomic(p, s.data(), s.size(), &werr); };
+        auto find_entry = [](const std::vector<ReplayEntry>& v, const std::string& mid) -> const ReplayEntry* {
+            for (const auto& e : v)
+                if (e.meta.match_id == mid) return &e;
+            return nullptr;
+        };
+
+        // A: local-store harvest sidecar (start with fractional seconds, end, seconds)
+        write_str(join_path(tmeta, utf8_to_wide(A) + L".prp"), "PRPDATA-A");
+        write_str(join_path(tmeta, utf8_to_wide(A) + L".manifest.json"),
+                  "{\"schema\":1,\"source\":\"local-store\",\"generated\":\"2026-12-31T20:53:14+05:00\","
+                  "\"start\":\"2027-01-01T01:07:40.6910109Z\",\"end\":\"2027-01-01T01:13:39.6350109Z\","
+                  "\"seconds\":358.944}");
+        auto entries = list_replay_entries(tmeta, true);
+        const ReplayEntry* ea = find_entry(entries, A);
+        int64_t exp_start = 0;
+        {
+            std::string derr;
+            parse_datetime_to_epoch(L"2027-01-01T01:07:40Z", false, exp_start, derr);
+        }
+        bool metaA_exists = file_exists(join_path(tmeta, utf8_to_wide(A) + L".meta.json"));
+        check("meta: local-store sidecar -> lazy <match>.meta.json (name Replay <id8>, happened_at=start UTC, source, seconds)",
+              ea && ea->meta.has_meta_file && metaA_exists && ea->meta.display_name == L"Replay 4e6be95a" &&
+                  ea->meta.happened_at == L"2027-01-01T01:07:40Z" && ea->meta.happened_epoch == exp_start &&
+                  ea->meta.source == "local-store" && std::fabs(ea->meta.duration_s - 358.944) < 1e-6 &&
+                  ea->meta.match_id == A,
+              ea ? (wide_to_utf8(ea->meta.display_name) + " " + wide_to_utf8(ea->meta.happened_at) + " " + ea->meta.source)
+                 : std::string("missing"));
+
+        // Rename + edit happened date (local input -> UTC ISO), reload, and ensure_replay_meta must not clobber it
+        bool saved_ok = false;
+        if (ea) {
+            ExportFile ef = ea->file;
+            ReplayMeta mm = ea->meta;
+            mm.display_name = L"Ranked — Ω Match";
+            std::wstring iso;
+            std::string derr;
+            bool norm_ok = normalize_local_datetime_input(L"2027-01-02 03:04", iso, derr);
+            std::string serr;
+            mm.happened_at = iso;
+            mm.updated_utc = now_iso();
+            saved_ok = norm_ok && save_replay_meta(mm, &serr);
+            ensure_replay_meta(tmeta, ef.name);
+        }
+        auto entries2 = list_replay_entries(tmeta, true);
+        const ReplayEntry* ea2 = find_entry(entries2, A);
+        std::wstring exp_iso;
+        {
+            std::string derr;
+            normalize_local_datetime_input(L"2027-01-02 03:04", exp_iso, derr);
+        }
+        check("meta: rename + local date edit saved atomically, reloaded, and preserved by ensure_replay_meta",
+              saved_ok && ea2 && ea2->meta.display_name == L"Ranked — Ω Match" && !exp_iso.empty() &&
+                  ea2->meta.happened_at == exp_iso &&
+                  local_display_from_iso(ea2->meta.happened_at) == L"2027-01-02 03:04",
+              ea2 ? (wide_to_utf8(ea2->meta.display_name) + " " + wide_to_utf8(ea2->meta.happened_at) + " local=" +
+                     wide_to_utf8(local_display_from_iso(ea2->meta.happened_at)))
+                  : std::string("missing"));
+
+        // Date parsing / validation
+        {
+            std::wstring iso1, iso2, iso3;
+            std::string e1, e2, e3, e4, e5;
+            bool ok1 = normalize_local_datetime_input(L"2027-01-01T10:00+02:00", iso1, e1) && iso1 == L"2027-01-01T08:00:00Z";
+            bool ok2 = normalize_local_datetime_input(L"2027-01-01", iso2, e2) && local_display_from_iso(iso2) == L"2027-01-01 00:00";
+            bool ok3 = normalize_local_datetime_input(L"2027-01-03T04:05:06Z", iso3, e3) && iso3 == L"2027-01-03T04:05:06Z";
+            bool bad1 = !normalize_local_datetime_input(L"2027-02-30 10:00", iso1, e4) && !e4.empty();
+            bool bad2 = !normalize_local_datetime_input(L"garbage", iso1, e5) && !e5.empty();
+            check("meta: date input validation (offset->UTC, local midnight, Z passthrough, rejects Feb 30/garbage)",
+                  ok1 && ok2 && ok3 && bad1 && bad2, fmt("ok=%d%d%d bad=%d%d", (int)ok1, (int)ok2, (int)ok3, (int)bad1, (int)bad2));
+        }
+
+        // B: strict HTTP harvest sidecar (embedded manifest map/mode, capture.strict, duration_total_s)
+        write_str(join_path(tmeta, utf8_to_wide(B) + L".prp"), "PRPDATA-B");
+        write_str(join_path(tmeta, utf8_to_wide(B) + L".manifest.json"),
+                  "{\"schema\":1,\"tool\":\"iris 1.1.0\",\"generated\":\"2026-12-31T21:10:00+05:00\","
+                  "\"manifest_source\":\"http\",\"complete\":true,\"state\":\"complete\",\"manifest\":{\"version\":1,"
+                  "\"header\":{\"magic\":158364272,\"build\":104319,\"map\":91,\"mode\":20,\"instance_id\":{\"seq_hi\":0,"
+                  "\"seq_lo\":0,\"src_hi\":0,\"src_lo\":0}},\"channels\":[{\"channel\":1,\"chunks\":[{\"offset\":0,"
+                  "\"time\":0.0,\"end\":77.28,\"size\":100,\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  "aaaaaaaaaaaaaaaa\",\"keyframes\":[]}]}]},\"capture\":{\"strict\":true,\"duration_total_s\":77.28}}");
+        // C: bare .prp without sidecar/meta -> defaults from file mtime
+        write_str(join_path(tmeta, utf8_to_wide(C) + L".prp"), "PRPDATA-C");
+        auto entries3 = list_replay_entries(tmeta, true);
+        const ReplayEntry* eb = find_entry(entries3, B);
+        const ReplayEntry* ec = find_entry(entries3, C);
+        double cmtime = file_mtime_unix(join_path(tmeta, utf8_to_wide(C) + L".prp"));
+        check("meta: strict HTTP sidecar defaults (source http, generated-time happened_at, duration, map/mode)",
+              eb && eb->meta.has_meta_file && eb->meta.source == "http" && eb->meta.happened_at == L"2026-12-31T16:10:00Z" &&
+                  std::fabs(eb->meta.duration_s - 77.28) < 1e-6 && eb->meta.has_map && eb->meta.map == 91 &&
+                  eb->meta.has_mode && eb->meta.mode == 20 && eb->meta.display_name == L"Replay 11112222",
+              eb ? (wide_to_utf8(eb->meta.happened_at) + " " + eb->meta.source + " " + fmt("%.2f", eb->meta.duration_s))
+                 : std::string("missing"));
+        check("meta: bare export defaults (Replay <id8>, unknown source, happened_at from file mtime UTC, meta written)",
+              ec && ec->meta.has_meta_file && ec->meta.source == "unknown" && ec->meta.display_name == L"Replay aaaabbbb" &&
+                  std::fabs((double)ec->meta.happened_epoch - cmtime) <= 3.0 && !ec->meta.happened_at.empty() &&
+                  ec->meta.happened_epoch > 0 && file_exists(join_path(tmeta, utf8_to_wide(C) + L".meta.json")),
+              ec ? (wide_to_utf8(ec->meta.display_name) + " " + wide_to_utf8(ec->meta.happened_at)) : std::string("missing"));
+        auto skey = [](const ReplayEntry& e) -> int64_t {
+            return e.meta.happened_epoch > 0 ? e.meta.happened_epoch : (int64_t)e.meta.mtime;
+        };
+        check("meta: listing sorted by happened_at desc (edited A first)",
+              entries3.size() == 3 && entries3[0].meta.match_id == A && skey(entries3[0]) >= skey(entries3[1]) &&
+                  skey(entries3[1]) >= skey(entries3[2]),
+              entries3.size() == 3 ? (entries3[0].meta.match_id.substr(0, 8) + " >= " + entries3[1].meta.match_id.substr(0, 8) +
+                                      " >= " + entries3[2].meta.match_id.substr(0, 8))
+                                   : std::string("count!=3"));
+
+        // Delete: complete removes .prp + sidecars + meta + raw folder; partial removes only partial + partial meta
+        const std::string D = "9999000011112222-3333444455556666";
+        std::wstring dp = join_path(tmeta, utf8_to_wide(D) + L".prp");
+        std::wstring dm = join_path(tmeta, utf8_to_wide(D) + L".manifest.json");
+        std::wstring dmeta = join_path(tmeta, utf8_to_wide(D) + L".meta.json");
+        std::wstring rawdir = join_path(join_path(tmeta, utf8_to_wide(D)), L"wire");
+        ensure_dir(rawdir);
+        write_str(dp, "PRPDATA-D");
+        write_str(dm, "{\"schema\":1}");
+        write_str(join_path(rawdir, L"x.zst"), "raw");
+        ExportFile edf;
+        edf.name = utf8_to_wide(D) + L".prp";
+        edf.full_path = dp;
+        edf.size = 9;
+        edf.mtime = file_mtime_unix(dp);
+        ReplayMeta dmta;
+        load_replay_meta(tmeta, edf, dmta, true, nullptr);
+        std::string del_err;
+        bool del_ok = delete_replay_entry(tmeta, edf, &del_err);
+        bool complete_gone = !file_exists(dp) && !file_exists(dm) && !file_exists(dmeta) &&
+                             !dir_exists(join_path(tmeta, utf8_to_wide(D)));
+        // partial of B
+        std::wstring bpart = utf8_to_wide(B) + L".partial.prp";
+        write_str(join_path(tmeta, bpart), "PRPDATA-B-PARTIAL");
+        ensure_replay_meta(tmeta, bpart);
+        std::wstring bpartmeta = join_path(tmeta, utf8_to_wide(B) + L".partial.meta.json");
+        ExportFile epf;
+        epf.name = bpart;
+        epf.full_path = join_path(tmeta, bpart);
+        epf.partial = true;
+        epf.size = 18;
+        epf.mtime = file_mtime_unix(epf.full_path);
+        bool part_del = delete_replay_entry(tmeta, epf, &del_err);
+        bool part_gone = !file_exists(epf.full_path) && !file_exists(bpartmeta);
+        bool complete_kept = file_exists(join_path(tmeta, utf8_to_wide(B) + L".prp")) &&
+                             file_exists(join_path(tmeta, utf8_to_wide(B) + L".manifest.json")) &&
+                             file_exists(join_path(tmeta, utf8_to_wide(B) + L".meta.json"));
+        check("meta: delete complete removes .prp/sidecars/meta/raw folder; delete partial leaves complete export intact",
+              del_ok && complete_gone && part_del && part_gone && complete_kept,
+              del_err.empty() ? "ok" : del_err);
+        remove_tree(tmeta);
+        check("meta: temp dir cleaned", !dir_exists(tmeta), wide_to_utf8(tmeta));
     }
 
     size_t passed = 0;

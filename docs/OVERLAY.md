@@ -1,6 +1,6 @@
 # Replay Editor Overlay (`overlay\ow2_overlay.dll`)
 
-iris 1.0.1 bundles the native camera/replay editor overlay as
+iris 1.1.0 bundles the native camera/replay editor overlay as
 `overlay\ow2_overlay.dll`. It is copied byte-for-byte from the prebuilt OW2 camera
 editor overlay, shipped in the installer/portable zip, and installed next to the
 launcher. No overlay build step is required for a iris release.
@@ -21,7 +21,9 @@ launcher. No overlay build step is required for a iris release.
 
 ## Injection
 
-Automatic after **Play Offline** (default):
+Automatic after **Play Offline** (default; **only** into the game launched by Play
+Offline — the launcher never auto-injects into an already-running game or a live/official
+session):
 
 | Config key | Default | Meaning |
 | --- | --- | --- |
@@ -29,20 +31,64 @@ Automatic after **Play Offline** (default):
 | `overlay_dll` | `overlay\ow2_overlay.dll` | Overlay DLL path; relative paths resolve against `<base>`, then the exe folder, then the repo. |
 | `overlay_wait_ms` | `60000` | How long Play Offline waits for the game process to appear before giving up (1000..600000 ms). |
 
-Manual CLI injection (works with a game started by any launcher/server):
+### Live-game injection warning (experimental / unsupported)
+
+**Injecting into a live OpenWatch / official server session is experimental and
+unsupported. It may not work fully, may crash, freeze or destabilize the game (losing the
+match in progress or unsaved progress), and may trigger false-positive anti-cheat
+detections, automated bans, or violate server rules. Only proceed on your own account and
+at your own risk. Prefer Play Offline or a private test environment.**
+
+### Manual injection into an already-running game (GUI)
+
+Open the **Live Game** tab and click the warning-styled
+**Inject iris Full Suite (Live Game)** button. It never injects immediately; it opens a
+warning modal with:
+
+- heading `LIVE GAME INJECTION — USE AT YOUR OWN RISK` and target line
+  (`<game> · PID n · injects overlay\ow2_overlay.dll (+ MSVC runtime preload)`);
+- the risk bullets above (experimental/unsupported, crash/destabilize/lose progress,
+  false-positive anti-cheat/automated bans/server rules, own account/risk);
+- `You accept full responsibility for any consequences.` and a required checkbox
+  **I understand the risks and accept full responsibility**;
+- **Inject Anyway** (danger-styled, enabled only when the checkbox is ticked) and
+  **Cancel**; Esc also closes the modal without injecting.
+
+After confirming, injection runs on a background thread; the Live Game tab shows
+`Injecting iris Full Suite…`, then the result in the Overlay status row (plus a persistent
+**Risk** row/note: "Live injection used — experimental, unsupported; you accepted full
+responsibility."). Every confirmed attempt is logged to `logs\overlay-inject.log` with
+`risk=accepted` (`full-suite live inject requested ... risk=accepted`, then
+`full-suite live ok|failed ... risk=accepted`; a missing DLL logs
+`full-suite live skip ... risk=accepted`).
+
+### CLI injection
+
+`--inject-overlay` remains explicit automation for scripted use (live use is
+unsupported/risky; the help text warns):
 
 ```powershell
 iris.exe --inject-overlay [--pid N] [--game PATH] [--overlay PATH]
 ```
 
+Full-suite live injection requires the explicit risk acknowledgment flag:
+
+```powershell
+iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-injection-risk
+```
+
+- Without `--accept-injection-risk` (alias accepted: `--i-understand-risk`),
+  `--inject-full-suite` prints the warning text and **refuses** (exit 2, nothing injected).
+- With the flag it prints a warning, logs `full-suite cli requested ... risk=accepted`,
+  injects, and logs `full-suite cli pid=... dll=... ok=... risk=accepted` (plus the risk
+  note output on success).
 - `--pid N` targets a specific game PID; otherwise the resolved game executable
-  (`--game PATH` or `game_path`) is located; if it is not running the command fails.
+  (`--game PATH` or `game_path`) is located; if it is not running the command fails
+  (exit 1).
 - `--overlay PATH` overrides `overlay_dll`.
 - Injection is skipped as `already_loaded` when `ow2_overlay.dll` is already loaded in
   the target process. Failures (DLL not found, access denied, LoadLibraryW returning
   NULL / missing dependency) are reported and logged.
-- The launcher records the injection result in `logs\overlay-inject.log` (GUI auto-inject,
-  GUI footer status, and CLI `--inject-overlay`).
 
 ## Payload and validation
 

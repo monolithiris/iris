@@ -8,6 +8,7 @@
 
 #include "http.h"
 #include "prp.h"
+#include "replaymeta.h"
 #include "sha256.h"
 #include "util.h"
 #include "zstdraw.h"
@@ -162,6 +163,7 @@ JValue config_to_json(const Config& cfg) {
     j.set("http_timeout_s", JValue::integer(cfg.http_timeout_s));
     j.set("http_retries", JValue::integer(cfg.http_retries));
     j.set("http_retry_delay_s", JValue::real(cfg.http_retry_delay_s));
+    j.set("live_harvest_timeout_s", JValue::real(cfg.live_harvest_timeout_s));
     j.set("openwatch_exe", JValue::string(wide_to_utf8(cfg.openwatch_exe)));
     j.set("openwatch_dir", JValue::string(wide_to_utf8(cfg.openwatch_dir)));
     JValue ports = JValue::make_object();
@@ -269,6 +271,8 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     if (v) cfg.http_retries = (int)v->i64_or(3);
     v = j.get("http_retry_delay_s");
     if (v) cfg.http_retry_delay_s = v->dbl_or(1.0);
+    v = j.get("live_harvest_timeout_s");
+    if (v) cfg.live_harvest_timeout_s = v->dbl_or(0.0);
     v = j.get("harvest_local_auto");
     if (v && v->type == JValue::Bool) cfg.harvest_local_auto = v->b;
     v = j.get("overlay_enabled");
@@ -294,6 +298,9 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     cfg.http_retries = std::max(1, std::min(10, cfg.http_retries));
     if (!(cfg.http_retry_delay_s >= 0.0)) cfg.http_retry_delay_s = 0.0;
     if (cfg.http_retry_delay_s > 30.0) cfg.http_retry_delay_s = 30.0;
+    if (!(cfg.live_harvest_timeout_s >= 0.0)) cfg.live_harvest_timeout_s = 0.0;
+    if (cfg.live_harvest_timeout_s > 3600.0) cfg.live_harvest_timeout_s = 3600.0;
+    if (cfg.live_harvest_timeout_s > 0.0 && cfg.live_harvest_timeout_s < 1.0) cfg.live_harvest_timeout_s = 1.0;
     // Upgrade an older config.json in place: add missing keys and drop unused legacy
     // helper keys while keeping all other existing values.
     const char kPyKey[] = {'p', 'y', 't', 'h', 'o', 'n', '_', 'e', 'x', 'e'};
@@ -303,7 +310,8 @@ bool load_or_create_config(const std::wstring& base, Config& cfg, std::string& e
     if (!j.get("game_path") || !j.get("repo_dir") || !j.get("openwatch_ports") || !j.get("log_dir") ||
         !j.get("openwatch_exe") || !j.get("openwatch_dir") || !j.get("harvest_local_auto") ||
         !j.get("overlay_enabled") || !j.get("overlay_dll") || !j.get("overlay_wait_ms") ||
-        j.get(py_key.c_str()) || j.get(imp_key.c_str()) || original_game_path != cfg.game_path) {
+        !j.get("live_harvest_timeout_s") || j.get(py_key.c_str()) || j.get(imp_key.c_str()) ||
+        original_game_path != cfg.game_path) {
         std::string werr;
         save_config(base, cfg, werr);
     }
@@ -763,6 +771,10 @@ CaptureResult capture_replay(const CaptureInput& in) {
         } else {
             note(res, "sidecar write failed: " + werr);
         }
+    }
+    if (res.ok && res.complete && !res.prp_file.empty()) {
+        std::string merr;
+        ensure_replay_meta(out_dir, utf8_to_wide(res.prp_file), &merr);
     }
     return res;
 }

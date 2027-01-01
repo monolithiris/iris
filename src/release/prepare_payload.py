@@ -85,6 +85,7 @@ DEFAULT_CONFIG = {
     },
     "log_dir": "logs\\openwatch-dll",
     "harvest_local_auto": True,
+    "live_harvest_timeout_s": 0,
     "overlay_enabled": True,
     "overlay_dll": "overlay\\ow2_overlay.dll",
     "overlay_wait_ms": 60000,

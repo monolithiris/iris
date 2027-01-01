@@ -329,7 +329,7 @@ std::string iso_from_unix(int64_t t) {
     struct tm as_local = lt;
     time_t local_epoch = _mktime64(&as_local);
     time_t as_utc = _mkgmtime(&lt);
-    long off = (long)(local_epoch - as_utc);
+    long off = (long)(as_utc - local_epoch);  // local = UTC + off (negative west of Greenwich)
     char sign = off < 0 ? '-' : '+';
     if (off < 0) off = -off;
     int oh = (int)(off / 3600), om = (int)((off % 3600) / 60);

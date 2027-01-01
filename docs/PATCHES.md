@@ -1,7 +1,7 @@
 ﻿# iris patches to vendored OpenWatch
 
 Source: vendored OpenWatch v1.0.8 snapshot in `vendor\openwatch` (license files included).
-Both patches below are applied in the vendored tree and are built by
+The patches below are applied in the vendored tree and are built by
 `src\build\build_openwatch_win.py` into `vendor\openwatch\build\`.
 
 ## 1. Random hero-bot skins
@@ -31,6 +31,25 @@ other ports, and sets `cfg.SignOnPort = o.signonPort` in `serverConfig`. Needed 
 the live OpenWatchLauncher SSH tunnel occupies 127.0.0.1:13726; iris passes 23726
 so offline play works alongside it (or with defaults if free).
 
+## 3. Fast local replay chunks (1.0.1)
+
+File: `internal\replays\http.go`.
+
+The remote-download pacer (`downloads = sendpace.New(2 << 20)`, shared across
+non-loopback sends) is skipped for loopback clients (`if !loopback { downloads.Wait(...) }`).
+Local Play Offline replay chunks (127.0.0.1) are not throttled to 2 MiB/s and load
+near-instantly; remote downloads keep the shared 2 MiB/s pacer.
+
+## 4. Replay list refresh (1.0.1)
+
+File: `internal\lobby\handlers\replays.go`.
+
+`51900`/`51902` refresh resends complete rows + records: an explicit refresh confirms
+held rows and resends match-end rows the client may have ignored; `51802` records are
+re-sent for held rows and new/unconfirmed entries get complete `51800` + `51802` + `51807`.
+Replay rows therefore refresh when returning to the menu or opening Career > Replays
+without creating another custom game.
+
 ## Rebuild
 
 ```powershell
@@ -59,5 +78,8 @@ layout, and `release\README.md` for release/CI details.
   `http://127.0.0.1:23728/`) and was stopped.
 - The bundled payload layout (`openwatch.exe`, `openwatch.dll`, `data\`, licenses) starts
   and discovers its root from the exe folder; see `docs\PAYLOAD.md`.
+- 1.0.1: loopback replay HTTP chunks measured at ~85.5 MiB/s (30 MB in 0.34 s) vs the
+  shared 2 MiB/s remote pacer; replay rows refresh on menu return / Career > Replays open
+  (`51902` resends complete rows + records).
 - Live end-to-end game launch (Play Offline) and in-game bot skin/replay view remain
   UNVERIFIED until a game session is started with the live game closed.
