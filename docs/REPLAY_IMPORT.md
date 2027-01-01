@@ -31,8 +31,13 @@ iris.exe --import "...\captured.prp" --state-dir C:\path\to\state
 ```
 
 Then start OpenWatch again, sign in as that account, and open **Career Profile > Replays >
-VIEW**. The GUI button **Import to Offline Server** runs the same importer on the selected
-export (or newest `.prp` in `data\replays`).
+VIEW**. In iris 1.2.0 the **Replay Library** details-pane **Offline Game store**
+card runs the same importer via **Add to Offline Game** (`--add-to-offline <match>`) or
+the optional **Also add to Offline Game** in **Add Demo…** (`--add-demo ... --import`);
+**Remove from Offline Game** (`--remove-from-offline <match>`) removes all index entries
+for the exact match id and its unreferenced store `.prp` copies while keeping the library
+copy (both require `openwatch.exe` stopped). The library itself lives in per-demo folders
+`data\replays\<match-id>\` (see `docs\LIBRARY.md`).
 
 ### Answers in brief
 
@@ -386,11 +391,24 @@ Invalid ranges (`--instance`, `--team`, `--winner`), unreadable files, bad `--ma
 
 ### 5.3 GUI behaviour
 
-The GUI button passes `state_dir = <base>\state`, `account = config.account`, and
-`allow_running = true` (because the click handler first verified no `openwatch.exe` process
-is running, so any `admin.json` is stale). All other options are defaults. Errors are shown
-in a dialog with the native error text; success shows the output tail (up to 1800 chars)
-and a stale-`admin.json` note when applicable.
+In 1.2.0 the Replay Library's **Add to Offline Game** (Offline Game store card, CLI
+`--add-to-offline <match> [--state-dir DIR] [--account NAME] [--allow-running] [--replace]
+[--json]`) and **Also add to Offline Game** in the Add Demo modal (CLI `--add-demo ...
+--import`) call the same importer; both are disabled and refused while `openwatch.exe` is
+running and skip partial replays (exit 2). Already-present match ids are reported as
+already in the store (no-op); zero-ID headers pass the match id to the importer. The
+importer is given `state_dir = <base>\state`, `account = config.account`, and
+`allow_running = true` only because the click handler first verified no `openwatch.exe`
+process is running (so any `admin.json` is stale); CLI import paths require explicit
+`--allow-running`/`--server-stopped` for a known-stale `admin.json`. All other options are
+defaults. Errors are shown in the status/dialog with the native error text; success shows
+the output tail (up to 1800 chars) and a stale-`admin.json` note when applicable. If
+`--add-demo ... --import` added to the library but the import failed, the CLI exits 4.
+**Remove from Offline Game** (`--remove-from-offline <match> [--state-dir DIR]
+[--allow-running] [--json]`) uses its own confirmation and removes all index entries for
+the exact `<16hex>-<16hex>` match id + its unreferenced store `.prp` copies (index backup
+kept; library copy kept); it refuses with exit 3 when `local\admin.json` exists without
+`--allow-running`, and exits 2 when the match is not in the store.
 
 ### 5.4 Exit codes
 

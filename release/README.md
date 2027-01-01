@@ -1,7 +1,7 @@
 
 # Release / Installer Build
 
-Builds the Windows installer, portable zip, payload manifest and checksums for iris (current version: `1.1.0`).
+Builds the Windows installer, portable zip, payload manifest and checksums for iris (current version: `1.2.0`).
 
 ## Prerequisites
 
@@ -33,10 +33,10 @@ python release\build_installer.py --game-exe "C:\Overwatch\_retail_\Overwatch.ex
 This calls `src\release\prepare_payload.py --game-exe ...`, which writes `config.json` with `game_path` into the payload; the installer copies that payload `config.json` on a fresh install when present and no `/GAMEEXE=` is given, and uninstall preserves it. At install time `/GAMEEXE=<path>` (alias `/GAME_EXE=`, case-insensitive) writes a minimal `config.json` containing `{"game_path":"<path>"}` only when no `config.json` already exists, e.g. for silent installs:
 
 ```powershell
-iris-Setup-1.1.0.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"
+iris-Setup-1.2.0.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-Existing `config.json` is never overwritten, including on upgrades. The installer performs no post-install auto-launch. Minimal installer behavior is unchanged in 1.1.0: no game-executable wizard page, no admin/drivers/services, `/GAMEEXE=` writes a minimal `config.json` only when none exists.
+Existing `config.json` is never overwritten, including on upgrades. The installer performs no post-install auto-launch. Minimal installer behavior is unchanged in 1.2.0: no game-executable wizard page, no admin/drivers/services, `/GAMEEXE=` writes a minimal `config.json` only when none exists.
 
 ## Options
 
@@ -56,13 +56,13 @@ Existing `config.json` is never overwritten, including on upgrades. The installe
 - `iris-Portable-<version>.zip` — same payload at the archive root (unzip anywhere, run `iris.exe`).
 - `payload-manifest.json` — SHA-256 of every payload file.
 - `SHA256SUMS.txt` — checksums for the release assets.
-- `RELEASE_NOTES.md` — generated release notes (includes the 1.1.0 "What's new" section, new-machine instructions and checksums).
+- `RELEASE_NOTES.md` — generated release notes (includes the 1.2.0 "What's new" section, new-machine instructions and checksums).
 
 ## Payload contents
 
-`iris.exe`, `openwatch\openwatch.exe`, `openwatch\openwatch.dll`, `openwatch\data\` (32 JSON/CSV files), `openwatch\LICENSE`, `openwatch\NOTICE`, `openwatch\LICENSES\*`, and the bundled replay editor overlay `overlay\ow2_overlay.dll` (+ `overlay\NOTICE.txt`, which carries the Dear ImGui MIT and MinHook BSD-2 notices). The overlay DLL is required: `prepare_payload.py` fails clearly if `overlay\ow2_overlay.dll` is missing, records it in `payload-manifest.json`, and payload validation allows only `overlay\ow2_overlay.dll` / `overlay\NOTICE.txt` under `overlay\`. No Python runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was requested; a payload `config.json` is copied on fresh installs and preserved by uninstall) is bundled.
+`iris.exe`, `openwatch\openwatch.exe`, `openwatch\openwatch.dll`, `openwatch\data\` (32 JSON/CSV files), `openwatch\LICENSE`, `openwatch\NOTICE`, `openwatch\LICENSES\*`, and the bundled replay editor overlay `overlay\ow2_overlay.dll` (+ `overlay\NOTICE.txt`, which carries the Dear ImGui MIT and MinHook BSD-2 notices, plus the app-local MSVC runtime DLLs `overlay\msvcp140.dll`, `overlay\vcruntime140.dll`, `overlay\vcruntime140_1.dll`). The overlay DLL and MSVC runtime DLLs are required: `prepare_payload.py` fails clearly if any is missing, records them in `payload-manifest.json`, and payload validation allows only `ow2_overlay.dll`, `NOTICE.txt`, `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll` under `overlay\`. No Python runtime, source, state, replays, logs, or user config (unless `--game-exe`/`--write-config` was requested; a payload `config.json` is copied on fresh installs and preserved by uninstall) is bundled.
 
-The 1.1.0 payload has the same file set as 1.0.1 (43 manifest files: launcher + OpenWatch bundle + overlay); only `iris.exe` changes (redesigned purple dark GUI with Play/Live Game/Replays tabs, Live Game memory scan + strict HTTP harvest + **Inject iris Full Suite (Live Game)** risk-warning modal, Replay Manager split view + `<match>.meta.json` metadata + `--list-replays`/`--set-replay-meta`/`--delete-replay`, `--scan-live`/`--harvest-live`, `--inject-full-suite ... --accept-injection-risk`, `live_harvest_timeout_s: 0` config default/auto-upgrade). Release notes document the Live Game workflow, strict all-or-nothing harvest, 10 s per-chunk + adaptive overall timeout, Replay Manager/metadata, live full-suite risk warnings, 64/64 offline selftest, and unchanged installer behavior.
+The 1.2.0 payload has 46 manifest files / 64,026,517 bytes (61.06 MiB) + `payload-manifest.json`: launcher (`iris.exe` 1,681,408 bytes), unchanged OpenWatch runtime, updated `overlay\ow2_overlay.dll` (11,266,048 bytes), `overlay\NOTICE.txt`, and the new overlay MSVC runtime DLLs (46 files total; `release\dist\payload-manifest.json` `file_count: 47` including the nested manifest). The 1.2.0 launcher adds the Replay Library redesign (per-demo folders + legacy migration + `migration.log`, availability tags/filters and verified live-only virtual scan entries, detail cards with Offline Game store add/remove and Check Live, manual **Add Demo…** + drag/drop, **Export Bundle…**, folder-aware `--list-replays`/`--set-replay-meta`/`--delete-replay`, plus `--add-demo`/`--import`, `--add-to-offline`, `--export-bundle`, `--check-live`, `--remove-from-offline`). Config keys and installer behavior are unchanged. Release notes document the 1.2.0 changes.
 
 ## CI Release
 

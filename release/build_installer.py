@@ -37,7 +37,7 @@ What it does
 Usage
 -----
     python release\\build_installer.py                  # version from VERSION or release/VERSION
-    python release\\build_installer.py --version 1.1.0-dev.3
+    python release\\build_installer.py --version 1.2.0-dev.3
     python release\\build_installer.py --payload-dir path\\to\\payload
     python release\\build_installer.py --game-exe "C:\\Overwatch\\_retail_\\Overwatch.exe"
     python release\\build_installer.py --ensure-inno    # only install/locate ISCC, then exit
@@ -572,7 +572,7 @@ This installer redistributes compiled OpenWatch binaries and runtime data
 the OpenWatch license notices under openwatch\\ (LICENSE, NOTICE and
 LICENSES\\). The same notices are installed into the application folder.
 
-iris 1.1.0 also bundles the replay editor overlay
+iris 1.2.0 also bundles the replay editor overlay
 overlay\\ow2_overlay.dll. The launcher auto-injects it into the game launched
 by Play Offline; press Insert in game to open or close the camera/replay
 editor controls. Manual injection into an already-running/live game is
@@ -702,7 +702,74 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append(f"Windows x64 installer and portable build of iris `{version}` "
                  f"(file version `{numeric}`).")
     notes.append("")
-    if version.split("-", 1)[0] == "1.1.0":
+    if version.split("-", 1)[0] == "1.2.0":
+        notes.append("## What's new in 1.2.0")
+        notes.append("")
+        notes.append("- **Replay Library redesign** - one folder per demo in "
+                     "`data\\replays\\<match-id>\\`: `replay.prp`, `manifest.json` (when available), "
+                     "`meta.json`, optional `raw\\` chunks; partials are `replay.partial.prp` + "
+                     "`meta.partial.json` + optional `manifest.partial.json` and never clobber a complete "
+                     "replay. Legacy flat `data\\replays\\<match>.prp/.manifest.json/.meta.json` + raw "
+                     "`<match>\\` folders auto-migrate on first library scan (idempotent, no data loss, "
+                     "display name preserved; conflicts left in place and logged to `migration.log`). "
+                     "Internal ids stay stable; readable names are used only in **Export Bundle...** "
+                     "(`<Sanitized Name>\\<Sanitized Name>.prp` + `meta.json`; bundle meta clears "
+                     "`live_origin`; partials/live-only rows refused).")
+        notes.append("- **Availability tags + three locations** - primary tags `LIVE`, `OFFLINE`, "
+                     "`LIVE + OFFLINE` plus `PARTIAL` and `EXPIRED` pills; secondary `IN GAME` (exists in "
+                     "the offline OpenWatch store `state\\local\\replays\\index.json`) vs `LIBRARY ONLY`. "
+                     "Meta gains `live_origin: {root, match_id, last_seen_utc, status}` (`live` / "
+                     "`expired`; probe errors keep the last known status) for replays sourced from live "
+                     "HTTP. Replays tab filter chips/counters: **All - Live - Live + Offline - Offline - "
+                     "In Game** (In Game = in offline store; Offline = all library entries). The list "
+                     "merges library entries with verified live-only rows from the current Live Game scan "
+                     "(virtual rows tagged `LIVE`; nothing on disk until harvested, no remote disk cache; "
+                     "Share codes remain same-server only); the scan also syncs verified/expired live "
+                     "origins into library meta.")
+        notes.append("- **Detail pane cards** - **Library** (Save Details, Delete Library Copy / Delete "
+                     "Partial, Open Folder, Play in Editor), **Offline Game store** (Add to Offline Game "
+                     "/ Remove from Offline Game, the latter with its own confirmation; both disabled and "
+                     "refused while `openwatch.exe` is running), **Live origin/live-only** (Check Live "
+                     "manifest 200=LIVE / 404=EXPIRED updates, Harvest Replay strict), and actions row "
+                     "**Export Bundle...** / **Open Folder** / **Play in Editor**; the Name/Happened "
+                     "editor is preserved. Delete Library Copy / Delete Partial only removes the library "
+                     "copy; Remove from Offline Game only removes the offline store entries + store .prp "
+                     "copies; add/remove require the server stopped and a restart to appear in Career > "
+                     "Replays.")
+        notes.append("- **Manual Add Demo** - **Add Demo...** modal (**Add .prp Files...** one or more, "
+                     "**Add Demo Folder...**, checkbox **Also add to Offline Game (native import; OpenWatch "
+                     "must be stopped)**) + drag/drop of `.prp` files/folders accepts a loose `.prp` or a "
+                     "demo folder (`replay.prp` + `meta.json`/`manifest.json`, `<Name>.prp` + "
+                     "`<Name>.meta.json`, or an exported bundle). Name defaults: override -> meta -> folder "
+                     "-> filename stem -> `Replay <id8>`; match id: meta/manifest -> header `instance_id` "
+                     "-> filename (if a match id) -> deterministic SHA-256 local id for zero-ID native "
+                     "files (first 16 bytes as `<16hex>-<16hex>`); date: override -> meta -> manifest "
+                     "generated -> file mtime. Strict validation rejects partial/invalid files; copies "
+                     "into the library as `OFFLINE` (`source: manual`) with optional **Also add to Offline "
+                     "Game** (native import); identical duplicate content is not recopied (explicit "
+                     "name/date override updates existing meta, `live_origin` preserved); different content "
+                     "for an existing match id is refused without overwriting.")
+        notes.append("- **CLI updates** - `--list-replays [--out DIR] [--state-dir DIR] [--json]` includes "
+                     "tags/availability/`live_origin`/offline presence/library paths; `--set-replay-meta` "
+                     "and `--delete-replay` are folder-aware; new `--add-demo <file.prp|folder> [--out DIR] "
+                     "[--name NAME] [--date DATE] [--import] [--account NAME] [--state-dir DIR] "
+                     "[--allow-running] [--json]`, `--export-bundle <match> --dest DIR [--out DIR] "
+                     "[--json]`, `--check-live <match> [--root URL] [--out DIR] [--timeout MS] [--json]`, "
+                     "`--add-to-offline <match> [--state-dir DIR] [--account NAME] [--allow-running] "
+                     "[--replace] [--json]`, `--remove-from-offline <match> [--state-dir DIR] "
+                     "[--allow-running] [--json]`. Existing `--harvest-*`, `--import`, `--scan-live`, "
+                     "`--inject-full-suite ... --accept-injection-risk`, strict all-or-nothing cleanup, and "
+                     "adaptive live-harvest timeouts are preserved.")
+        notes.append("- **Config and payload** - 1.2.0 adds no new required config keys (the library uses "
+                     "`export_dir` default `data\\replays`) and installer behavior is unchanged. The payload "
+                     "is 46 files / 64,026,517 bytes (61.06 MiB): updated `ow2_overlay.dll` plus new "
+                     "app-local MSVC runtime DLLs `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` "
+                     "under `overlay\\`; OpenWatch runtime unchanged. Offline selftest passes **93/93** "
+                     "checks (migration + `migration.log`, tags, Add Demo defaults/validation/duplicates/"
+                     "bundle re-import, Export Bundle partial refusal, offline add/remove + `admin.json` "
+                     "refusal, Check Live 200/404/timeout, plus all 1.1.0 checks).")
+        notes.append("")
+    elif version.split("-", 1)[0] == "1.1.0":
         notes.append("## What's new in 1.1.0")
         notes.append("")
         notes.append("- **Redesigned GUI** - compact dark OpenWatch-launcher-inspired window (dark title bar, sidebar, "
@@ -796,10 +863,15 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
     notes.append("- **Play Offline** plays offline; **Live Game** scans a running official/remote OpenWatch session and "
                  "harvests its replays over HTTP (**Scan Live Game** -> select replay -> **Harvest Replay**), or opens "
                  "the risk-warning modal for manual live injection (**Inject iris Full Suite (Live Game)**; experimental "
-                 "and risky - use on your own account at your own risk). **Replays** is the Replay Manager (rename/date "
-                 "details, delete with confirmation, local harvest, capture); **Import to Offline Server** adds `.prp` "
-                 "files to Career -> Replays. **Harvest Local Replays** exports finished local OpenWatch replays "
-                 "headlessly without opening the game.")
+                 "and risky - use on your own account at your own risk). **Replays** is the Replay Library (per-demo "
+                 "folders under `data\\replays\\<match-id>\\`, LIVE/OFFLINE/LIVE + OFFLINE/PARTIAL/EXPIRED tags, "
+                 "IN GAME/LIBRARY ONLY, filter chips, location cards to add/remove Offline Game copies, rename/date "
+                 "details, **Add Demo...** + drag/drop, **Export Bundle...**, **Check Live**, strict **Harvest Replay**, "
+                 "delete with confirmation). **Harvest Local** exports finished local OpenWatch replays "
+                 "headlessly without opening the game; **Export Bundle...** writes readable-named "
+                 "`<Sanitized Name>\\<Sanitized Name>.prp` + `meta.json` bundles; **Add Demo...** imports your own "
+                 "`.prp` files/folders; **Add to Offline Game / Remove from Offline Game** manage Career -> Replays "
+                 "entries (OpenWatch must be stopped).")
     notes.append("- The portable zip is an alternative if you do not want an installer (unzip anywhere and run `iris.exe`).")
     notes.append("- Building from source requires the repo plus Visual Studio 2022 C++ Build Tools, Python 3.12+, "
                  "Go 1.27.2+ and Git; see `docs/INSTALL.md` in the repository.")
@@ -852,7 +924,8 @@ def write_checksums_and_notes(dist: Path, version: str, numeric: str, root: Path
                      "press **Insert** in game to toggle the menu; auto-injected only after **Play Offline**; manual "
                      "live-game injection uses the Live Game risk-warning modal or `--inject-full-suite ... "
                      "--accept-injection-risk` / explicit `--inject-overlay`). Third-party notices: `overlay\\NOTICE.txt` "
-                     "(Dear ImGui MIT, MinHook BSD-2).")
+                     "(Dear ImGui MIT, MinHook BSD-2); app-local MSVC runtime DLLs (`msvcp140.dll`, "
+                     "`vcruntime140.dll`, `vcruntime140_1.dll`) ship beside it under `overlay\\`.")
     lic = [n for n in ("openwatch/LICENSE", "openwatch/NOTICE", "openwatch/CREDITS.md") if n in fset]
     if any(f.startswith("openwatch/LICENSES/") for f in files):
         lic.append("openwatch/LICENSES/")

@@ -21,7 +21,7 @@
 namespace ct {
 
 constexpr const wchar_t* kToolName = L"iris";
-constexpr const wchar_t* kToolVersion = L"1.1.0";
+constexpr const wchar_t* kToolVersion = L"1.2.0";
 // Default candidate kept only to migrate older config.json files; detection is generic.
 constexpr const wchar_t* kDefaultGamePath = L"C:\\Overwatch\\_retail_\\mygame.exe";
 constexpr const wchar_t* kDefaultAccount = L"Player";
@@ -91,11 +91,16 @@ bool is_match_id(const std::string& s);
 std::string sanitize_match_name(const std::string& name);
 
 struct ExportFile {
+    // Relative path inside the library root: canonical "<match-id>\\replay.prp" (or
+    // "<match-id>\\replay.partial.prp"); legacy flat files use "<match>.prp".
     std::wstring name;
     std::wstring full_path;
     uint64_t size = 0;
     double mtime = 0.0;
     bool partial = false;
+    // Canonical library layout (v1.2.0): one folder per demo.
+    std::string match_id;
+    std::wstring folder;  // demo folder (empty for legacy flat files)
 };
 std::vector<ExportFile> list_exports(const std::wstring& dir);
 

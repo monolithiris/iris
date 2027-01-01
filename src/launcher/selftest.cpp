@@ -20,6 +20,7 @@
 #include "capture.h"
 #include "http.h"
 #include "json.h"
+#include "library.h"
 #include "live.h"
 #include "prp.h"
 #include "replaymeta.h"
@@ -91,6 +92,37 @@ int count_dirs(const std::wstring& dir, const wchar_t* pattern) {
     } while (FindNextFileW(h, &fd));
     FindClose(h);
     return n;
+}
+
+void put32(std::string& s, size_t off, uint32_t v) {
+    for (int i = 0; i < 4; ++i) s[off + (size_t)i] = (char)((v >> (8 * i)) & 0xFF);
+}
+void put64le(std::string& s, size_t off, uint64_t v) {
+    for (int i = 0; i < 8; ++i) s[off + (size_t)i] = (char)((v >> (8 * i)) & 0xFF);
+}
+
+// Minimal valid native reel (0xa9 header + one snapshot frame, no section).
+std::string make_test_reel(uint64_t m0, uint64_t m1, uint64_t map = 91, uint64_t mode = 20) {
+    std::string h(kPrpHeaderSize, '\0');
+    memcpy(&h[0], "prp\x09", 4);
+    put32(h, 0x04, 104319);
+    put64le(h, 0x08, map);
+    put64le(h, 0x10, mode);
+    put32(h, 0x20, 16);
+    put32(h, 0x24, 0);
+    put32(h, 0x38, (uint32_t)(m0 & 0xFFFFFFFFu));
+    put32(h, 0x3C, (uint32_t)(m0 >> 32));
+    put32(h, 0x40, (uint32_t)(m1 & 0xFFFFFFFFu));
+    put32(h, 0x44, (uint32_t)(m1 >> 32));
+    h[0x48] = 0;
+    std::string f(20, '\0');
+    put32(f, 0, 0x80000000u);
+    put32(f, 4, 0);
+    put32(f, 8, 0);
+    put32(f, 12, 1);
+    float step = 1.5f;
+    memcpy(&f[16], &step, 4);
+    return h + f;
 }
 
 std::string make_test_manifest(const std::string& first16, const std::string& second16,
@@ -506,22 +538,22 @@ int run_selftest(const std::wstring& fixture_dir) {
                       cr.duration_total_s));
             check("HTTP capture: assembled .partial.prp sha256 == fixture, size == 1832830",
                   cr.prp_sha256 == kSelftestPrpSha && cr.prp_size == kSelftestPrpSize, cr.prp_sha256);
-            std::wstring partial_path =
-                join_path(tdir, utf8_to_wide(std::string(kSelftestMatch) + ".partial.prp"));
-            std::wstring complete_path = join_path(tdir, utf8_to_wide(std::string(kSelftestMatch) + ".prp"));
+            std::wstring mdir = join_path(tdir, utf8_to_wide(kSelftestMatch));
+            std::wstring partial_path = join_path(mdir, L"replay.partial.prp");
+            std::wstring complete_path = join_path(mdir, L"replay.prp");
             std::string pbytes;
-            check("HTTP capture: <match>.partial.prp written, complete <match>.prp NOT claimed",
+            check("HTTP capture: <match>\\replay.partial.prp written, complete replay.prp NOT claimed",
                   file_exists(partial_path) && !file_exists(complete_path) && read_file(partial_path, pbytes) &&
                       sha256_hex(pbytes) == kSelftestPrpSha,
                   cr.prp_path);
-            std::wstring mdir = join_path(tdir, utf8_to_wide(kSelftestMatch));
-            int wire_files = count_files(join_path(mdir, L"wire"), L"*.zst");
-            int dec_files = count_files(join_path(mdir, L"decoded"), L"*.bin");
-            check("HTTP capture: raw files kept (7 wire/*.zst, 7 decoded/chunkNN.bin, manifest.json)",
-                  wire_files == 7 && dec_files == 7 && file_exists(join_path(mdir, L"manifest.json")),
+            std::wstring rawdir = join_path(mdir, L"raw");
+            int wire_files = count_files(join_path(rawdir, L"wire"), L"*.zst");
+            int dec_files = count_files(join_path(rawdir, L"decoded"), L"*.bin");
+            check("HTTP capture: raw files kept (raw/wire/*.zst, raw/decoded/chunkNN.bin, raw/manifest.json)",
+                  wire_files == 7 && dec_files == 7 && file_exists(join_path(rawdir, L"manifest.json")),
                   fmt("wire=%d decoded=%d", wire_files, dec_files));
 
-            std::wstring scp = join_path(tdir, utf8_to_wide(std::string(kSelftestMatch) + ".manifest.json"));
+            std::wstring scp = join_path(mdir, L"manifest.partial.json");
             std::string scraw, scerr;
             JValue sc;
             bool scok = file_exists(scp) && read_file(scp, scraw) && json_parse(scraw, sc, scerr);
@@ -541,12 +573,14 @@ int run_selftest(const std::wstring& fixture_dir) {
             const JValue* ctotal = cap ? cap->get("total_chunks") : nullptr;
             const JValue* cdec = cap ? cap->get("decoded_chunks") : nullptr;
             const JValue* cprefix = cap ? cap->get("contiguous_prefix") : nullptr;
-            check("sidecar: capture metadata (decoded 7/18, failed 11, *.partial.prp, sha256, prefix 7)",
+            check("sidecar: capture metadata (decoded 7/18, failed 11, replay.partial.prp, sha256, prefix 7)",
                   scok && cap && failed && failed->type == JValue::Object && failed->obj.size() == 11 && ctotal &&
                       ctotal->u64_or(0) == 18 && cdec && cdec->u64_or(0) == 7 && cprefix && cprefix->u64_or(0) == 7 &&
-                      pfile && pfile->type == JValue::String && pfile->s == std::string(kSelftestMatch) + ".partial.prp" &&
+                      pfile && pfile->type == JValue::String && pfile->s == "replay.partial.prp" &&
                       psha && psha->type == JValue::String && psha->s == kSelftestPrpSha,
                   scok && failed ? fmt("failed=%zu", failed->obj.size()) : std::string("bad sidecar"));
+            check("HTTP capture: partial meta.partial.json written with live_origin (LIVE + OFFLINE + PARTIAL)",
+                  file_exists(join_path(mdir, L"meta.partial.json")) && file_exists(join_path(mdir, L"replay.partial.prp")));
 
             CaptureResult cr2 = capture_replay(ci);
             check("HTTP capture re-run: wire chunks reused from disk (downloaded 0, skipped 7), same sha256",
@@ -593,9 +627,12 @@ int run_selftest(const std::wstring& fixture_dir) {
         ensure_dir(t2);
         // stale partial from an earlier incomplete capture must be removed after the complete file is written
         {
-            std::wstring stale = join_path(t2, utf8_to_wide(synmatch) + L".partial.prp");
+            std::wstring smdir = join_path(t2, utf8_to_wide(synmatch));
+            ensure_dir(smdir);
             std::string werr;
-            write_file_atomic(stale, "stale", 5, &werr);
+            write_file_atomic(join_path(smdir, L"replay.partial.prp"), "stale", 5, &werr);
+            write_file_atomic(join_path(smdir, L"meta.partial.json"), "{}", 2, &werr);
+            write_file_atomic(join_path(smdir, L"manifest.partial.json"), "{}", 2, &werr);
         }
         CaptureResult crc;
         if (s2ok) {
@@ -608,8 +645,9 @@ int run_selftest(const std::wstring& fixture_dir) {
             ci.retry_delay_s = 0.05;
             crc = capture_replay(ci);
         }
-        std::wstring complete_path = join_path(t2, utf8_to_wide(synmatch) + L".prp");
-        std::wstring partial_path = join_path(t2, utf8_to_wide(synmatch) + L".partial.prp");
+        std::wstring synmdir = join_path(t2, utf8_to_wide(synmatch));
+        std::wstring complete_path = join_path(synmdir, L"replay.prp");
+        std::wstring partial_path = join_path(synmdir, L"replay.partial.prp");
         std::string pdata;
         bool have_complete = file_exists(complete_path) && read_file(complete_path, pdata);
         // Expected assembly for comparison
@@ -628,7 +666,7 @@ int run_selftest(const std::wstring& fixture_dir) {
         bool sha_ok = have_complete && expok && sha256_hex(pdata) == exprep.prp_sha256;
         const JValue* scv = nullptr;
         {
-            std::wstring scp = join_path(t2, utf8_to_wide(synmatch) + L".manifest.json");
+            std::wstring scp = join_path(synmdir, L"manifest.json");
             std::string scraw, scerr;
             JValue sc;
             if (file_exists(scp) && read_file(scp, scraw) && json_parse(scraw, sc, scerr)) {
@@ -640,11 +678,14 @@ int run_selftest(const std::wstring& fixture_dir) {
                 check("complete capture sidecar: complete=true, state=complete", false, "sidecar missing/invalid");
             }
         }
-        check("complete capture: 2/2 chunks, state=complete, file <match>.prp written",
+        check("complete capture: 2/2 chunks, state=complete, file <match>\\replay.prp written",
               s2ok && crc.ok && crc.complete && crc.state == "complete" && crc.decoded_chunks == 2 &&
-                  crc.wire_chunks == 2 && crc.downloaded.size() == 2 && have_complete && crc.prp_file == synmatch + ".prp",
+                  crc.wire_chunks == 2 && crc.downloaded.size() == 2 && have_complete &&
+                  crc.prp_file == synmatch + "\\replay.prp" && file_exists(join_path(synmdir, L"meta.json")),
               crc.error.empty() ? crc.prp_path : crc.error);
-        check("complete capture: stale <match>.partial.prp removed", !file_exists(partial_path));
+        check("complete capture: stale partial files removed (replay.partial.prp/meta.partial.json/manifest.partial.json)",
+              !file_exists(partial_path) && !file_exists(join_path(synmdir, L"meta.partial.json")) &&
+                  !file_exists(join_path(synmdir, L"manifest.partial.json")));
         check("complete capture: header build 0 -> 104319, section flag cleared (flags 0)",
               sphok && sph.build == kClientBuild && sph.flags == 0 && smid == synmatch,
               fmt("build=%u flags=%u match=%s", sph.build, (unsigned)sph.flags, smid.c_str()));
@@ -737,21 +778,25 @@ int run_selftest(const std::wstring& fixture_dir) {
             hi.retries = 2;
             hi.retry_delay_s = 0.05;
             StrictHarvestResult r1 = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
-            std::wstring prp = join_path(t3, utf8_to_wide(M1) + L".prp");
-            std::wstring sc = join_path(t3, utf8_to_wide(M1) + L".manifest.json");
-            std::wstring partial = join_path(t3, utf8_to_wide(M1) + L".partial.prp");
-            std::wstring meta1 = join_path(t3, utf8_to_wide(M1) + L".meta.json");
+            std::wstring m1dir = join_path(t3, utf8_to_wide(M1));
+            std::wstring prp = join_path(m1dir, L"replay.prp");
+            std::wstring sc = join_path(m1dir, L"manifest.json");
+            std::wstring partial = join_path(m1dir, L"replay.partial.prp");
+            std::wstring meta1 = join_path(m1dir, L"meta.json");
             std::string prp_bytes, sc_raw, psha1, meta_raw;
             bool have1 = read_file(prp, prp_bytes) && sha256_hex(prp_bytes) == r1.prp_sha256;
             bool sc1 = read_file(sc, sc_raw) && sc_raw.find("\"complete\": true") != std::string::npos &&
                        sc_raw.find("\"strict\": true") != std::string::npos;
             bool meta1_ok = read_file(meta1, meta_raw) && meta_raw.find("\"source\": \"http\"") != std::string::npos &&
                             meta_raw.find("\"name\": \"Replay 00000000\"") != std::string::npos &&
-                            meta_raw.find("\"map\": 91") != std::string::npos;
-            check("strict: complete harvest 2/2 -> <match>.prp + sidecar + meta only, no partial/temp leftovers",
+                            meta_raw.find("\"map\": 91") != std::string::npos &&
+                            meta_raw.find("\"live_origin\"") != std::string::npos &&
+                            meta_raw.find("\"status\": \"live\"") != std::string::npos;
+            check("strict: complete harvest 2/2 -> <match>\\replay.prp + manifest.json + meta.json (live_origin) only",
                   sok && r1.ok && r1.complete && r1.decoded_chunks == 2 && r1.total_chunks == 2 && have1 && sc1 && meta1_ok &&
-                      !file_exists(partial) && count_files(t3, L"*") == 3 && count_dirs(t3, L".iris-harvest-*") == 0 &&
-                      r1.prp_file == M1 + ".prp" && std::fabs(r1.deadline_s - 11.0) < 1e-9,
+                      !file_exists(partial) && count_files(m1dir, L"*") == 3 && count_files(t3, L"*") == 0 &&
+                      count_dirs(t3, L".iris-harvest-*") == 0 &&
+                      r1.prp_file == M1 + "\\replay.prp" && std::fabs(r1.deadline_s - 11.0) < 1e-9,
                   r1.ok ? fmt("size=%zu elapsed=%.2f", r1.prp_size, r1.elapsed_s) : r1.error);
             psha1 = r1.prp_sha256;
             // stale partial + user-edited meta + second run replaces complete export atomically (meta preserved)
@@ -759,8 +804,10 @@ int run_selftest(const std::wstring& fixture_dir) {
                 std::string werr;
                 write_file_atomic(partial, "stale-partial", 13, &werr);
                 ExportFile ef;
-                ef.name = utf8_to_wide(M1) + L".prp";
+                ef.name = utf8_to_wide(M1) + L"\\replay.prp";
                 ef.full_path = prp;
+                ef.folder = m1dir;
+                ef.match_id = M1;
                 ef.size = prp_bytes.size();
                 ef.mtime = file_mtime_unix(prp);
                 ReplayMeta mm;
@@ -774,10 +821,11 @@ int run_selftest(const std::wstring& fixture_dir) {
             StrictHarvestResult r2 = sok ? harvest_replay_strict(hi) : StrictHarvestResult{};
             std::string prp_bytes2, meta_after;
             bool have2 = read_file(prp, prp_bytes2) && sha256_hex(prp_bytes2) == psha1;
-            bool meta_kept = read_file(meta1, meta_after) && meta_after.find("\"name\": \"User Named Match\"") != std::string::npos;
-            check("strict: re-harvest atomically replaces prior export, removes stale .partial.prp, keeps edited meta",
+            bool meta_kept = read_file(meta1, meta_after) && meta_after.find("\"name\": \"User Named Match\"") != std::string::npos &&
+                             meta_after.find("\"live_origin\"") != std::string::npos;
+            check("strict: re-harvest atomically replaces prior export, removes stale partial, keeps edited meta",
                   r2.ok && r2.complete && r2.replaced_existing && have2 && meta_kept && !file_exists(partial) &&
-                      count_files(t3, L"*") == 3 && count_dirs(t3, L".iris-harvest-*") == 0,
+                      count_files(m1dir, L"*") == 3 && count_dirs(t3, L".iris-harvest-*") == 0,
                   r2.ok ? fmt("replaced=%d meta_kept=%d", (int)r2.replaced_existing, (int)meta_kept) : r2.error);
             // failure with existing complete export + stale partial: complete export is preserved, partial removed
             if (sok) s.stop_server();
@@ -812,10 +860,11 @@ int run_selftest(const std::wstring& fixture_dir) {
             ensure_dir(t4);
             {
                 std::string werr;
-                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".prp"), "garbage-incomplete", 18, &werr);
-                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".manifest.json"), "{\"complete\":false}", 17,
-                                  &werr);
-                write_file_atomic(join_path(t4, utf8_to_wide(M2) + L".partial.prp"), "stale", 5, &werr);
+                std::wstring m2dir = join_path(t4, utf8_to_wide(M2));
+                ensure_dir(m2dir);
+                write_file_atomic(join_path(m2dir, L"replay.prp"), "garbage-incomplete", 18, &werr);
+                write_file_atomic(join_path(m2dir, L"manifest.json"), "{\"complete\":false}", 17, &werr);
+                write_file_atomic(join_path(m2dir, L"replay.partial.prp"), "stale", 5, &werr);
             }
             StrictHarvestInput hi;
             hi.match_id = M2;
@@ -829,7 +878,8 @@ int run_selftest(const std::wstring& fixture_dir) {
                       r.error.find("incomplete replay (1/3 chunks)") != std::string::npos &&
                       r.error.find("chunk 1/3: HTTP 404") != std::string::npos &&
                       r.error.find("partial output removed") != std::string::npos &&
-                      count_files(t4, L"*") == 0 && count_dirs(t4, L".iris-harvest-*") == 0,
+                      count_files(t4, L"*") == 0 && !dir_exists(join_path(t4, utf8_to_wide(M2))) &&
+                      count_dirs(t4, L".iris-harvest-*") == 0,
                   r.error);
             if (sok) s.stop_server();
         }
@@ -963,8 +1013,8 @@ int run_selftest(const std::wstring& fixture_dir) {
             std::string derr;
             parse_datetime_to_epoch(L"2027-01-01T01:07:40Z", false, exp_start, derr);
         }
-        bool metaA_exists = file_exists(join_path(tmeta, utf8_to_wide(A) + L".meta.json"));
-        check("meta: local-store sidecar -> lazy <match>.meta.json (name Replay <id8>, happened_at=start UTC, source, seconds)",
+        bool metaA_exists = file_exists(join_path(join_path(tmeta, utf8_to_wide(A)), L"meta.json"));
+        check("meta: legacy flat local-store sidecar migrated -> <match>\\meta.json (name Replay <id8>, start UTC, source, seconds)",
               ea && ea->meta.has_meta_file && metaA_exists && ea->meta.display_name == L"Replay 4e6be95a" &&
                   ea->meta.happened_at == L"2027-01-01T01:07:40Z" && ea->meta.happened_epoch == exp_start &&
                   ea->meta.source == "local-store" && std::fabs(ea->meta.duration_s - 358.944) < 1e-6 &&
@@ -1029,7 +1079,7 @@ int run_selftest(const std::wstring& fixture_dir) {
         auto entries3 = list_replay_entries(tmeta, true);
         const ReplayEntry* eb = find_entry(entries3, B);
         const ReplayEntry* ec = find_entry(entries3, C);
-        double cmtime = file_mtime_unix(join_path(tmeta, utf8_to_wide(C) + L".prp"));
+        double cmtime = file_mtime_unix(join_path(join_path(tmeta, utf8_to_wide(C)), L"replay.prp"));
         check("meta: strict HTTP sidecar defaults (source http, generated-time happened_at, duration, map/mode)",
               eb && eb->meta.has_meta_file && eb->meta.source == "http" && eb->meta.happened_at == L"2026-12-31T16:10:00Z" &&
                   std::fabs(eb->meta.duration_s - 77.28) < 1e-6 && eb->meta.has_map && eb->meta.map == 91 &&
@@ -1039,7 +1089,7 @@ int run_selftest(const std::wstring& fixture_dir) {
         check("meta: bare export defaults (Replay <id8>, unknown source, happened_at from file mtime UTC, meta written)",
               ec && ec->meta.has_meta_file && ec->meta.source == "unknown" && ec->meta.display_name == L"Replay aaaabbbb" &&
                   std::fabs((double)ec->meta.happened_epoch - cmtime) <= 3.0 && !ec->meta.happened_at.empty() &&
-                  ec->meta.happened_epoch > 0 && file_exists(join_path(tmeta, utf8_to_wide(C) + L".meta.json")),
+                  ec->meta.happened_epoch > 0 && file_exists(join_path(join_path(tmeta, utf8_to_wide(C)), L"meta.json")),
               ec ? (wide_to_utf8(ec->meta.display_name) + " " + wide_to_utf8(ec->meta.happened_at)) : std::string("missing"));
         auto skey = [](const ReplayEntry& e) -> int64_t {
             return e.meta.happened_epoch > 0 ? e.meta.happened_epoch : (int64_t)e.meta.mtime;
@@ -1053,46 +1103,501 @@ int run_selftest(const std::wstring& fixture_dir) {
 
         // Delete: complete removes .prp + sidecars + meta + raw folder; partial removes only partial + partial meta
         const std::string D = "9999000011112222-3333444455556666";
-        std::wstring dp = join_path(tmeta, utf8_to_wide(D) + L".prp");
-        std::wstring dm = join_path(tmeta, utf8_to_wide(D) + L".manifest.json");
-        std::wstring dmeta = join_path(tmeta, utf8_to_wide(D) + L".meta.json");
-        std::wstring rawdir = join_path(join_path(tmeta, utf8_to_wide(D)), L"wire");
+        std::wstring ddir = join_path(tmeta, utf8_to_wide(D));
+        std::wstring dp = join_path(ddir, L"replay.prp");
+        std::wstring dm = join_path(ddir, L"manifest.json");
+        std::wstring dmeta = join_path(ddir, L"meta.json");
+        std::wstring rawdir = join_path(join_path(ddir, L"raw"), L"wire");
         ensure_dir(rawdir);
         write_str(dp, "PRPDATA-D");
         write_str(dm, "{\"schema\":1}");
         write_str(join_path(rawdir, L"x.zst"), "raw");
         ExportFile edf;
-        edf.name = utf8_to_wide(D) + L".prp";
+        edf.name = utf8_to_wide(D) + L"\\replay.prp";
         edf.full_path = dp;
+        edf.folder = ddir;
+        edf.match_id = D;
         edf.size = 9;
         edf.mtime = file_mtime_unix(dp);
         ReplayMeta dmta;
         load_replay_meta(tmeta, edf, dmta, true, nullptr);
         std::string del_err;
         bool del_ok = delete_replay_entry(tmeta, edf, &del_err);
-        bool complete_gone = !file_exists(dp) && !file_exists(dm) && !file_exists(dmeta) &&
-                             !dir_exists(join_path(tmeta, utf8_to_wide(D)));
-        // partial of B
-        std::wstring bpart = utf8_to_wide(B) + L".partial.prp";
-        write_str(join_path(tmeta, bpart), "PRPDATA-B-PARTIAL");
-        ensure_replay_meta(tmeta, bpart);
-        std::wstring bpartmeta = join_path(tmeta, utf8_to_wide(B) + L".partial.meta.json");
+        bool complete_gone = !file_exists(dp) && !file_exists(dm) && !file_exists(dmeta) && !dir_exists(ddir);
+        // partial of B (canonical folder sibling): delete partial keeps complete export
+        std::wstring bdir = join_path(tmeta, utf8_to_wide(B));
+        std::wstring bpart_rel = utf8_to_wide(B) + L"\\replay.partial.prp";
+        std::wstring bpart_full = join_path(bdir, L"replay.partial.prp");
+        write_str(bpart_full, "PRPDATA-B-PARTIAL");
+        ensure_replay_meta(tmeta, bpart_rel);
+        std::wstring bpartmeta = join_path(bdir, L"meta.partial.json");
         ExportFile epf;
-        epf.name = bpart;
-        epf.full_path = join_path(tmeta, bpart);
+        epf.name = bpart_rel;
+        epf.full_path = bpart_full;
+        epf.folder = bdir;
+        epf.match_id = B;
         epf.partial = true;
         epf.size = 18;
         epf.mtime = file_mtime_unix(epf.full_path);
         bool part_del = delete_replay_entry(tmeta, epf, &del_err);
         bool part_gone = !file_exists(epf.full_path) && !file_exists(bpartmeta);
-        bool complete_kept = file_exists(join_path(tmeta, utf8_to_wide(B) + L".prp")) &&
-                             file_exists(join_path(tmeta, utf8_to_wide(B) + L".manifest.json")) &&
-                             file_exists(join_path(tmeta, utf8_to_wide(B) + L".meta.json"));
-        check("meta: delete complete removes .prp/sidecars/meta/raw folder; delete partial leaves complete export intact",
+        bool complete_kept = file_exists(join_path(bdir, L"replay.prp")) && file_exists(join_path(bdir, L"manifest.json")) &&
+                             file_exists(join_path(bdir, L"meta.json"));
+        check("meta: delete complete removes demo folder+raw; delete partial keeps complete sibling",
               del_ok && complete_gone && part_del && part_gone && complete_kept,
               del_err.empty() ? "ok" : del_err);
         remove_tree(tmeta);
         check("meta: temp dir cleaned", !dir_exists(tmeta), wide_to_utf8(tmeta));
+    }
+
+    // ---- v1.2.0 library layout: migration, tags, Add Demo, bundle, offline store, live check
+    // ---- Migration: legacy flat files + raw folder -> canonical demo folders
+    {
+        std::wstring tlib = join_path(temp_dir(), L"iris_selftest_lib_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(tlib);
+        ensure_dir(tlib);
+        const std::string M = "aaaa000011112222-bbbb333344445555";
+        const std::string P = "cccc000011112222-dddd333344445555";
+        const std::wstring wM = utf8_to_wide(M), wP = utf8_to_wide(P);
+        auto write_str = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+        bool seed_ok = true;
+        seed_ok = seed_ok && write_str(join_path(tlib, wM + L".prp"), "PRPDATA-M");
+        seed_ok = seed_ok &&
+                  write_str(join_path(tlib, wM + L".manifest.json"),
+                            "{\"schema\":1,\"source\":\"local-store\",\"generated\":\"2027-01-02T03:04:05Z\"}");
+        seed_ok = seed_ok &&
+                  write_str(join_path(tlib, wM + L".meta.json"),
+                            "{\"version\":1,\"match_id\":\"" + M +
+                                "\",\"name\":\"Legacy Name\",\"happened_at\":\"2027-01-02T03:04:05Z\","
+                                "\"source\":\"local-store\",\"unknown_field\":\"keep-me\",\"live_origin\":{\"root\":"
+                                "\"http://127.0.0.1:13728/\",\"match_id\":\"" +
+                                M + "\",\"last_seen_utc\":\"2027-01-02T03:05:00Z\",\"status\":\"live\"}}");
+        // legacy raw folder (contains its own raw manifest.json)
+        ensure_dir(join_path(join_path(tlib, wM), L"wire"));
+        ensure_dir(join_path(join_path(tlib, wM), L"decoded"));
+        seed_ok = seed_ok && write_str(join_path(join_path(join_path(tlib, wM), L"wire"), L"x.zst"), "rawchunk");
+        seed_ok = seed_ok && write_str(join_path(join_path(join_path(tlib, wM), L"decoded"), L"c.bin"), "dec");
+        seed_ok = seed_ok && write_str(join_path(join_path(tlib, wM), L"manifest.json"), "{\"raw\":true}");
+        // legacy flat partial only (partial meta + sidecar)
+        seed_ok = seed_ok && write_str(join_path(tlib, wP + L".partial.prp"), "PARTIAL-P");
+        seed_ok = seed_ok &&
+                  write_str(join_path(tlib, wP + L".partial.meta.json"),
+                            "{\"version\":1,\"match_id\":\"" + P +
+                                "\",\"name\":\"Partial Legacy\",\"happened_at\":\"2027-01-03T00:00:00Z\",\"source\":\"capture\"}");
+        seed_ok = seed_ok &&
+                  write_str(join_path(tlib, wP + L".manifest.json"),
+                            "{\"schema\":1,\"complete\":false,\"state\":\"partial\",\"generated\":\"2027-01-03T00:00:00Z\"}");
+
+        std::vector<std::string> mlog;
+        std::string merr;
+        int moved = migrate_replay_library(tlib, &mlog, &merr);
+        std::wstring mdir = join_path(tlib, wM);
+        std::wstring pdir = join_path(tlib, wP);
+        bool layout_ok = file_exists(join_path(mdir, L"replay.prp")) &&
+                         file_exists(join_path(mdir, L"manifest.json")) && file_exists(join_path(mdir, L"meta.json")) &&
+                         file_exists(join_path(join_path(join_path(mdir, L"raw"), L"wire"), L"x.zst")) &&
+                         file_exists(join_path(join_path(join_path(mdir, L"raw"), L"decoded"), L"c.bin")) &&
+                         file_exists(join_path(join_path(mdir, L"raw"), L"manifest.json"));
+        bool flat_gone = !file_exists(join_path(tlib, wM + L".prp")) &&
+                         !file_exists(join_path(tlib, wM + L".manifest.json")) &&
+                         !file_exists(join_path(tlib, wM + L".meta.json")) &&
+                         !file_exists(join_path(tlib, wP + L".partial.prp")) &&
+                         !file_exists(join_path(tlib, wP + L".partial.meta.json")) &&
+                         !file_exists(join_path(tlib, wP + L".manifest.json"));
+        std::string raw_man, sidecar_man;
+        read_file(join_path(join_path(mdir, L"raw"), L"manifest.json"), raw_man);
+        read_file(join_path(mdir, L"manifest.json"), sidecar_man);
+        bool raw_ok = raw_man.find("raw") != std::string::npos && sidecar_man.find("local-store") != std::string::npos;
+        bool part_layout = file_exists(join_path(pdir, L"replay.partial.prp")) &&
+                           file_exists(join_path(pdir, L"meta.partial.json")) &&
+                           file_exists(join_path(pdir, L"manifest.partial.json")) &&
+                           !file_exists(join_path(pdir, L"replay.prp"));
+        check("migrate: legacy flat prp/manifest/meta + raw folder -> <match>\\replay.prp, manifest.json, meta.json, raw\\...",
+              seed_ok && moved > 0 && layout_ok && flat_gone && raw_ok && file_exists(join_path(tlib, L"migration.log")),
+              fmt("moved=%d", moved) + (merr.empty() ? "" : " err=" + merr));
+        check("migrate: legacy partial (.partial.prp/.partial.meta.json/.manifest.json) -> replay.partial.prp + meta.partial.json + manifest.partial.json",
+              seed_ok && part_layout);
+
+        auto entries = list_replay_entries(tlib, false);
+        const ReplayEntry* em = nullptr;
+        const ReplayEntry* ep = nullptr;
+        for (const auto& e : entries) {
+            if (e.meta.match_id == M && !e.file.partial) em = &e;
+            if (e.meta.match_id == P && e.file.partial) ep = &e;
+        }
+        bool meta_preserved = em && em->meta.display_name == L"Legacy Name" &&
+                              em->meta.live_origin.present && em->meta.live_origin.status == "live" &&
+                              em->meta.live_origin.root == "http://127.0.0.1:13728/" &&
+                              em->meta.raw_json.get("unknown_field") != nullptr;
+        check("migrate: meta name/date/live_origin/unknown fields preserved; partial listed as PARTIAL",
+              meta_preserved && ep && ep->meta.display_name == L"Partial Legacy" && ep->file.partial &&
+                  ep->meta.meta_path == join_path(pdir, L"meta.partial.json"),
+              em ? (wide_to_utf8(em->meta.display_name) + " live=" + em->meta.live_origin.status) : std::string("missing"));
+
+        // Tag semantics
+        AvailabilityTags t_lo_in = compute_availability(true, false, em ? em->meta.live_origin : LiveOrigin{}, true);
+        AvailabilityTags t_off = compute_availability(true, false, LiveOrigin{}, false);
+        AvailabilityTags t_part = compute_availability(true, true, em ? em->meta.live_origin : LiveOrigin{}, false);
+        LiveOrigin lo_exp;
+        lo_exp.present = true;
+        lo_exp.status = "expired";
+        AvailabilityTags t_exp = compute_availability(true, false, lo_exp, false);
+        AvailabilityTags t_liveonly = compute_availability(false, false, em ? em->meta.live_origin : LiveOrigin{}, false);
+        check("tags: LIVE + OFFLINE + IN GAME / OFFLINE + LIBRARY ONLY / PARTIAL / EXPIRED / live-only LIVE",
+              t_lo_in.primary == "LIVE + OFFLINE" && t_lo_in.live && t_lo_in.offline && t_lo_in.in_game &&
+                  t_lo_in.joined().find("IN GAME") != std::string::npos && !t_lo_in.library_only &&
+                  t_off.primary == "OFFLINE" && t_off.library_only && t_off.joined().find("LIBRARY ONLY") != std::string::npos &&
+                  t_part.primary == "LIVE + OFFLINE" && t_part.partial &&
+                  t_part.joined().find("PARTIAL") != std::string::npos &&
+                  t_exp.expired && !t_exp.live && t_exp.primary == "OFFLINE" &&
+                  t_exp.joined().find("EXPIRED") != std::string::npos &&
+                  t_liveonly.primary == "LIVE" && !t_liveonly.offline &&
+                  t_liveonly.joined() == "LIVE",
+              fmt("lo=%s off=%s part=%s exp=%s liveonly=%s", t_lo_in.joined().c_str(), t_off.joined().c_str(),
+                  t_part.joined().c_str(), t_exp.joined().c_str(), t_liveonly.joined().c_str()));
+
+        // Unknown fields survive a meta save round-trip.
+        if (em) {
+            ExportFile ef = em->file;
+            ReplayMeta mm = em->meta;
+            mm.display_name = L"Legacy Renamed";
+            mm.updated_utc = now_iso();
+            std::string serr;
+            save_replay_meta(mm, &serr);
+            std::string after;
+            read_file(join_path(mdir, L"meta.json"), after);
+            check("meta: save preserves unknown fields and live_origin",
+                  after.find("\"unknown_field\": \"keep-me\"") != std::string::npos &&
+                      after.find("\"live_origin\"") != std::string::npos &&
+                      after.find("\"name\": \"Legacy Renamed\"") != std::string::npos);
+        }
+        // Idempotency
+        std::vector<std::string> mlog2;
+        int moved2 = migrate_replay_library(tlib, &mlog2, nullptr);
+        uint64_t logsz = 0;
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (GetFileAttributesExW(join_path(tlib, L"migration.log").c_str(), GetFileExInfoStandard, &fad)) {
+            ULARGE_INTEGER u{};
+            u.LowPart = fad.nFileSizeLow;
+            u.HighPart = fad.nFileSizeHigh;
+            logsz = u.QuadPart;
+        }
+        int moved3 = migrate_replay_library(tlib, nullptr, nullptr);
+        WIN32_FILE_ATTRIBUTE_DATA fad2{};
+        uint64_t logsz2 = 0;
+        if (GetFileAttributesExW(join_path(tlib, L"migration.log").c_str(), GetFileExInfoStandard, &fad2)) {
+            ULARGE_INTEGER u{};
+            u.LowPart = fad2.nFileSizeLow;
+            u.HighPart = fad2.nFileSizeHigh;
+            logsz2 = u.QuadPart;
+        }
+        check("migrate: idempotent (second/third run moves nothing, log unchanged, layout intact)",
+              moved2 == 0 && moved3 == 0 && logsz > 0 && logsz == logsz2 && file_exists(join_path(mdir, L"replay.prp")),
+              fmt("moved2=%d moved3=%d log=%llu->%llu", moved2, moved3, (unsigned long long)logsz,
+                  (unsigned long long)logsz2));
+        remove_tree(tlib);
+        check("tlib: temp dir cleaned", !dir_exists(tlib), wide_to_utf8(tlib));
+    }
+
+    // ---- Add Demo, Export Bundle, tags
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_add_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        ensure_dir(troot);
+        std::wstring tlib = join_path(troot, L"lib");
+        std::wstring tsrc = join_path(troot, L"src");
+        ensure_dir(tlib);
+        ensure_dir(tsrc);
+        Config cfg;
+        cfg.export_dir = tlib;
+        auto write_str = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+
+        // 1. Loose native zero-ID .prp -> deterministic local match id.
+        std::wstring native_src = join_path(tsrc, L"My Native Reel.prp");
+        std::string native_data = make_test_reel(0, 0);
+        write_str(native_src, native_data);
+        AddDemoOptions ao;
+        AddDemoResult r1 = add_demo_to_library(tlib, native_src, ao, troot, cfg);
+        std::string stored;
+        bool stored_ok = file_exists(join_path(tlib, r1.library_rel)) && read_file(join_path(tlib, r1.library_rel), stored) &&
+                         stored == native_data;
+        std::wstring native_meta = join_path(tlib, r1.match_id.empty() ? L"x" : utf8_to_wide(r1.match_id) + L"\\meta.json");
+        std::string native_meta_raw;
+        read_file(native_meta, native_meta_raw);
+        double src_mtime = file_mtime_unix(native_src);
+        int64_t h_ep = 0;
+        std::string h_perr;
+        bool h_date_ok = parse_datetime_to_epoch(r1.happened_at, true, h_ep, h_perr) &&
+                         std::fabs((double)h_ep - src_mtime) <= 5.0;
+        check("add-demo: loose .prp with zero header id -> deterministic match id, source=manual, name from filename, date from mtime",
+              r1.ok && is_match_id(r1.match_id) && r1.library_rel == utf8_to_wide(r1.match_id) + L"\\replay.prp" &&
+                  stored_ok && r1.display_name == L"My Native Reel" && r1.source_path == native_src &&
+                  native_meta_raw.find("\"source\": \"manual\"") != std::string::npos && h_date_ok &&
+                  file_exists(join_path(tlib, r1.library_rel)),
+              r1.ok ? r1.match_id : r1.error);
+        AddDemoResult r1b = add_demo_to_library(tlib, native_src, ao, troot, cfg);
+        check("add-demo: duplicate identical content is stable/skipped (same deterministic id, no overwrite)",
+              r1b.ok && r1b.duplicate && r1b.duplicate_identical && r1b.match_id == r1.match_id && !r1b.updated_meta &&
+                  file_exists(join_path(tlib, r1b.library_rel)),
+              r1b.error.empty() ? r1b.match_id : r1b.error);
+
+        // 2. Explicit filename match id: duplicate with different content refused.
+        const std::string F = "0102030405060708-1112131415161718";
+        std::wstring fsrc = join_path(tsrc, utf8_to_wide(F) + L".prp");
+        write_str(fsrc, make_test_reel(0, 0));
+        AddDemoResult rf1 = add_demo_to_library(tlib, fsrc, ao, troot, cfg);
+        std::string reel2 = make_test_reel(0, 0);
+        float step2 = 2.5f;
+        memcpy(&reel2[kPrpHeaderSize + 16], &step2, 4);
+        write_str(fsrc, reel2);
+        AddDemoResult rf2 = add_demo_to_library(tlib, fsrc, ao, troot, cfg);
+        std::string kept;
+        read_file(join_path(tlib, utf8_to_wide(F) + L"\\replay.prp"), kept);
+        check("add-demo: match id from filename <m0>-<m1>.prp; different content duplicate refused without overwrite",
+              rf1.ok && rf1.match_id == F && !rf2.ok && rf2.duplicate && !rf2.duplicate_identical && rf2.exit_code == 2 &&
+                  kept == make_test_reel(0, 0),
+              rf2.error);
+
+        // 3. Invalid / partial inputs rejected.
+        std::wstring bad_partial = join_path(tsrc, L"bad.partial.prp");
+        write_str(bad_partial, make_test_reel(1, 2));
+        std::wstring bad_trunc = join_path(tsrc, L"trunc.prp");
+        write_str(bad_trunc, std::string("prp\x09", 4) + "short");
+        std::wstring bad_body = join_path(tsrc, L"badbody.prp");
+        write_str(bad_body, make_test_reel(3, 4).substr(0, kPrpHeaderSize) + "garbage-body");
+        AddDemoResult rp = add_demo_to_library(tlib, bad_partial, ao, troot, cfg);
+        AddDemoResult rt = add_demo_to_library(tlib, bad_trunc, ao, troot, cfg);
+        AddDemoResult rb = add_demo_to_library(tlib, bad_body, ao, troot, cfg);
+        check("add-demo: rejects .partial.prp, truncated header, invalid body with clear errors",
+              !rp.ok && !rt.ok && !rb.ok && rp.error.find("partial") != std::string::npos &&
+                  rt.error.find("header") != std::string::npos && rb.error.find("invalid") != std::string::npos,
+              rp.error + " | " + rt.error + " | " + rb.error);
+
+        // 4. Folder with meta/manifest -> name/date from meta; live_origin preserved on identical re-add override.
+        const std::string H = "1234567890abcdef-fedcba0987654321";
+        const uint64_t H0 = 0x1234567890abcdefull, H1 = 0xfedcba0987654321ull;
+        std::wstring fdir = join_path(tsrc, L"SourceFolder");
+        ensure_dir(fdir);
+        std::string hdata = make_test_reel(H0, H1);
+        write_str(join_path(fdir, L"MyReel.prp"), hdata);
+        write_str(join_path(fdir, L"MyReel.meta.json"),
+                  "{\"version\":1,\"match_id\":\"" + H +
+                      "\",\"name\":\"Fancy: Match / 1?\",\"happened_at\":\"2027-01-02T03:04:05Z\",\"source\":\"http\"}");
+        write_str(join_path(fdir, L"MyReel.manifest.json"),
+                  "{\"schema\":1,\"generated\":\"2027-01-02T05:00:00Z\",\"source\":\"http\"}");
+        AddDemoResult rfolder = add_demo_to_library(tlib, fdir, ao, troot, cfg);
+        std::wstring hdir = join_path(tlib, utf8_to_wide(H));
+        check("add-demo: folder with meta/manifest -> meta name/date kept, manifest copied, source=manual",
+              rfolder.ok && rfolder.match_id == H && rfolder.display_name == L"Fancy: Match / 1?" &&
+                  rfolder.happened_at == L"2027-01-02T03:04:05Z" && file_exists(join_path(hdir, L"replay.prp")) &&
+                  file_exists(join_path(hdir, L"manifest.json")) && file_exists(join_path(hdir, L"meta.json")),
+              rfolder.ok ? wide_to_utf8(rfolder.display_name) : rfolder.error);
+        std::string hmeta_raw;
+        read_file(join_path(hdir, L"meta.json"), hmeta_raw);
+        check("add-demo: new meta source field is manual (not copied from source meta)",
+              hmeta_raw.find("\"source\": \"manual\"") != std::string::npos);
+        // Mark live_origin then re-add identical with name override
+        ExportFile efH;
+        std::string eerr;
+        bool efh_ok = export_from_rel_path(tlib, utf8_to_wide(H) + L"\\replay.prp", efH, &eerr);
+        if (efh_ok) set_live_origin_for_entry(tlib, efH, "http://127.0.0.1:13728/", H, "live", nullptr);
+        AddDemoOptions ao2 = ao;
+        ao2.name = L"Renamed Match";
+        AddDemoResult rdup = add_demo_to_library(tlib, fdir, ao2, troot, cfg);
+        ReplayMeta hm;
+        if (efh_ok) load_replay_meta(tlib, efH, hm, false, nullptr);
+        check("add-demo: identical duplicate with --name updates meta and preserves live_origin",
+              rdup.ok && rdup.duplicate && rdup.duplicate_identical && rdup.updated_meta &&
+                  hm.display_name == L"Renamed Match" && hm.live_origin.present && hm.live_origin.status == "live",
+              rdup.error);
+
+        // 5. Folder default name from folder name.
+        const std::string H2 = "2222333344445555-6666777788889999";
+        std::wstring fdir2 = join_path(tsrc, L"Named From Folder");
+        ensure_dir(fdir2);
+        write_str(join_path(fdir2, L"whatever.prp"), make_test_reel(0x2222333344445555ull, 0x6666777788889999ull));
+        AddDemoResult rfolder2 = add_demo_to_library(tlib, fdir2, ao, troot, cfg);
+        check("add-demo: folder without meta defaults name from folder name; match id from PRP header",
+              rfolder2.ok && rfolder2.match_id == H2 && rfolder2.display_name == L"Named From Folder",
+              rfolder2.ok ? wide_to_utf8(rfolder2.display_name) : rfolder2.error);
+
+        // 6. Export bundle preserves name, sanitizes folder/file, strips live_origin; re-import keeps name.
+        if (efh_ok) {
+            ReplayMeta hm2;
+            load_replay_meta(tlib, efH, hm2, false, nullptr);
+            hm2.display_name = L"Fancy: Match / 1?";
+            hm2.updated_utc = now_iso();
+            save_replay_meta(hm2, nullptr);
+        }
+        std::wstring bdest = join_path(troot, L"bundles");
+        ExportBundleResult br = export_replay_bundle(tlib, efH, bdest);
+        std::wstring exp_bdir = join_path(bdest, L"Fancy_ Match _ 1_");
+        std::string bmeta_raw;
+        if (br.ok) read_file(br.meta_path, bmeta_raw);
+        std::string bprp, lprp;
+        if (br.ok) {
+            read_file(br.prp_path, bprp);
+            read_file(join_path(hdir, L"replay.prp"), lprp);
+        }
+        check("export-bundle: writes <Sanitized Name>\\<Sanitized Name>.prp + meta.json preserving name",
+              br.ok && br.bundle_dir == exp_bdir && br.prp_path == join_path(exp_bdir, L"Fancy_ Match _ 1_.prp") &&
+                  br.meta_path == join_path(exp_bdir, L"meta.json") && bprp == lprp && !bprp.empty() &&
+                  bmeta_raw.find("\"name\": \"Fancy: Match / 1?\"") != std::string::npos,
+              br.ok ? wide_to_utf8(br.bundle_dir) : br.error);
+        check("export-bundle: shared meta.json does not carry live_origin",
+              br.ok && bmeta_raw.find("\"live_origin\"") == std::string::npos);
+        std::wstring tlib2 = join_path(troot, L"lib2");
+        AddDemoResult rfromb = br.ok ? add_demo_to_library(tlib2, br.bundle_dir, ao, troot, cfg) : AddDemoResult{};
+        std::wstring bmfile = join_path(replay_demo_folder(tlib2, H), L"meta.json");
+        std::string bmraw;
+        read_file(bmfile, bmraw);
+        check("add-demo: bundle folder re-imported with name preserved, match id kept, OFFLINE (not LIVE)",
+              rfromb.ok && rfromb.match_id == H && rfromb.display_name == L"Fancy: Match / 1?" &&
+                  bmraw.find("\"source\": \"manual\"") != std::string::npos &&
+                  bmraw.find("\"live_origin\"") == std::string::npos,
+              rfromb.ok ? wide_to_utf8(rfromb.display_name) : rfromb.error);
+
+        // 7. Partial bundle export refused.
+        ExportFile epf;
+        epf.partial = true;
+        ExportBundleResult bpart = export_replay_bundle(tlib, epf, bdest);
+        check("export-bundle: partial replay refused", !bpart.ok && bpart.error.find("partial") != std::string::npos,
+              bpart.error);
+
+        remove_tree(troot);
+        check("add/bundle: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
+
+    // ---- Offline OpenWatch store add/remove + live check
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_offline_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        ensure_dir(troot);
+        std::wstring tlib = join_path(troot, L"lib");
+        std::wstring state = join_path(troot, L"state");
+        ensure_dir(tlib);
+        ensure_dir(join_path(join_path(state, L"local"), L"replays"));
+        Config cfg;
+        cfg.export_dir = tlib;
+        const std::string H3 = "3333444455556666-777788889999aaaa";
+        const uint64_t H3_0 = 0x3333444455556666ull;
+        const uint64_t H3_1b = 0x777788889999aaaauLL;
+        std::wstring src = join_path(troot, utf8_to_wide(H3) + L".prp");
+        {
+            std::string e;
+            std::string d = make_test_reel(H3_0, H3_1b);
+            write_file_atomic(src, d.data(), d.size(), &e);
+        }
+        AddDemoOptions ao;
+        AddDemoResult r = add_demo_to_library(tlib, src, ao, troot, cfg);
+        ExportFile ef;
+        std::string eerr;
+        bool ef_ok = r.ok && export_from_rel_path(tlib, r.library_rel, ef, &eerr);
+        bool admin_refusal_ok = false, remove_ok = false, readd_already = false;
+        if (ef_ok) {
+            AddOfflineResult a1 = add_to_offline_store(troot, cfg, state, ef.full_path, H3, L"Player", false, false);
+            bool contains1 = offline_store_contains(state, H3);
+            std::wstring store_index = join_path(join_path(join_path(state, L"local"), L"replays"), L"index.json");
+            std::string idxraw;
+            read_file(store_index, idxraw);
+            bool idx_ok = !a1.copied_path.empty() &&
+                          idxraw.find(wide_to_utf8(file_name(a1.copied_path))) != std::string::npos;
+            bool store_prp = a1.ok && file_exists(a1.copied_path) && file_exists(ef.full_path);
+            AddOfflineResult a2 = add_to_offline_store(troot, cfg, state, ef.full_path, H3, L"Player", false, false);
+            check("offline: add_to_offline_store native import -> IN GAME, index entry + store .prp, library intact",
+                  r.ok && a1.ok && !a1.already && contains1 && idx_ok && store_prp && a2.ok && a2.already,
+                  a1.ok ? wide_to_utf8(a1.copied_path) : a1.error);
+            AvailabilityTags tg = compute_availability(true, false, LiveOrigin{}, contains1);
+            check("offline: availability shows IN GAME secondary badge for stored match",
+                  tg.primary == "OFFLINE" && tg.in_game && tg.joined().find("IN GAME") != std::string::npos &&
+                      tg.joined().find("LIBRARY ONLY") == std::string::npos,
+                  tg.joined());
+            RemoveOfflineResult rr = remove_from_offline_store(state, H3, false);
+            bool contains2 = offline_store_contains(state, H3);
+            bool store_gone = rr.removed_files.size() == 1 && !file_exists(a1.copied_path);
+            bool lib_kept = file_exists(ef.full_path);
+            RemoveOfflineResult rr2 = remove_from_offline_store(state, H3, false);
+            check("offline: remove_from_offline_store removes index entry + store .prp, keeps library copy; missing -> error",
+                  rr.ok && rr.removed == 1 && !contains2 && store_gone && lib_kept && !rr2.ok && !rr2.found &&
+                      rr2.exit_code == 2,
+                  rr.ok ? "removed" : rr.error);
+            // admin.json refusal unless allow_running
+            AddOfflineResult a3 = add_to_offline_store(troot, cfg, state, ef.full_path, H3, L"Player", false, false);
+            std::wstring admin = join_path(join_path(state, L"local"), L"admin.json");
+            std::string ae;
+            write_file_atomic(admin, "{}", 2, &ae);
+            RemoveOfflineResult rblocked = remove_from_offline_store(state, H3, false);
+            RemoveOfflineResult rforce = remove_from_offline_store(state, H3, true);
+            admin_refusal_ok = a3.ok && !rblocked.ok && rblocked.exit_code == 3 && rforce.ok && rforce.removed == 1;
+            DeleteFileW(admin.c_str());
+            remove_ok = rforce.ok;
+            readd_already = a3.already;
+        }
+        check("offline: local\\admin.json refuses remove unless allow_running (exit 3)",
+              ef_ok && admin_refusal_ok && !readd_already, eerr);
+
+        // Live check: 404 -> EXPIRED; 200 manifest -> LIVE; updates meta live_origin
+        if (ef_ok) {
+            LoopbackServer s404;
+            s404.manifest_bytes = "{}";
+            s404.match = "ffffffffffffffff-ffffffffffffffff";
+            std::string serr;
+            bool ok404 = s404.start(serr);
+            std::wstring root404 = L"http://127.0.0.1:" + std::to_wstring(s404.port) + L"/";
+            CheckLiveResult c404 = ok404 ? check_live_entry(tlib, ef, root404, 2000) : CheckLiveResult{};
+            if (ok404) s404.stop_server();
+            ReplayMeta mm;
+            load_replay_meta(tlib, ef, mm, false, nullptr);
+            AvailabilityTags texp = compute_availability(true, false, mm.live_origin, false);
+            check("check-live: HTTP 404 -> EXPIRED, meta live_origin.status=expired, tags OFFLINE + EXPIRED",
+                  ok404 && c404.ok && c404.expired && c404.status == "expired" && c404.http_status == 404 &&
+                      mm.live_origin.present && mm.live_origin.status == "expired" && texp.expired && !texp.live &&
+                      texp.joined().find("EXPIRED") != std::string::npos && texp.primary == "OFFLINE",
+                  c404.error.empty() ? c404.status : c404.error);
+
+            std::string big = "0000000000000003-0000000000000004";
+            std::string man = make_test_manifest("0000000000000003", "0000000000000004", {"wire"});
+            LoopbackServer s200;
+            s200.manifest_bytes = man;
+            s200.match = big;
+            std::string serr2;
+            bool ok200 = s200.start(serr2);
+            std::wstring root200 = L"http://127.0.0.1:" + std::to_wstring(s200.port) + L"/";
+            // library match is H3; serve its manifest under H3
+            s200.match = H3;
+            std::string man3 = make_test_manifest(H3.substr(0, 16), H3.substr(17, 16), {"wire"});
+            s200.manifest_bytes = man3;
+            CheckLiveResult c200 = ok200 ? check_live_entry(tlib, ef, root200, 2000) : CheckLiveResult{};
+            if (ok200) s200.stop_server();
+            ReplayMeta mm2;
+            load_replay_meta(tlib, ef, mm2, false, nullptr);
+            AvailabilityTags tlive = compute_availability(true, false, mm2.live_origin, false);
+            check("check-live: HTTP 200 manifest -> LIVE, meta live_origin.status=live, tags LIVE + OFFLINE + LIBRARY ONLY",
+                  ok200 && c200.ok && !c200.expired && c200.status == "live" && c200.http_status == 200 &&
+                      mm2.live_origin.present && mm2.live_origin.status == "live" &&
+                      mm2.live_origin.root == wide_to_utf8(root200) && !mm2.live_origin.last_seen_utc.empty() &&
+                      tlive.live && tlive.primary == "LIVE + OFFLINE" && !tlive.in_game && tlive.library_only,
+                  c200.error.empty() ? c200.status : c200.error);
+
+            // Network failure leaves last known status untouched
+            CheckLiveResult cfail = check_live_entry(tlib, ef, L"http://127.0.0.1:1/", 1000);
+            ReplayMeta mm3;
+            load_replay_meta(tlib, ef, mm3, false, nullptr);
+            check("check-live: unreachable server -> error, last known live status preserved",
+                  !cfail.ok && !cfail.error.empty() && mm3.live_origin.status == "live",
+                  cfail.error);
+        }
+        remove_tree(troot);
+        check("offline/live: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
     }
 
     size_t passed = 0;

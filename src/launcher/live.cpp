@@ -635,10 +635,17 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
         res.elapsed_s = elapsed();
         return res;
     }
+    migrate_replay_library(in.out_dir, nullptr, nullptr);
     const std::wstring wmatch = utf8_to_wide(match);
-    const std::wstring final_prp = join_path(in.out_dir, wmatch + L".prp");
-    const std::wstring final_sc = join_path(in.out_dir, wmatch + L".manifest.json");
-    const std::wstring partial = join_path(in.out_dir, wmatch + L".partial.prp");
+    const std::wstring match_dir = join_path(in.out_dir, wmatch);
+    const std::wstring final_prp = join_path(match_dir, L"replay.prp");
+    const std::wstring final_sc = join_path(match_dir, L"manifest.json");
+    const std::wstring final_meta = join_path(match_dir, L"meta.json");
+    const std::wstring partial = join_path(match_dir, L"replay.partial.prp");
+    const std::wstring partial_meta = join_path(match_dir, L"meta.partial.json");
+    const std::wstring partial_sc = join_path(match_dir, L"manifest.partial.json");
+    const std::wstring legacy_partial = join_path(in.out_dir, wmatch + L".partial.prp");
+    const std::wstring legacy_partial_meta = join_path(in.out_dir, wmatch + L".partial.meta.json");
     const bool prior_complete = export_is_complete(final_prp, final_sc, match);
 
     // Unique temp work directory next to the final files (same volume => atomic moves).
@@ -674,9 +681,31 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
             }
         };
         del(partial);
+        del(partial_meta);
+        del(partial_sc);
+        del(legacy_partial);
+        del(legacy_partial_meta);
         if (!prior_complete) {
             del(final_prp);
             del(final_sc);
+            del(final_meta);
+        }
+        // Drop the demo folder only when it is empty (never touch raw/ or a complete export).
+        if (dir_exists(match_dir)) {
+            WIN32_FIND_DATAW fd{};
+            HANDLE h = FindFirstFileW(join_path(match_dir, L"*").c_str(), &fd);
+            bool empty = true;
+            if (h != INVALID_HANDLE_VALUE) {
+                do {
+                    std::wstring n = fd.cFileName;
+                    if (n != L"." && n != L"..") {
+                        empty = false;
+                        break;
+                    }
+                } while (FindNextFileW(h, &fd));
+                FindClose(h);
+            }
+            if (empty) RemoveDirectoryW(match_dir.c_str());
         }
     };
 
@@ -696,14 +725,19 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
                " chunks): " + detail;
     };
 
-    // A stale .partial.prp from an older capture must never survive a strict harvest.
-    if (file_exists(partial)) {
-        if (!DeleteFileW(partial.c_str()) && file_exists(partial)) {
-            res.cleanup_ok = false;
-            res.error = "cannot remove existing partial file: " + wide_to_utf8(partial);
-            if (dir_exists(work_dir)) remove_tree(work_dir);
-            res.elapsed_s = elapsed();
-            return res;
+    // A stale partial representation from an older capture must never survive a strict harvest.
+    {
+        const std::wstring stale_list[] = {partial, partial_meta, partial_sc, legacy_partial, legacy_partial_meta};
+        for (const auto& sp : stale_list) {
+            if (file_exists(sp)) {
+                if (!DeleteFileW(sp.c_str()) && file_exists(sp)) {
+                    res.cleanup_ok = false;
+                    res.error = "cannot remove existing partial file: " + wide_to_utf8(sp);
+                    if (dir_exists(work_dir)) remove_tree(work_dir);
+                    res.elapsed_s = elapsed();
+                    return res;
+                }
+            }
         }
     }
 
@@ -902,7 +936,7 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
     cap.set("contiguous_prefix", JValue::uinteger(total));
     cap.set("captured_until_s", JValue::real(res.duration_s));
     cap.set("duration_total_s", JValue::real(res.duration_s));
-    cap.set("prp_file", JValue::string(wide_to_utf8(wmatch + L".prp")));
+    cap.set("prp_file", JValue::string("replay.prp"));
     cap.set("prp_sha256", JValue::string(prp_sha));
     cap.set("prp_size", JValue::uinteger(prp.size()));
     cap.set("records", JValue::uinteger(arep.records));
@@ -942,6 +976,9 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
         return fail("sidecar write failed: " + werr, false);
     }
     if (cancelled()) return fail(incomplete_msg("cancelled"), true);
+    if (!ensure_dir(match_dir)) {
+        return fail("cannot create replay folder " + wide_to_utf8(match_dir), false);
+    }
     if (!MoveFileExW(tmp_prp.c_str(), final_prp.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD e = GetLastError();
         return fail("finalize .prp failed (error " + std::to_string(e) + ")", false);
@@ -951,10 +988,25 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
         return fail("finalize sidecar failed (error " + std::to_string(e) + ")", false);
     }
     if (dir_exists(work_dir)) remove_tree(work_dir);
+    // Remove any stale partial representation after the complete export is safely in place.
+    {
+        const std::wstring stale_list[] = {partial, partial_meta, partial_sc, legacy_partial, legacy_partial_meta};
+        for (const auto& sp : stale_list)
+            if (file_exists(sp)) DeleteFileW(sp.c_str());
+    }
     // Metadata sidecar for the Replay Manager (created only when absent; never clobbers edits).
+    const std::wstring rel_prp = wmatch + L"\\replay.prp";
     {
         std::string merr;
-        if (!ensure_replay_meta(in.out_dir, wmatch + L".prp", &merr) && !merr.empty()) res.notes.push_back(merr);
+        if (!ensure_replay_meta(in.out_dir, rel_prp, &merr) && !merr.empty()) res.notes.push_back(merr);
+        if (source == "http") {
+            ExportFile ef;
+            std::string eerr, lerr;
+            if (export_from_rel_path(in.out_dir, rel_prp, ef, &eerr)) {
+                if (!set_live_origin_for_entry(in.out_dir, ef, res.root, match, "live", &lerr) && !lerr.empty())
+                    res.notes.push_back(lerr);
+            }
+        }
     }
 
     res.ok = true;
@@ -965,7 +1017,7 @@ StrictHarvestResult harvest_replay_strict(const StrictHarvestInput& in) {
     res.wire_bytes = wire_bytes;
     res.duration_s = chunks.back().end;
     res.manifest_source = source;
-    res.prp_file = wide_to_utf8(wmatch + L".prp");
+    res.prp_file = wide_to_utf8(rel_prp);
     res.prp_path = wide_to_utf8(final_prp);
     res.prp_sha256 = prp_sha;
     res.prp_size = prp.size();

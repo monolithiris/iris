@@ -9,6 +9,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "http.h"
 #include "import.h"
 #include "json.h"
+#include "library.h"
 #include "live.h"
 #include "memory.h"
 #include "overlay.h"
@@ -67,6 +69,12 @@ std::string hexstr(uint64_t v) {
     char b[32];
     _snprintf_s(b, sizeof(b), _TRUNCATE, "0x%llx", (unsigned long long)v);
     return std::string(b);
+}
+
+JValue string_array(const std::vector<std::string>& items) {
+    JValue arr = JValue::make_array();
+    for (const auto& s : items) arr.arr.push_back(JValue::string(s));
+    return arr;
 }
 
 bool parse_u64_hex(const std::wstring& s, uint64_t& out) {
@@ -249,12 +257,23 @@ void print_usage() {
         L"                                      scan live game + strict headless harvest (selected/first verified)\n"
         L"  iris.exe --harvest-local [--state-dir DIR] [--out DIR] [--force]\n"
         L"                                      export finished local OpenWatch replays (no game/server needed)\n"
-        L"  iris.exe --list-replays [--out DIR] [--json]\n"
-        L"                                      list exports + metadata (creates default <match>.meta.json when missing)\n"
+        L"  iris.exe --list-replays [--out DIR] [--state-dir DIR] [--json]\n"
+        L"                                      migrate/list library folders + tags/availability (creates meta.json when missing)\n"
         L"  iris.exe --set-replay-meta <match> [--out DIR] [--name NAME] [--date DATE] [--json]\n"
         L"                                      set display name and/or happened date (YYYY-MM-DD or \"YYYY-MM-DD HH:MM\", local)\n"
         L"  iris.exe --delete-replay <match> [--out DIR]\n"
-        L"                                      delete an export (.prp, sidecars, meta, raw folder)\n"
+        L"                                      delete a library replay folder (partial delete keeps complete sibling)\n"
+        L"  iris.exe --add-demo <file.prp|folder> [--out DIR] [--name NAME] [--date DATE]\n"
+        L"                      [--import] [--account NAME] [--state-dir DIR] [--allow-running] [--json]\n"
+        L"                                      manually add a .prp or demo folder to the library (strict validation)\n"
+        L"  iris.exe --export-bundle <match> --dest DIR [--out DIR] [--json]\n"
+        L"                                      export <Sanitized Name>\\<Sanitized Name>.prp + meta.json for sharing\n"
+        L"  iris.exe --check-live <match> [--root URL] [--out DIR] [--timeout MS] [--json]\n"
+        L"                                      GET manifest.json (200=LIVE, 404=EXPIRED), update meta live_origin\n"
+        L"  iris.exe --add-to-offline <match> [--state-dir DIR] [--account NAME] [--allow-running] [--json]\n"
+        L"                                      import a library replay into the offline OpenWatch store\n"
+        L"  iris.exe --remove-from-offline <match> [--state-dir DIR] [--allow-running] [--json]\n"
+        L"                                      remove a replay from the offline OpenWatch store (keeps library copy)\n"
         L"  iris.exe --inject-overlay [--pid N] [--game PATH] [--overlay PATH]\n"
         L"                                      explicit automation: inject overlay DLL (live use is unsupported/risky)\n"
         L"  iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-injection-risk\n"
@@ -688,6 +707,26 @@ int cli_scan_live(const CliArgs& a) {
     size_t verified = 0;
     for (const auto& m : r.matches)
         if (m.verified) ++verified;
+    // Library + offline-store presence for the same tags as the GUI.
+    std::set<std::string> lib_matches;
+    {
+        auto entries = list_replay_entries(effective_export_dir(base, cfg), false);
+        for (const auto& e : entries)
+            if (!e.file.partial) lib_matches.insert(lower_s(e.meta.match_id));
+    }
+    std::set<std::string> offline_matches;
+    offline_store_matches(join_path(base, L"state"), offline_matches, nullptr);
+    auto scan_tags = [&](const LiveMatch& m) {
+        LiveOrigin lo;
+        lo.present = true;
+        lo.root = m.root;
+        lo.match_id = m.match_id;
+        lo.status = m.verified ? "live" : (m.status == "expired" ? "expired" : "unreachable");
+        if (m.verified || m.status == "expired") lo.last_seen_utc = now_iso_utc();
+        bool in_lib = lib_matches.count(lower_s(m.match_id)) != 0;
+        bool in_game = offline_matches.count(lower_s(m.match_id)) != 0;
+        return compute_availability(in_lib, false, lo, in_game);
+    };
     if (json_out) {
         JValue j = JValue::make_object();
         j.set("ok", JValue::boolean(true));
@@ -727,6 +766,13 @@ int cli_scan_live(const CliArgs& a) {
             }
             o.set("memory_hits", JValue::integer(m.memory_hits));
             o.set("manifest_ref", JValue::boolean(m.manifest_ref));
+            {
+                AvailabilityTags t = scan_tags(m);
+                o.set("in_library", JValue::boolean(lib_matches.count(lower_s(m.match_id)) != 0));
+                o.set("offline_present", JValue::boolean(offline_matches.count(lower_s(m.match_id)) != 0));
+                o.set("primary_tag", JValue::string(t.primary));
+                o.set("tags", string_array(t.tags));
+            }
             if (!m.error.empty()) o.set("error", JValue::string(m.error));
             matches.arr.push_back(std::move(o));
         }
@@ -747,6 +793,7 @@ int cli_scan_live(const CliArgs& a) {
     }
     for (const auto& m : r.matches) {
         std::wstring line = L"[scan-live] match " + utf8_to_wide(m.match_id) + L" " + utf8_to_wide(m.status);
+        line += L" tags=[" + utf8_to_wide(scan_tags(m).joined()) + L"]";
         if (m.verified) {
             line += L" root=" + utf8_to_wide(m.root) + L" chunks=" + std::to_wstring(m.chunks) + L" wire=" +
                     std::to_wstring(m.wire_bytes) + wfmt(L" bytes duration=%.2f s build=%u map=%u mode=%u", m.duration_s,
@@ -912,21 +959,38 @@ std::wstring trim_w(const std::wstring& s) {
     return s.substr(x, y - x);
 }
 
-// Find an exported replay by match id (prefers complete <match>.prp, then <match>.partial.prp).
+// Find a library replay by match id, relative path, or legacy file name.
+// Prefers a complete export over a partial sibling.
 bool cli_find_export(const std::wstring& dir, std::wstring match_arg, ExportFile& out) {
+    migrate_replay_library(dir, nullptr, nullptr);
     std::wstring m = lower_w(trim_w(match_arg));
-    std::vector<std::wstring> cands;
-    if (m.size() >= 4 && m.compare(m.size() - 4, 4, L".prp") == 0) {
-        cands.push_back(m);
-    } else {
-        cands.push_back(m + L".prp");
-        cands.push_back(m + L".partial.prp");
-    }
+    for (auto& c : m)
+        if (c == L'/') c = L'\\';
+    std::string want = wide_to_utf8(m);
+    if (want.size() >= 4 && want.compare(want.size() - 4, 4, ".prp") == 0) want.resize(want.size() - 4);
+    bool explicit_partial = want.size() >= 8 && want.compare(want.size() - 8, 8, ".partial") == 0;
+    if (explicit_partial) want.resize(want.size() - 8);
     auto files = list_exports(dir);
-    for (const auto& c : cands) {
+    for (int pass = 0; pass < 2; ++pass) {
+        bool want_partial = explicit_partial ? pass == 0 : pass == 1;
         for (const auto& f : files) {
-            if (iequals_w(f.name, c)) {
+            if (f.partial != want_partial) continue;
+            std::string mid = lower_s(f.match_id);
+            if (mid == want || iequals_w(f.name, m) || iequals_w(file_name(f.name), m) ||
+                lower_s(replay_match_id_from_name(file_name(f.name))) == want) {
                 out = f;
+                return true;
+            }
+        }
+    }
+    // Fallback: match meta.match_id (folder id may be sanitized).
+    auto entries = list_replay_entries(dir, false);
+    for (int pass = 0; pass < 2; ++pass) {
+        bool want_partial = explicit_partial ? pass == 0 : pass == 1;
+        for (const auto& e : entries) {
+            if (e.file.partial != want_partial) continue;
+            if (lower_s(e.meta.match_id) == want || iequals_w(e.file.name, m)) {
+                out = e.file;
                 return true;
             }
         }
@@ -934,7 +998,17 @@ bool cli_find_export(const std::wstring& dir, std::wstring match_arg, ExportFile
     return false;
 }
 
-JValue replay_entry_to_json(const ReplayEntry& e) {
+std::set<std::string> cli_offline_matches(const CliArgs& a, const std::wstring& base) {
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    std::set<std::string> set;
+    offline_store_matches(state, set, nullptr);
+    return set;
+}
+
+JValue replay_entry_to_json(const std::wstring& dir, const ReplayEntry& e, const std::set<std::string>& offline) {
+    bool offline_present = offline.count(lower_s(e.meta.match_id)) != 0;
+    AvailabilityTags t = compute_availability(true, e.file.partial, e.meta.live_origin, offline_present);
     JValue o = JValue::make_object();
     o.set("match_id", JValue::string(e.meta.match_id));
     o.set("name", JValue::string(wide_to_utf8(e.meta.display_name)));
@@ -948,8 +1022,35 @@ JValue replay_entry_to_json(const ReplayEntry& e) {
     o.set("size", JValue::uinteger(e.file.size));
     o.set("partial", JValue::boolean(e.file.partial));
     o.set("file", JValue::string(wide_to_utf8(e.file.name)));
+    o.set("prp_path", JValue::string(wide_to_utf8(e.file.full_path)));
+    o.set("library_dir", JValue::string(wide_to_utf8(e.file.folder.empty() ? dir : e.file.folder)));
+    o.set("manifest_path", JValue::string(wide_to_utf8(replay_manifest_path_for_entry(dir, e.file))));
     o.set("meta", JValue::string(wide_to_utf8(e.meta.meta_path)));
     o.set("meta_exists", JValue::boolean(e.meta.has_meta_file));
+    o.set("offline_present", JValue::boolean(offline_present));
+    o.set("in_game", JValue::boolean(offline_present));
+    o.set("tags", string_array(t.tags));
+    o.set("primary_tag", JValue::string(t.primary));
+    JValue av = JValue::make_object();
+    av.set("live", JValue::boolean(t.live));
+    av.set("offline", JValue::boolean(t.offline));
+    av.set("partial", JValue::boolean(t.partial));
+    av.set("expired", JValue::boolean(t.expired));
+    av.set("in_game", JValue::boolean(t.in_game));
+    av.set("library_only", JValue::boolean(t.library_only));
+    av.set("offline_present", JValue::boolean(offline_present));
+    av.set("live_only", JValue::boolean(false));
+    o.set("availability", std::move(av));
+    if (e.meta.live_origin.present) {
+        JValue lo = JValue::make_object();
+        lo.set("root", JValue::string(e.meta.live_origin.root));
+        lo.set("match_id", JValue::string(e.meta.live_origin.match_id));
+        lo.set("last_seen_utc", JValue::string(e.meta.live_origin.last_seen_utc));
+        lo.set("status", JValue::string(e.meta.live_origin.status));
+        o.set("live_origin", std::move(lo));
+    } else {
+        o.set("live_origin", JValue::make_null());
+    }
     return o;
 }
 
@@ -965,25 +1066,29 @@ int cli_list_replays(const CliArgs& a) {
     }
     std::wstring dir = cli_export_dir(a, base, cfg);
     auto entries = list_replay_entries(dir, true);
+    std::set<std::string> offline = cli_offline_matches(a, base);
     bool json_out = a.has(L"--json");
     if (json_out) {
         JValue j = JValue::make_object();
         j.set("out_dir", JValue::string(wide_to_utf8(dir)));
         j.set("count", JValue::uinteger(entries.size()));
         JValue arr = JValue::make_array();
-        for (const auto& e : entries) arr.arr.push_back(replay_entry_to_json(e));
+        for (const auto& e : entries) arr.arr.push_back(replay_entry_to_json(dir, e, offline));
         j.set("replays", std::move(arr));
         cli_out_utf8(json_dump(j, 1) + "\n");
         return 0;
     }
     cli_out(L"[replays] out_dir=" + dir + L" count=" + std::to_wstring(entries.size()) + L"\n");
     for (const auto& e : entries) {
+        bool offline_present = offline.count(lower_s(e.meta.match_id)) != 0;
+        AvailabilityTags t = compute_availability(true, e.file.partial, e.meta.live_origin, offline_present);
         std::wstring line = L"[replays] match=" + utf8_to_wide(e.meta.match_id) + L" name=\"" + e.meta.display_name +
-                            L"\" happened_at=" + e.meta.happened_at + L" local=\"" +
+                            L"\" tags=[" + utf8_to_wide(t.joined()) + L"] happened_at=" + e.meta.happened_at + L" local=\"" +
                             local_display_from_iso(e.meta.happened_at) + L"\" source=" + utf8_to_wide(e.meta.source);
         if (e.meta.duration_s > 0.0) line += wfmt(L" duration=%.3f", e.meta.duration_s);
         line += L" size=" + std::to_wstring(e.file.size) + L" partial=" + (e.file.partial ? L"true" : L"false") +
                 L" file=" + e.file.name;
+        if (e.meta.live_origin.present) line += L" live_origin=" + utf8_to_wide(e.meta.live_origin.status);
         cli_out(line + L"\n");
     }
     return 0;
@@ -1052,7 +1157,8 @@ int cli_set_replay_meta(const CliArgs& a) {
     re.file = ef;
     re.meta = m;
     if (a.has(L"--json")) {
-        cli_out_utf8(json_dump(replay_entry_to_json(re), 1) + "\n");
+        std::set<std::string> offline = cli_offline_matches(a, base);
+        cli_out_utf8(json_dump(replay_entry_to_json(dir, re, offline), 1) + "\n");
     } else {
         cli_out(L"[set-replay-meta] ok match=" + utf8_to_wide(m.match_id) + L" name=\"" + m.display_name +
                 L"\" happened_at=" + m.happened_at + L" local=\"" + local_display_from_iso(m.happened_at) + L"\" meta=" +
@@ -1083,6 +1189,247 @@ int cli_delete_replay(const CliArgs& a) {
             (err.empty() ? L"" : L" error=" + utf8_to_wide(err)) + L"\n");
     if (!ok) cli_err(L"[delete-replay] error: " + utf8_to_wide(err) + L"\n");
     return ok ? 0 : 1;
+}
+
+int cli_add_demo(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+        cli_err(L"[config] " + utf8_to_wide(cfg_err) + L" (using defaults)\n");
+    }
+    std::wstring input = a.value(L"--add-demo");
+    if (trim_w(input).empty()) {
+        cli_err(L"[add-demo] --add-demo needs a .prp file or demo folder path\n");
+        return 2;
+    }
+    std::wstring out = cli_export_dir(a, base, cfg);
+    AddDemoOptions opt;
+    opt.name = a.value(L"--name");
+    opt.date = a.value(L"--date");
+    opt.import_to_offline = a.has(L"--import");
+    std::wstring state_arg = a.value(L"--state-dir");
+    opt.state_dir = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    opt.account = a.value(L"--account", cfg.account);
+    opt.allow_running = a.has(L"--allow-running") || a.has(L"--server-stopped");
+    AddDemoResult r = add_demo_to_library(out, input, opt, base, cfg);
+    if (a.has(L"--json")) {
+        JValue j = JValue::make_object();
+        j.set("ok", JValue::boolean(r.ok));
+        j.set("exit_code", JValue::integer(r.exit_code));
+        j.set("match_id", JValue::string(r.match_id));
+        j.set("name", JValue::string(wide_to_utf8(r.display_name)));
+        j.set("happened_at", JValue::string(wide_to_utf8(r.happened_at)));
+        j.set("source_path", JValue::string(wide_to_utf8(r.source_path)));
+        j.set("library_rel", JValue::string(wide_to_utf8(r.library_rel)));
+        j.set("prp_path", JValue::string(wide_to_utf8(r.prp_path)));
+        j.set("folder", JValue::string(wide_to_utf8(r.folder)));
+        j.set("meta_path", JValue::string(wide_to_utf8(r.meta_path)));
+        j.set("duplicate", JValue::boolean(r.duplicate));
+        j.set("duplicate_identical", JValue::boolean(r.duplicate_identical));
+        j.set("updated_meta", JValue::boolean(r.updated_meta));
+        j.set("import_requested", JValue::boolean(r.import_requested));
+        j.set("imported", JValue::boolean(r.imported));
+        j.set("import_skipped", JValue::boolean(r.import_skipped));
+        j.set("import_message", JValue::string(r.import_message));
+        j.set("import_error", JValue::string(r.import_error));
+        j.set("error", JValue::string(r.error));
+        cli_out_utf8(json_dump(j, 1) + "\n");
+    } else {
+        if (r.ok) {
+            cli_out(L"[add-demo] ok match=" + utf8_to_wide(r.match_id) + L" name=\"" + r.display_name + L"\" date=" +
+                    r.happened_at + L" file=" + r.library_rel + L" meta=" + r.meta_path + L"\n");
+            if (r.duplicate)
+                cli_out(L"[add-demo] duplicate identical content — library copy kept" +
+                        std::wstring(r.updated_meta ? L" (metadata updated)" : L"") + L"\n");
+            if (r.import_requested) {
+                if (r.imported)
+                    cli_out(L"[add-demo] offline game: " + utf8_to_wide(r.import_message) + L"\n");
+                else
+                    cli_err(L"[add-demo] offline import failed: " + utf8_to_wide(r.import_error) + L"\n");
+            }
+        } else {
+            cli_err(L"[add-demo] error: " + utf8_to_wide(r.error) + L"\n");
+        }
+    }
+    if (!r.ok) return r.exit_code > 0 ? r.exit_code : 1;
+    if (r.import_requested && !r.imported) return 4;
+    return 0;
+}
+
+int cli_export_bundle(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+    }
+    std::wstring match_arg = a.value(L"--export-bundle");
+    std::wstring dest_arg = a.value(L"--dest");
+    if (trim_w(match_arg).empty() || trim_w(dest_arg).empty()) {
+        cli_err(L"[export-bundle] usage: --export-bundle <match> --dest DIR\n");
+        return 2;
+    }
+    std::wstring dir = cli_export_dir(a, base, cfg);
+    ExportFile ef;
+    if (!cli_find_export(dir, match_arg, ef)) {
+        cli_err(L"[export-bundle] replay not found in " + dir + L": " + match_arg + L"\n");
+        return 2;
+    }
+    ExportBundleResult r = export_replay_bundle(dir, ef, resolve_path(base, dest_arg));
+    if (a.has(L"--json")) {
+        JValue j = JValue::make_object();
+        j.set("ok", JValue::boolean(r.ok));
+        j.set("error", JValue::string(r.error));
+        j.set("name", JValue::string(wide_to_utf8(r.display_name)));
+        j.set("bundle_dir", JValue::string(wide_to_utf8(r.bundle_dir)));
+        j.set("prp_path", JValue::string(wide_to_utf8(r.prp_path)));
+        j.set("meta_path", JValue::string(wide_to_utf8(r.meta_path)));
+        cli_out_utf8(json_dump(j, 1) + "\n");
+    } else if (r.ok) {
+        cli_out(L"[export-bundle] ok name=\"" + r.display_name + L"\" prp=" + r.prp_path + L" meta=" + r.meta_path +
+                L"\n");
+    } else {
+        cli_err(L"[export-bundle] error: " + utf8_to_wide(r.error) + L"\n");
+    }
+    return r.ok ? 0 : 1;
+}
+
+int cli_check_live(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+    }
+    std::wstring match_arg = a.value(L"--check-live");
+    if (trim_w(match_arg).empty()) {
+        cli_err(L"[check-live] --check-live needs a match id\n");
+        return 2;
+    }
+    std::wstring dir = cli_export_dir(a, base, cfg);
+    ExportFile ef;
+    if (!cli_find_export(dir, match_arg, ef)) {
+        cli_err(L"[check-live] replay not found in " + dir + L": " + match_arg + L"\n");
+        return 2;
+    }
+    std::wstring root = a.value(L"--root");
+    int timeout = int_arg(a, L"--timeout", 3000);
+    CheckLiveResult r = check_live_entry(dir, ef, root, timeout);
+    if (a.has(L"--json")) {
+        JValue j = JValue::make_object();
+        j.set("ok", JValue::boolean(r.ok));
+        j.set("error", JValue::string(r.error));
+        j.set("match_id", JValue::string(r.match_id));
+        j.set("root", JValue::string(r.root));
+        j.set("status", JValue::string(r.status));
+        j.set("expired", JValue::boolean(r.expired));
+        j.set("http_status", JValue::integer(r.http_status));
+        j.set("chunks", JValue::uinteger(r.chunks));
+        j.set("wire_bytes", JValue::uinteger(r.wire_bytes));
+        j.set("duration_s", JValue::real(r.duration_s));
+        cli_out_utf8(json_dump(j, 1) + "\n");
+    } else if (r.ok) {
+        cli_out(L"[check-live] ok match=" + utf8_to_wide(r.match_id) + L" status=" + utf8_to_wide(r.status) +
+                (r.expired ? L" (EXPIRED)" : L" (LIVE)") + L" http=" + std::to_wstring(r.http_status) + L" root=" +
+                utf8_to_wide(r.root) + L"\n");
+    } else {
+        cli_err(L"[check-live] error: " + utf8_to_wide(r.error) + L"\n");
+    }
+    return r.ok ? 0 : 1;
+}
+
+int cli_add_to_offline(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    Config cfg;
+    std::string cfg_err;
+    if (!load_or_create_config(base, cfg, cfg_err, nullptr)) {
+        cfg = Config{};
+        cfg.export_dir = effective_export_dir(base, cfg);
+    }
+    std::wstring match_arg = a.value(L"--add-to-offline");
+    if (trim_w(match_arg).empty()) {
+        cli_err(L"[add-to-offline] --add-to-offline needs a match id\n");
+        return 2;
+    }
+    std::wstring dir = cli_export_dir(a, base, cfg);
+    ExportFile ef;
+    if (!cli_find_export(dir, match_arg, ef)) {
+        cli_err(L"[add-to-offline] replay not found in " + dir + L": " + match_arg + L"\n");
+        return 2;
+    }
+    if (ef.partial) {
+        cli_err(L"[add-to-offline] partial replay cannot be imported (complete it first)\n");
+        return 2;
+    }
+    ReplayMeta m;
+    std::string lerr;
+    load_replay_meta(dir, ef, m, false, &lerr);
+    std::string mid = !m.match_id.empty() ? m.match_id : ef.match_id;
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    bool allow = a.has(L"--allow-running") || a.has(L"--server-stopped");
+    AddOfflineResult r = add_to_offline_store(base, cfg, state, ef.full_path, mid, a.value(L"--account", cfg.account),
+                                               allow, a.has(L"--replace"));
+    if (a.has(L"--json")) {
+        JValue j = JValue::make_object();
+        j.set("ok", JValue::boolean(r.ok));
+        j.set("already", JValue::boolean(r.already));
+        j.set("exit_code", JValue::integer(r.exit_code));
+        j.set("error", JValue::string(r.error));
+        j.set("match_id", JValue::string(mid));
+        j.set("copied_path", JValue::string(wide_to_utf8(r.copied_path)));
+        cli_out_utf8(json_dump(j, 1) + "\n");
+    } else if (r.ok) {
+        cli_out(L"[add-to-offline] ok match=" + utf8_to_wide(mid) +
+                (r.already ? L" (already in Offline Game)" : L" (added to Offline Game)") + L"\n");
+    } else {
+        cli_err(L"[add-to-offline] error: " + utf8_to_wide(r.error) + L"\n");
+    }
+    if (!r.ok) return r.exit_code > 0 ? r.exit_code : 1;
+    return 0;
+}
+
+int cli_remove_from_offline(const CliArgs& a) {
+    cli_init();
+    std::wstring base = base_dir();
+    std::wstring match_arg = a.value(L"--remove-from-offline");
+    if (trim_w(match_arg).empty()) {
+        cli_err(L"[remove-from-offline] --remove-from-offline needs a match id\n");
+        return 2;
+    }
+    std::wstring state_arg = a.value(L"--state-dir");
+    std::wstring state = state_arg.empty() ? join_path(base, L"state") : resolve_path(base, state_arg);
+    RemoveOfflineResult r =
+        remove_from_offline_store(state, wide_to_utf8(trim_w(match_arg)), a.has(L"--allow-running") || a.has(L"--server-stopped"));
+    if (a.has(L"--json")) {
+        JValue j = JValue::make_object();
+        j.set("ok", JValue::boolean(r.ok));
+        j.set("found", JValue::boolean(r.found));
+        j.set("removed", JValue::integer(r.removed));
+        j.set("exit_code", JValue::integer(r.exit_code));
+        j.set("error", JValue::string(r.error));
+        j.set("index_path", JValue::string(wide_to_utf8(r.index_path)));
+        JValue files = JValue::make_array();
+        for (const auto& f : r.removed_files) files.arr.push_back(JValue::string(f));
+        j.set("removed_files", std::move(files));
+        cli_out_utf8(json_dump(j, 1) + "\n");
+    } else if (r.ok) {
+        cli_out(L"[remove-from-offline] ok match=" + trim_w(match_arg) + L" removed=" + std::to_wstring(r.removed) +
+                L" files=" + std::to_wstring(r.removed_files.size()) + L"\n");
+    } else {
+        cli_err(L"[remove-from-offline] error: " + utf8_to_wide(r.error) + L"\n");
+    }
+    if (!r.ok) return r.exit_code > 0 ? r.exit_code : 1;
+    return 0;
 }
 
 int cli_inject_overlay_impl(const CliArgs& a, bool full_suite) {
@@ -1397,6 +1744,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     if (a.has(L"--list-replays")) return ct::cli_list_replays(a);
     if (a.has(L"--set-replay-meta")) return ct::cli_set_replay_meta(a);
     if (a.has(L"--delete-replay")) return ct::cli_delete_replay(a);
+    if (a.has(L"--add-demo")) return ct::cli_add_demo(a);
+    if (a.has(L"--export-bundle")) return ct::cli_export_bundle(a);
+    if (a.has(L"--check-live")) return ct::cli_check_live(a);
+    if (a.has(L"--add-to-offline")) return ct::cli_add_to_offline(a);
+    if (a.has(L"--remove-from-offline")) return ct::cli_remove_from_offline(a);
     if (a.has(L"--inject-overlay")) return ct::cli_inject_overlay(a);
     if (a.has(L"--inject-full-suite")) return ct::cli_inject_full_suite(a);
     if (a.has(L"--print-play-command")) return ct::cli_print_play_command(a);

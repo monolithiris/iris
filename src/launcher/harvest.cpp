@@ -127,6 +127,7 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
         sum.error = "cannot create export directory: " + wide_to_utf8(out_dir);
         return sum;
     }
+    migrate_replay_library(out_dir, nullptr, nullptr);
 
     sum.ok = true;
     const size_t n = replays->arr.size();
@@ -248,8 +249,9 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
         }
         item.sha256 = sha256_hex(data);
         item.bytes = data.size();
-        item.dest_file = item.match_id + ".prp";
-        item.sidecar_file = item.match_id + ".manifest.json";
+        item.dest_file = item.match_id + "\\replay.prp";
+        item.sidecar_file = item.match_id + "\\manifest.json";
+        std::wstring match_dir = join_path(out_dir, utf8_to_wide(item.match_id));
         std::wstring dst_path = join_path(out_dir, utf8_to_wide(item.dest_file));
         std::wstring sc_path = join_path(out_dir, utf8_to_wide(item.sidecar_file));
 
@@ -291,7 +293,19 @@ HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::w
             }
         }
 
-        // Initialize <match>.meta.json when missing (keeps existing user-edited metadata).
+        // Complete export replaces any stale partial representation for this match.
+        {
+            const wchar_t* stale_names[] = {L"replay.partial.prp", L"meta.partial.json", L"manifest.partial.json"};
+            for (const wchar_t* sn : stale_names) {
+                std::wstring sp = join_path(match_dir, sn);
+                if (file_exists(sp)) DeleteFileW(sp.c_str());
+            }
+            std::wstring lp = join_path(out_dir, utf8_to_wide(item.match_id) + L".partial.prp");
+            if (file_exists(lp)) DeleteFileW(lp.c_str());
+            std::wstring lpm = join_path(out_dir, utf8_to_wide(item.match_id) + L".partial.meta.json");
+            if (file_exists(lpm)) DeleteFileW(lpm.c_str());
+        }
+        // Initialize <match>/meta.json when missing (keeps existing user-edited metadata).
         ensure_replay_meta(out_dir, utf8_to_wide(item.dest_file));
         if (item.status == "exported")
             ++sum.exported;

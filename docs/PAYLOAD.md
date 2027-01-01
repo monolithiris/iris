@@ -22,16 +22,20 @@ start. No Python runtime and no separate OpenWatch build are needed by end users
       MIT.txt
     data\*.json, data\*.csv   (32 files, 3,543,984 bytes for build 104319; .pb copied if present)
   overlay\
-    ow2_overlay.dll            (required; 11,261,952 bytes, SHA-256 d53cdd17...5208f0; copied byte-for-byte)
+    ow2_overlay.dll            (required; 11,266,048 bytes, SHA-256 f97a2380...f2daa1; copied byte-for-byte)
     NOTICE.txt                 (copied when present; Dear ImGui MIT + MinHook/HDE BSD-2 notices)
+    msvcp140.dll               (required app-local MSVC runtime DLL; 557,728 bytes)
+    vcruntime140.dll           (required app-local MSVC runtime DLL; 124,544 bytes)
+    vcruntime140_1.dll         (required app-local MSVC runtime DLL; 49,792 bytes)
 ```
 
 `src\release\prepare_payload.py` produces this folder from the iris repo; nothing
 else is copied (no Go/C++/Python source, `tools\`, `docs\`, tests, `state\`, profiles,
 logs, cache, replays, addons, `build\`, or `OpenWatchServer.exe` alias). The overlay DLL
 is a required release payload file: `prepare_payload.py` fails clearly if
-`<repo>\overlay\ow2_overlay.dll` is missing, and validation allows only
-`overlay\ow2_overlay.dll` and `overlay\NOTICE.txt` under `overlay\`. OpenWatch itself does
+`<repo>\overlay\ow2_overlay.dll` (or one of the three MSVC runtime DLLs) is missing, and
+validation allows only `ow2_overlay.dll`, `NOTICE.txt`, `msvcp140.dll`,
+`vcruntime140.dll`, and `vcruntime140_1.dll` under `overlay\`. OpenWatch itself does
 not need the overlay to start; the launcher auto-injects it into the game after Play
 Offline (see `docs\OVERLAY.md`).
 
@@ -64,42 +68,58 @@ Offline (see `docs\OVERLAY.md`).
   (SHA-256 `85A6CAD1...6B6F09`); the alias is omitted, saving ~44.3 MiB.
 - `LICENSE`, `NOTICE`, `LICENSES\` (4 files) are included for license compliance; the
   binaries do not need them to start.
-- `overlay\ow2_overlay.dll` (11.26 MB / 10.74 MiB) is the bundled replay editor overlay,
-  required in the release payload (v1.0.1+); `overlay\NOTICE.txt` carries its third-party
-  notices. It is copied byte-for-byte and never brand-transformed.
+- `overlay\ow2_overlay.dll` (11,266,048 bytes / 10.74 MiB) is the bundled replay editor
+  overlay, required in the release payload (v1.0.1+); `overlay\NOTICE.txt` carries its
+  third-party notices, and the three MSVC runtime DLLs (`msvcp140.dll`,
+  `vcruntime140.dll`, `vcruntime140_1.dll`) are shipped app-local beside it (required
+  since 1.2.0). All are copied byte-for-byte and never brand-transformed.
 
-## Payload sizes (1.1.0 build of 2026-12-31)
+## Payload sizes (1.2.0 build of 2026-12-31)
 
-The 1.1.0 payload has the same file set (43 manifest files: launcher + OpenWatch bundle +
-overlay); only `iris.exe` changes (redesigned GUI, Live Game tab, strict live
-harvest, new CLI; measured 1,410,048 bytes / 1.34 MiB). The OpenWatch runtime files and
-overlay below are byte-identical to 1.0.1.
+The 1.2.0 payload has **46 manifest files** (launcher + OpenWatch bundle + overlay with
+its app-local MSVC runtime DLLs). `iris.exe` is the final 1.2.0 launcher
+(1,681,408 bytes, SHA-256 `fdcc51d0...34a1a1`); the Replay Library redesign, manual Add
+Demo, Export Bundle, availability tags/location cards, and library CLI are launcher-only
+changes (see `docs\LIBRARY.md`). The OpenWatch runtime files are byte-identical to 1.1.0
+/ 1.0.1; the overlay DLL was rebuilt (same size class) and the three MSVC runtime DLLs
+under `overlay\` are now included.
+
+Measured with `python src\release\prepare_payload.py --repo <repo> --out <temp> --force`
+(2026-12-31):
 
 | Part | Files | Bytes | MiB |
 | --- | ---: | ---: | ---: |
-| `iris.exe` | 1 | 1,410,048 | 1.34 |
+| `iris.exe` | 1 | 1,681,408 | 1.60 |
 | `openwatch\openwatch.exe` | 1 | 46,460,928 | 44.31 |
 | `openwatch\openwatch.dll` | 1 | 254,976 | 0.24 |
 | `openwatch\LICENSE` + `NOTICE` | 2 | 64,762 | 0.06 |
 | `openwatch\LICENSES\*` | 4 | 17,358 | 0.02 |
 | `openwatch\data\*` (32 json/csv) | 32 | 3,543,984 | 3.38 |
-| `overlay\ow2_overlay.dll` | 1 | 11,261,952 | 10.74 |
+| `overlay\ow2_overlay.dll` | 1 | 11,266,048 | 10.74 |
 | `overlay\NOTICE.txt` | 1 | 4,989 | 0.00 |
-| **Payload total** | **43** | **63,018,997** | **60.10** |
+| `overlay\msvcp140.dll` | 1 | 557,728 | 0.53 |
+| `overlay\vcruntime140.dll` | 1 | 124,544 | 0.12 |
+| `overlay\vcruntime140_1.dll` | 1 | 49,792 | 0.05 |
+| **Payload total** | **46** | **64,026,517** | **61.06** |
 
-Delta vs the 1.0.1 payload (43 files / 62,577,653 bytes / 59.68 MiB): **+441,344 bytes
-(+0.42 MiB)**, entirely the larger launcher binary (968,704 -> 1,410,048 bytes); the
-OpenWatch runtime and overlay files are unchanged.
+Delta vs the 1.1.0 payload (43 files / 63,018,997 bytes / 60.10 MiB): **+3 files,
++1,007,520 bytes (+0.96 MiB)** — launcher +271,360 bytes (1,410,048 -> 1,681,408),
+`ow2_overlay.dll` +4,096 bytes (11,261,952 -> 11,266,048; SHA-256
+`f97a2380ba5e5654f76f2e252d28049578d58ad0d647c81c84506e6979f2daa1`, previously
+`d53cdd17...5208f0`), plus the three new overlay MSVC runtime DLLs (732,064 bytes total).
+OpenWatch runtime files are unchanged. Historical: 1.1.0 vs 1.0.1 was +441,344 bytes
+(+0.42 MiB), entirely the larger launcher binary (968,704 -> 1,410,048 bytes).
 
-`prepare_payload.py` writes `<payload>\payload-manifest.json` (schema 1, `total_files: 43`,
-`total_bytes: 63,018,997`, relative path + size + SHA-256 of every payload file including
-`overlay\ow2_overlay.dll` and `overlay\NOTICE.txt`, excluding itself). The manifest's own
-byte size changes with the hashes, so it is recorded on build.
+`prepare_payload.py` writes `<payload>\payload-manifest.json` (schema 1, `total_files: 46`,
+`total_bytes: 64,026,517`, relative path + size + SHA-256 of every payload file including
+all five `overlay\` files, excluding itself). The manifest's own byte size changes with
+the hashes, so it is recorded on build (7,639 bytes in the measured run).
 `release\build_installer.py` validates the staging folder and writes its own
-`release\dist\payload-manifest.json` with `file_count: 44` because it also counts the
-nested payload manifest as payload content installed into `{app}`; the portable zip
-contains the same 44 files at its root. `payload-manifest.json` is installer metadata only
-and safe to delete at runtime.
+`release\dist\payload-manifest.json` with `file_count: 47` because it also counts the
+nested payload manifest as payload content installed into `{app}` (64,034,156 bytes
+including the 7,639-byte nested manifest); the portable zip contains the same 47 files at
+its root. `payload-manifest.json` is installer metadata only and safe to delete at
+runtime.
 
 Trimming notes: the OpenWatch executable is ~74% of the payload and the overlay DLL is
 ~18%. `data\` is already minimal (3.38 MiB total) and individual files are read by
@@ -161,16 +181,18 @@ to `PATH`), and optional config generation:
   http://127.0.0.1:13728/`, `export_dir: data\replays`, `harvest_local_auto: true`,
   `live_harvest_timeout_s: 0` (1.1.0; 0 = auto adaptive overall deadline
   `max(10 s, ceil(total_wire_bytes / 1.5 MiB/s) + 10 s)`, per-request/per-chunk timeout
-  stays 10 s), `overlay_enabled: true`,
+  stays 10 s; unchanged in 1.2.0, which adds no new required config keys — the replay
+  library uses `export_dir` default `data\replays` with one folder per demo), `overlay_enabled: true`,
   `overlay_dll: overlay\ow2_overlay.dll`, `overlay_wait_ms: 60000`;
   `game_path` is empty (auto-detect) unless `--game-exe PATH` is given. `config.json` is
   unnecessary for normal installs because of auto-detection. An older/minimal `config.json`
   (including one without `live_harvest_timeout_s`) is upgraded in place on load by the
   launcher, adding missing standard keys with their defaults (`live_harvest_timeout_s: 0`).
 
-The script is stdlib-only, verifies required files (including `overlay\ow2_overlay.dll`),
-rejects forbidden source/state/log paths and file types (`.go/.py/.cpp/.md/...`,
-`state/logs/src/vendor/tools/...`), allows only `ow2_overlay.dll` / `NOTICE.txt` under
+The script is stdlib-only, verifies required files (including `overlay\ow2_overlay.dll`
+and the three MSVC runtime DLLs), rejects forbidden source/state/log paths and file types
+(`.go/.py/.cpp/.md/...`, `state/logs/src/vendor/tools/...`), allows only `ow2_overlay.dll`
+/ `NOTICE.txt` / `msvcp140.dll` / `vcruntime140.dll` / `vcruntime140_1.dll` under
 `overlay\`, and by default smoke-tests `openwatch.exe version` + `openwatch.exe addons`
 (exercises root discovery) from `out\openwatch` with a throwaway `OPENWATCH_CONFIG_DIR`
 (unchanged by the overlay; no overlay execution during payload assembly).
@@ -200,12 +222,17 @@ rejects forbidden source/state/log paths and file types (`.go/.py/.cpp/.md/...`,
   `overlay\NOTICE.txt` (4,989 bytes); both present in `payload-manifest.json`; OpenWatch
   `version` + `addons` selftest OK. 1.1.0 has the same 43 files with the updated launcher
   (`iris.exe` 1,410,048 bytes), total 63,018,997 bytes (60.10 MiB), +441,344 bytes
-  vs 1.0.1. (1.0.0 baseline was 41 files, 51,214,456 bytes.)
+  vs 1.0.1. 1.2.0: 46 payload files, 64,026,517 bytes (61.06 MiB) + 7,639-byte
+  `payload-manifest.json`; `iris.exe` 1,681,408 bytes, `overlay\ow2_overlay.dll`
+  11,266,048 bytes (SHA-256 `f97a2380...f2daa1`), plus `msvcp140.dll`, `vcruntime140.dll`,
+  `vcruntime140_1.dll` and `NOTICE.txt` under `overlay\`; OpenWatch `version` + `addons`
+  selftest OK; offline selftest **93/93**. (1.0.0 baseline was 41 files, 51,214,456 bytes.)
 - `iris.exe` run from a copy of the payload with `IRIS_HOME=<payload>` (so
   base = exe folder, simulating an installed layout): `--status` created `config.json`
   and resolved `openwatch_exe=<payload>\openwatch\openwatch.exe`,
   `openwatch_present=true`, `openwatch_dir=<payload>\openwatch` (CONFIRMED on the 1.0.1
-  `bin\iris.exe`, 872,448 bytes; 1.1.0 `bin\iris.exe` is 1,410,048 bytes).
+  `bin\iris.exe`, 872,448 bytes; 1.1.0 1,410,048 bytes; 1.2.0 `bin\iris.exe`
+  is 1,681,408 bytes).
   With `--write-config --config-base <payload>` the same resolution results;
   `--print-play-command` emits the bundled exe and isolated ports.
 - Portable zip: unzipped anywhere, the launcher resolves the bundled

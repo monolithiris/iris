@@ -2,8 +2,14 @@
 // offline OpenWatch launch, read-only live replay discovery, strict harvest, overlay injection.
 #include "gui.h"
 
+#include <commdlg.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windowsx.h>
+#ifdef small
+#undef small
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -25,6 +31,7 @@
 #include "harvest.h"
 #include "http.h"
 #include "import.h"
+#include "library.h"
 #include "live.h"
 #include "memory.h"
 #include "overlay.h"
@@ -102,6 +109,12 @@ enum {
     ACT_REPLAYS_IMPORT,
     ACT_REPLAYS_EDITOR,
     ACT_REPLAYS_CAPTURE,
+    ACT_REPLAYS_ADD_DEMO,
+    ACT_REPLAYS_OPEN_FOLDER,
+    ACT_REPLAYS_EXPORT_BUNDLE,
+    ACT_REPLAYS_CHECK_LIVE,
+    ACT_REPLAYS_HARVEST_SELECTED,
+    ACT_REPLAYS_REMOVE_OFFLINE,
     ACT_REPLAYS_ITEM_BASE = 2000,
     ACT_TOGGLE_AUTO_MONITOR = 3001,
     ACT_TOGGLE_AUTO_HARVEST,
@@ -111,9 +124,16 @@ enum {
     ACT_DELETE_REPLAY,
     ACT_DELETE_CANCEL,
     ACT_DELETE_CONFIRM,
+    ACT_REMOVE_OFFLINE_CANCEL,
+    ACT_REMOVE_OFFLINE_CONFIRM,
+    ACT_ADD_DEMO_TOGGLE_IMPORT,
+    ACT_ADD_DEMO_FILES,
+    ACT_ADD_DEMO_FOLDER,
+    ACT_ADD_DEMO_CANCEL,
     ACT_INJECT_ACK,
     ACT_INJECT_CANCEL,
-    ACT_INJECT_CONFIRM
+    ACT_INJECT_CONFIRM,
+    ACT_REPLAYS_FILTER_BASE = 4000
 };
 
 struct Hit {
@@ -136,8 +156,17 @@ const wchar_t* kAppTitle = L"iris";
 // ===========================================================================
 // Worker outcome / application state
 // ===========================================================================
+struct ReplayRow {
+    bool live_only = false;
+    ReplayEntry entry;   // library row
+    LiveMatch live;      // live-only virtual row
+    AvailabilityTags tags;
+    bool offline_present = false;
+    std::wstring key;    // unique selection key: library rel path or "live:<match>"
+};
+
 struct WorkerOutcome {
-    int op = 0;  // 1 controller scan, 2 capture, 3 import, 4 prep, 5 local harvest, 6 live scan, 7 strict harvest
+    int op = 0;  // 1 controller scan, 2 capture, 3 offline add, 4 prep, 5 local harvest, 6 live scan, 7 strict harvest, 8 check live, 9 add demo
     bool scan_performed = false;
     bool game_present = false;
     DWORD pid = 0;
@@ -166,6 +195,17 @@ struct WorkerOutcome {
     LiveScanResult live_scan;
     bool has_strict = false;
     StrictHarvestResult strict;
+    bool has_check_live = false;
+    CheckLiveResult check_live;
+    bool check_live_only = false;
+    std::string check_live_match;
+    std::wstring check_live_key;
+    std::wstring check_live_root;
+    bool has_offline_add = false;
+    AddOfflineResult offline_add;
+    std::string offline_match;
+    bool has_add_demo = false;
+    std::vector<AddDemoResult> add_demo_results;
     std::wstring message;
 };
 
@@ -307,9 +347,23 @@ struct App {
     bool harvestBusyStatus = false;
     bool captureBusyStatus = false;
 
-    // Replay Manager: exports + metadata sidecars (sorted newest happened_at first)
+    // Replay Manager: library entries + combined filtered rows (library + live-only)
     std::vector<ReplayEntry> replays;
-    int exportSel = -1;
+    std::vector<ReplayRow> rows;
+    std::set<std::string> offlineStoreMatches;
+    int filterCounts[5] = {0, 0, 0, 0, 0};
+    int replaysFilter = 0;  // 0 All, 1 Live, 2 Live+Offline, 3 Offline, 4 In Game
+    int exportSel = -1;     // index into rows
+    bool confirmRemoveOffline = false;
+    std::string confirmRemoveMatch;
+    bool addDemoModal = false;
+    bool addDemoImport = false;
+    bool pendingHarvestFromReplays = false;
+    std::wstring pendingHarvestKey;
+    std::wstring checkLiveRoot;
+    bool checkLiveOnly = false;
+    std::string checkLiveMatch;
+    std::wstring checkLiveKey;
     int activeEdit = 0;  // 0 none, 1 name, 2 happened date
     std::wstring editName, editDate;
     int editCaret = 0;
@@ -377,11 +431,28 @@ std::wstring openwatch_exe_path(App* app) { return openwatch_paths(app).exe; }
 std::wstring editor_exe_path(App* app) { return resolve_path(app->base, app->cfg.editor_exe); }
 std::wstring export_dir_path(App* app) { return effective_export_dir(app->base, app->cfg); }
 
+std::wstring state_dir_path(App* app) { return join_path(app->base, L"state"); }
+
 bool export_saved(App* app, const std::string& match_id) {
-    std::wstring want = utf8_to_wide(match_id) + L".prp";
+    std::string want = lower_s(match_id);
     for (const auto& e : app->replays)
-        if (iequals_w(e.file.name, want)) return true;
+        if (lower_s(e.meta.match_id) == want) return true;
     return false;
+}
+
+const ReplayRow* selected_row(App* app) {
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->rows.size()) return nullptr;
+    return &app->rows[(size_t)app->exportSel];
+}
+
+const ReplayEntry* library_entry_for_match(App* app, const std::string& match_id, bool complete_only) {
+    std::string want = lower_s(match_id);
+    for (const auto& e : app->replays) {
+        if (lower_s(e.meta.match_id) != want) continue;
+        if (complete_only && e.file.partial) continue;
+        return &e;
+    }
+    return nullptr;
 }
 
 std::wstring trim_ws_ui(const std::wstring& s) {
@@ -563,6 +634,64 @@ void stop_anim_timer(App* app) {
 // ===========================================================================
 // Replay Manager: exports + <match>.meta.json
 // ===========================================================================
+// Rebuilds the combined Replays list (library entries + live-only rows from the
+// current Live Game scan), availability tags, filter counts, and applies the filter.
+void rebuild_rows(App* app) {
+    app->offlineStoreMatches.clear();
+    offline_store_matches(state_dir_path(app), app->offlineStoreMatches, nullptr);
+    std::vector<ReplayRow> all;
+    std::set<std::string> lib_ids;
+    for (const auto& e : app->replays) {
+        ReplayRow r;
+        r.live_only = false;
+        r.entry = e;
+        r.offline_present = app->offlineStoreMatches.count(lower_s(e.meta.match_id)) != 0;
+        r.tags = compute_availability(true, e.file.partial, e.meta.live_origin, r.offline_present);
+        r.key = e.file.name;
+        lib_ids.insert(lower_s(e.meta.match_id));
+        all.push_back(std::move(r));
+    }
+    for (const auto& m : app->liveMatches) {
+        if (!m.verified || m.root.empty()) continue;
+        std::string id = lower_s(m.match_id);
+        if (lib_ids.count(id)) continue;
+        ReplayRow r;
+        r.live_only = true;
+        r.live = m;
+        r.offline_present = app->offlineStoreMatches.count(id) != 0;
+        LiveOrigin lo;
+        lo.present = true;
+        lo.root = m.root;
+        lo.match_id = m.match_id;
+        lo.status = "live";
+        r.tags = compute_availability(false, false, lo, r.offline_present);
+        r.key = L"live:" + utf8_to_wide(id);
+        all.push_back(std::move(r));
+    }
+    int counts[5] = {0, 0, 0, 0, 0};
+    for (const auto& r : all) {
+        ++counts[0];
+        if (r.tags.live) ++counts[1];
+        if (r.tags.live && r.tags.offline) ++counts[2];
+        if (r.tags.offline) ++counts[3];
+        if (r.tags.in_game) ++counts[4];
+    }
+    for (int i = 0; i < 5; ++i) app->filterCounts[i] = counts[i];
+    app->rows.clear();
+    for (auto& r : all) {
+        bool keep = true;
+        switch (app->replaysFilter) {
+            case 1: keep = r.tags.live; break;
+            case 2: keep = r.tags.live && r.tags.offline; break;
+            case 3: keep = r.tags.offline; break;
+            case 4: keep = r.tags.in_game; break;
+            default: break;
+        }
+        if (keep) app->rows.push_back(std::move(r));
+    }
+    if (app->exportSel >= (int)app->rows.size()) app->exportSel = app->rows.empty() ? -1 : (int)app->rows.size() - 1;
+}
+
 void load_edit_buffers(App* app, bool reset_status) {
     app->activeEdit = 0;
     app->editAnchor = -1;
@@ -571,8 +700,9 @@ void load_edit_buffers(App* app, bool reset_status) {
         app->detailsStatus.clear();
         app->detailsStatusKind = 0;
     }
-    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size()) {
-        const ReplayMeta& m = app->replays[app->exportSel].meta;
+    const ReplayRow* row = selected_row(app);
+    if (row && !row->live_only) {
+        const ReplayMeta& m = row->entry.meta;
         app->editName = m.display_name;
         app->editDate = local_display_from_iso(m.happened_at);
     } else {
@@ -581,23 +711,26 @@ void load_edit_buffers(App* app, bool reset_status) {
     }
 }
 
-void refresh_file_list(App* app, const std::wstring& select_name = L"", bool reset_edit = true) {
-    std::wstring sel = select_name;
-    if (sel.empty() && app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
-        sel = app->replays[app->exportSel].file.name;
+void refresh_file_list(App* app, const std::wstring& select_key = L"", bool reset_edit = true) {
+    std::wstring sel = select_key;
+    if (sel.empty() && app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size())
+        sel = app->rows[app->exportSel].key;
     int prev_sel = app->exportSel;
     bool editing = app->activeEdit != 0;
     std::wstring keepName = app->editName, keepDate = app->editDate;
     int keepCaret = app->editCaret, keepAnchor = app->editAnchor, keepField = app->activeEdit;
     app->replays = list_replay_entries(export_dir_path(app), true);
+    rebuild_rows(app);
     int newsel = -1;
-    for (size_t i = 0; i < app->replays.size(); ++i) {
-        if (!sel.empty() && iequals_w(app->replays[i].file.name, sel)) newsel = (int)i;
+    for (size_t i = 0; i < app->rows.size(); ++i) {
+        if (!sel.empty() && iequals_w(app->rows[i].key, sel)) newsel = (int)i;
     }
-    if (newsel < 0 && !app->replays.empty())
-        newsel = std::min(std::max(0, prev_sel), (int)app->replays.size() - 1);
+    if (newsel < 0 && !app->rows.empty())
+        newsel = std::min(std::max(0, prev_sel), (int)app->rows.size() - 1);
+    if (newsel < 0 && !app->rows.empty()) newsel = 0;
     app->exportSel = newsel;
-    if (editing && !reset_edit) {
+    if (editing && !reset_edit && newsel >= 0 && !app->rows[(size_t)newsel].live_only &&
+        !app->rows[(size_t)newsel].entry.meta.partial) {
         app->activeEdit = keepField;
         app->editName = keepName;
         app->editDate = keepDate;
@@ -714,12 +847,13 @@ int caret_from_x(App* app, const RECT& field, const std::wstring& text, int clic
 // when validation or the write fails.
 bool commit_edit(App* app) {
     if (app->activeEdit == 0) return true;
-    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) {
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->rows.size() ||
+        app->rows[(size_t)app->exportSel].live_only) {
         app->activeEdit = 0;
         return true;
     }
-    ReplayMeta& m = app->replays[app->exportSel].meta;
-    if (m.partial) {
+    ReplayMeta& m = app->rows[(size_t)app->exportSel].entry.meta;
+    if (m.partial || app->rows[(size_t)app->exportSel].entry.file.partial) {
         app->activeEdit = 0;
         return true;
     }
@@ -736,7 +870,7 @@ bool commit_edit(App* app) {
         app->detailsStatusKind = 2;
         return false;
     }
-    std::wstring fn = app->replays[app->exportSel].file.name;
+    std::wstring key = app->rows[(size_t)app->exportSel].key;
     m.display_name = name;
     m.happened_at = iso;
     m.updated_utc = now_iso();
@@ -755,26 +889,61 @@ bool commit_edit(App* app) {
     app->editCaret = 0;
     app->detailsStatus = L"Saved.";
     app->detailsStatusKind = 1;
-    refresh_file_list(app, fn, false);  // re-sorts by edited date, keeps status and selection
+    refresh_file_list(app, key, false);  // re-sorts by edited date, keeps status and selection
     return true;
 }
 
 void perform_delete_selected(App* app) {
     app->confirmDelete = false;
-    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
-    ExportFile ef = app->replays[app->exportSel].file;
-    std::wstring nm = app->replays[app->exportSel].meta.display_name;
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->rows.size()) return;
+    ReplayRow row = app->rows[(size_t)app->exportSel];
+    if (row.live_only) {
+        app->detailsStatus = L"Live-only entry — not in the library.";
+        app->detailsStatusKind = 0;
+        refresh_ui(app);
+        return;
+    }
+    ExportFile ef = row.entry.file;
+    std::wstring nm = row.entry.meta.display_name;
+    bool was_partial = ef.partial;
     std::string derr;
     bool ok = delete_replay_entry(export_dir_path(app), ef, &derr);
     app->activeEdit = 0;
     refresh_file_list(app);
     app->statusImportKind = ok ? 1 : 2;
-    app->statusImport = ok ? (L"Deleted \"" + nm + L"\" (" + ef.name + L") and its sidecars.")
+    app->statusImport = ok ? (was_partial ? (L"Deleted partial \"" + nm + L"\" — complete copy kept if present.")
+                                          : (L"Deleted library copy \"" + nm + L"\" (" + ef.name + L")."))
                            : (L"Delete failed: " + utf8_to_wide(derr));
-    app->detailsStatus = ok ? L"Replay deleted." : (L"Delete failed: " + utf8_to_wide(derr));
+    app->detailsStatus = ok ? (was_partial ? L"Partial deleted." : L"Library copy deleted.")
+                            : (L"Delete failed: " + utf8_to_wide(derr));
     app->detailsStatusKind = ok ? 1 : 2;
     app->focusAct = 0;
     app->focusParam = 0;
+    refresh_ui(app);
+}
+
+void perform_remove_offline(App* app) {
+    app->confirmRemoveOffline = false;
+    if (app->exportSel < 0 || (size_t)app->exportSel >= app->rows.size()) return;
+    const ReplayRow& row = app->rows[(size_t)app->exportSel];
+    if (row.live_only) return;
+    std::string mid = row.entry.meta.match_id;
+    std::wstring nm = row.entry.meta.display_name;
+    RemoveOfflineResult rr = remove_from_offline_store(state_dir_path(app), mid, true);
+    if (rr.ok) {
+        app->detailsStatus = L"Removed \"" + nm + L"\" from Offline Game (library copy kept).";
+        app->detailsStatusKind = 1;
+        app->statusImportKind = 1;
+        app->statusImport = L"Removed from Offline Game: " + nm + L" (library copy kept).";
+    } else {
+        app->detailsStatus = L"Remove from Offline Game failed: " + utf8_to_wide(rr.error);
+        app->detailsStatusKind = 2;
+        app->statusImportKind = 2;
+        app->statusImport = app->detailsStatus;
+    }
+    app->focusAct = 0;
+    app->focusParam = 0;
+    refresh_file_list(app, row.key, false);
     refresh_ui(app);
 }
 
@@ -1284,11 +1453,7 @@ void start_live_scan_worker(App* app) {
     });
 }
 
-void start_live_harvest_worker(App* app) {
-    if (app->busy.load()) return;
-    if (app->liveSel < 0 || (size_t)app->liveSel >= app->liveMatches.size()) return;
-    const LiveMatch& m = app->liveMatches[app->liveSel];
-    if (!m.verified || m.root.empty()) return;
+void start_strict_harvest_worker(App* app, const std::string& match, const std::wstring& root, bool from_replays) {
     if (app->busy.exchange(true)) return;
     if (app->worker.joinable()) app->worker.join();
     app->workerOp = 7;
@@ -1298,13 +1463,18 @@ void start_live_harvest_worker(App* app) {
         app->progressText.clear();
     }
     ensure_anim_timer(app);
-    std::string match = m.match_id;
-    std::wstring root = utf8_to_wide(m.root);
     std::wstring out = export_dir_path(app);
     double timeout = app->cfg.live_harvest_timeout_s;
-    app->liveHarvestText = L"Starting strict harvest…";
-    app->liveHarvestKind = 1;
-    app->liveHarvestChunks = 0;
+    app->pendingHarvestFromReplays = from_replays;
+    app->pendingHarvestKey = utf8_to_wide(match) + L"\\replay.prp";
+    if (from_replays) {
+        app->detailsStatus = L"Starting strict harvest…";
+        app->detailsStatusKind = 0;
+    } else {
+        app->liveHarvestText = L"Starting strict harvest…";
+        app->liveHarvestKind = 1;
+        app->liveHarvestChunks = 0;
+    }
     refresh_ui(app);
     app->worker = std::thread([app, match, root, out, timeout]() {
         WorkerOutcome o;
@@ -1327,7 +1497,84 @@ void start_live_harvest_worker(App* app) {
     });
 }
 
-void start_import_worker(App* app, const std::wstring& prp_path) {
+void start_live_harvest_worker(App* app) {
+    if (app->busy.load()) return;
+    if (app->liveSel < 0 || (size_t)app->liveSel >= app->liveMatches.size()) return;
+    const LiveMatch& m = app->liveMatches[(size_t)app->liveSel];
+    if (!m.verified || m.root.empty()) return;
+    start_strict_harvest_worker(app, m.match_id, utf8_to_wide(m.root), false);
+}
+
+void start_check_live_worker(App* app, bool live_only, const ExportFile& ef, const std::string& match,
+                             const std::wstring& root, const std::wstring& key) {
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 8;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    ensure_anim_timer(app);
+    app->checkLiveOnly = live_only;
+    app->checkLiveMatch = match;
+    app->checkLiveKey = key;
+    app->checkLiveRoot = root;
+    app->detailsStatus = L"Checking live origin…";
+    app->detailsStatusKind = 0;
+    refresh_ui(app);
+    std::wstring out = export_dir_path(app);
+    app->worker = std::thread([app, live_only, ef, match, root, key, out]() {
+        WorkerOutcome o;
+        o.op = 8;
+        o.has_check_live = true;
+        o.check_live_only = live_only;
+        o.check_live_match = match;
+        o.check_live_key = key;
+        o.check_live_root = root;
+        if (live_only) o.check_live = check_live_url(root, match, 3000);
+        else o.check_live = check_live_entry(out, ef, root, 3000);
+        finish_worker(app, std::move(o));
+    });
+}
+
+void start_add_demo_worker(App* app, const std::vector<std::wstring>& paths, bool import_offline, bool allow_running) {
+    if (paths.empty()) return;
+    if (app->busy.exchange(true)) return;
+    if (app->worker.joinable()) app->worker.join();
+    app->workerOp = 9;
+    app->cancel.store(false);
+    {
+        std::lock_guard<std::mutex> lk(app->mu);
+        app->progressText.clear();
+    }
+    ensure_anim_timer(app);
+    std::wstring base = app->base;
+    Config cfg = app->cfg;
+    std::wstring out = export_dir_path(app);
+    std::wstring state = state_dir_path(app);
+    std::wstring account = cfg.account;
+    app->statusImportKind = 0;
+    app->statusImport = L"Adding " + std::to_wstring(paths.size()) + (paths.size() == 1 ? L" demo" : L" demos") +
+                        L" to library…";
+    refresh_ui(app);
+    app->worker = std::thread([app, paths, import_offline, allow_running, base, cfg, out, state, account]() {
+        WorkerOutcome o;
+        o.op = 9;
+        o.has_add_demo = true;
+        for (const auto& p : paths) {
+            AddDemoOptions opt;
+            opt.import_to_offline = import_offline;
+            opt.state_dir = state;
+            opt.account = account;
+            opt.allow_running = allow_running;
+            o.add_demo_results.push_back(add_demo_to_library(out, p, opt, base, cfg));
+        }
+        finish_worker(app, std::move(o));
+    });
+}
+
+void start_import_worker(App* app, const std::wstring& prp_path, const std::string& match_id) {
     if (app->busy.exchange(true)) return;
     if (app->worker.joinable()) app->worker.join();
     app->workerOp = 3;
@@ -1337,15 +1584,16 @@ void start_import_worker(App* app, const std::wstring& prp_path) {
         app->progressText.clear();
     }
     ensure_anim_timer(app);
-    app->worker = std::thread([app, prp_path]() {
+    std::wstring base = app->base;
+    Config cfg = app->cfg;
+    std::wstring state = state_dir_path(app);
+    std::wstring account = cfg.account;
+    app->worker = std::thread([app, prp_path, match_id, base, cfg, state, account]() {
         WorkerOutcome o;
         o.op = 3;
-        o.has_import = true;
-        ImportOptions opt;
-        opt.state_dir = join_path(app->base, L"state");
-        opt.account = app->cfg.account;
-        opt.allow_running = true;
-        o.imp = run_import_native(app->base, app->cfg, prp_path, opt);
+        o.has_offline_add = true;
+        o.offline_match = match_id;
+        o.offline_add = add_to_offline_store(base, cfg, state, prp_path, match_id, account, true, false);
         finish_worker(app, std::move(o));
     });
 }
@@ -1503,59 +1751,236 @@ void play_in_editor(App* app) {
         refresh_ui(app);
         return;
     }
-    std::wstring prp;
-    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
-        prp = app->replays[app->exportSel].file.full_path;
-    else if (!app->replays.empty())
-        prp = app->replays[0].file.full_path;
-    if (prp.empty()) {
+    const ReplayRow* row = selected_row(app);
+    if (!row || row->live_only || row->entry.file.partial || row->entry.file.full_path.empty()) {
         app->statusImportKind = 2;
-        app->statusImport = L"Play in Editor: no exported replay available.";
+        app->statusImport = L"Play in Editor: select a complete library replay first.";
         refresh_ui(app);
         return;
     }
+    std::wstring prp = row->entry.file.full_path;
     std::wstring params = L"\"" + prp + L"\"";
     ShellExecuteW(app->hwnd, L"open", exe.c_str(), params.c_str(), app->base.c_str(), SW_SHOWNORMAL);
 }
 
 void on_import_clicked(App* app) {
     if (app->busy.load()) return;
+    const ReplayRow* row = selected_row(app);
+    if (!row || row->live_only || row->entry.file.partial) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Add to Offline Game: select a complete library replay first.";
+        refresh_ui(app);
+        return;
+    }
+    if (row->offline_present) {
+        app->statusImportKind = 0;
+        app->statusImport = L"Already in Offline Game: " + row->entry.meta.display_name;
+        refresh_ui(app);
+        return;
+    }
     if (app->childRunning) {
         app->statusImportKind = 2;
-        app->statusImport = L"Import: stop the offline server first (OpenWatch is running in iris).";
+        app->statusImport = L"Add to Offline Game: stop the offline server first (OpenWatch is running in iris).";
         refresh_ui(app);
         return;
     }
     auto owp = find_processes(L"openwatch.exe");
     if (!owp.empty()) {
-        app->footer_note = L"Import refused: openwatch.exe running";
+        app->footer_note = L"Offline import refused: openwatch.exe running";
         app->statusImportKind = 2;
-        app->statusImport = L"Import refused: an openwatch.exe server is running (PID " + std::to_wstring(owp[0]) +
-                            L"). Stop it before importing into the offline server.";
+        app->statusImport = L"Add to Offline Game refused: openwatch.exe is running (PID " + std::to_wstring(owp[0]) +
+                            L"). Stop it before changing the offline game store.";
         refresh_ui(app);
         return;
     }
-    std::wstring prp;
-    if (app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
-        prp = app->replays[app->exportSel].file.full_path;
-    else if (!app->replays.empty())
-        prp = app->replays[0].file.full_path;
-    if (prp.empty()) {
+    std::wstring prp = row->entry.file.full_path;
+    std::string mid = row->entry.meta.match_id;
+    std::wstring key = row->key;
+    if (!file_exists(prp)) {
         app->statusImportKind = 2;
-        app->statusImport = L"Import: no exported replay available.";
+        app->statusImport = L"Add to Offline Game: replay file missing.";
         refresh_ui(app);
         return;
     }
     app->footer_note.clear();
     app->statusImportKind = 0;
-    app->statusImport = L"Importing " + file_name(prp) + L" to offline server (native importer)…";
-    start_import_worker(app, prp);
+    app->statusImport = L"Adding \"" + row->entry.meta.display_name + L"\" to Offline Game (native importer)…";
+    app->detailsStatus = app->statusImport;
+    app->detailsStatusKind = 0;
+    (void)key;
+    start_import_worker(app, prp, mid);
     refresh_ui(app);
 }
 
 void open_in_explorer_select(const std::wstring& path) {
     std::wstring params = L"/select,\"" + path + L"\"";
     ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+std::vector<std::wstring> pick_demo_files(App* app) {
+    std::vector<std::wstring> out;
+    std::vector<wchar_t> buf(65536, L'\0');
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = app->hwnd;
+    ofn.lpstrFilter = L"Replay files (*.prp)\0*.prp\0All files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrTitle = L"Add Demo — choose .prp file(s)";
+    ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
+    if (!GetOpenFileNameW(&ofn)) return out;
+    const wchar_t* p = buf.data();
+    std::wstring dir = p;
+    p += dir.size() + 1;
+    if (*p == L'\0') {
+        out.push_back(dir);
+        return out;
+    }
+    while (*p) {
+        std::wstring fn = p;
+        p += fn.size() + 1;
+        out.push_back(join_path(dir, fn));
+    }
+    return out;
+}
+
+std::wstring pick_folder_dialog(App* app, const wchar_t* title) {
+    std::wstring out;
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    bool uninit = SUCCEEDED(hr);
+    BROWSEINFOW bi{};
+    bi.hwndOwner = app->hwnd;
+    bi.lpszTitle = title;
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (idl) {
+        wchar_t path[MAX_PATH * 2]{};
+        if (SHGetPathFromIDListW(idl, path)) out = path;
+        CoTaskMemFree(idl);
+    }
+    if (uninit) CoUninitialize();
+    return out;
+}
+
+void on_add_demo_paths(App* app, std::vector<std::wstring> paths, bool import_offline) {
+    if (app->busy.load()) return;
+    std::vector<std::wstring> filtered;
+    for (auto& p : paths) {
+        if (p.empty()) continue;
+        if (dir_exists(p) || (file_exists(p) && iequals_w(p.substr(p.size() >= 4 ? p.size() - 4 : 0), L".prp")))
+            filtered.push_back(p);
+    }
+    if (filtered.empty()) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Add Demo: choose .prp file(s) or a demo folder.";
+        app->detailsStatus = app->statusImport;
+        app->detailsStatusKind = 2;
+        refresh_ui(app);
+        return;
+    }
+    if (import_offline) {
+        if (app->childRunning || !find_processes(L"openwatch.exe").empty()) {
+            app->statusImportKind = 2;
+            app->statusImport = L"Add Demo refused: stop OpenWatch before adding to Offline Game "
+                                L"(or uncheck \"Also add to Offline Game\").";
+            app->detailsStatus = app->statusImport;
+            app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+    }
+    app->footer_note.clear();
+    start_add_demo_worker(app, filtered, import_offline, true);
+}
+
+void on_export_bundle_clicked(App* app) {
+    if (app->busy.load()) return;
+    const ReplayRow* row = selected_row(app);
+    if (!row || row->live_only || row->entry.file.partial) {
+        app->statusImportKind = 2;
+        app->statusImport = L"Export Bundle: select a complete library replay first.";
+        refresh_ui(app);
+        return;
+    }
+    ReplayRow copy = *row;
+    std::wstring dest = pick_folder_dialog(app, L"Export Bundle — choose destination folder");
+    if (dest.empty()) return;
+    ExportBundleResult br = export_replay_bundle(export_dir_path(app), copy.entry.file, dest);
+    if (br.ok) {
+        app->statusImportKind = 1;
+        app->statusImport = L"Bundle exported: \"" + br.display_name + L"\" → " + br.bundle_dir;
+        app->detailsStatus = L"Bundle exported to " + br.bundle_dir;
+        app->detailsStatusKind = 1;
+    } else {
+        app->statusImportKind = 2;
+        app->statusImport = L"Export Bundle failed: " + utf8_to_wide(br.error);
+        app->detailsStatus = app->statusImport;
+        app->detailsStatusKind = 2;
+    }
+    refresh_file_list(app, copy.key, false);
+    refresh_ui(app);
+}
+
+void on_open_selected_folder(App* app) {
+    std::wstring dir = export_dir_path(app);
+    const ReplayRow* row = selected_row(app);
+    if (row && !row->live_only) {
+        if (!row->entry.file.folder.empty()) dir = row->entry.file.folder;
+        else dir = parent_dir(row->entry.file.full_path);
+    }
+    ensure_dir(dir);
+    ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void on_check_live_clicked(App* app) {
+    if (app->busy.load()) return;
+    const ReplayRow* row = selected_row(app);
+    if (!row) return;
+    if (row->live_only) {
+        if (row->live.root.empty()) {
+            app->detailsStatus = L"Check Live: no live root known for this replay.";
+            app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+        start_check_live_worker(app, true, ExportFile{}, row->live.match_id, utf8_to_wide(row->live.root), row->key);
+    } else {
+        if (!row->entry.meta.live_origin.present || row->entry.meta.live_origin.root.empty()) {
+            app->detailsStatus = L"Check Live: this replay has no live origin.";
+            app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+        start_check_live_worker(app, false, row->entry.file, row->entry.meta.match_id,
+                                utf8_to_wide(row->entry.meta.live_origin.root), row->key);
+    }
+}
+
+void on_harvest_selected_clicked(App* app) {
+    if (app->busy.load()) return;
+    const ReplayRow* row = selected_row(app);
+    if (!row) return;
+    if (row->live_only) {
+        if (!row->live.verified || row->live.root.empty()) return;
+        start_strict_harvest_worker(app, row->live.match_id, utf8_to_wide(row->live.root), true);
+    } else {
+        if (!row->entry.meta.live_origin.present || row->entry.meta.live_origin.root.empty()) {
+            app->detailsStatus = L"Harvest Replay: this replay has no live origin.";
+            app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+        std::string match = row->entry.meta.match_id;
+        if (!is_match_id(match)) match = row->entry.meta.live_origin.match_id;
+        if (!is_match_id(match)) {
+            app->detailsStatus = L"Harvest Replay: invalid match id.";
+            app->detailsStatusKind = 2;
+            refresh_ui(app);
+            return;
+        }
+        start_strict_harvest_worker(app, match, utf8_to_wide(row->entry.meta.live_origin.root), true);
+    }
 }
 
 void on_tab_changed(App* app, int tab) {
@@ -1636,6 +2061,7 @@ void poll_once_ui(App* app) {
         app->liveScanKind = 0;
         app->liveHarvestText.clear();
         app->liveHarvestKind = 0;
+        if (app->tab == 2) refresh_file_list(app);
         if (running) {
             std::wstring e;
             if (app->pollTarget.open(pid, gname, &e)) {
@@ -1769,32 +2195,167 @@ void on_worker_done(App* app) {
             app->liveHarvestText.clear();
             app->liveHarvestKind = 0;
             app->liveScroll = 0;
+            // Sync verified/expired live origins into library meta (preserves names/dates/unknown fields).
+            for (const auto& lm : r.matches) {
+                if (!lm.verified && lm.status != "expired") continue;
+                const ReplayEntry* le = library_entry_for_match(app, lm.match_id, true);
+                if (!le) continue;
+                std::string root = lm.verified ? lm.root : (le->meta.live_origin.present ? le->meta.live_origin.root : lm.root);
+                if (root.empty()) continue;
+                set_live_origin_for_entry(export_dir_path(app), le->file, root, lm.match_id,
+                                          lm.verified ? "live" : "expired", nullptr);
+            }
+            refresh_file_list(app);
         }
     }
     if (o.has_strict) {
         const StrictHarvestResult& r = o.strict;
+        bool from_rep = app->pendingHarvestFromReplays;
+        app->pendingHarvestFromReplays = false;
+        std::wstring msg;
         if (r.ok) {
-            app->liveHarvestKind = 2;
-            app->liveHarvestText = L"Harvest complete: " + std::to_wstring(r.decoded_chunks) + L"/" +
-                                   std::to_wstring(r.total_chunks) + L" chunks · " +
-                                   fmt_w(L"%.2f MB", (double)r.wire_bytes / 1048576.0) + L" in " +
-                                   fmt_w(L"%.2f s", r.elapsed_s) + L" → " + utf8_to_wide(r.prp_file);
+            msg = L"Harvest complete: " + std::to_wstring(r.decoded_chunks) + L"/" + std::to_wstring(r.total_chunks) +
+                  L" chunks · " + fmt_w(L"%.2f MB", (double)r.wire_bytes / 1048576.0) + L" in " +
+                  fmt_w(L"%.2f s", r.elapsed_s) + L" → " + utf8_to_wide(r.prp_file);
+            if (!from_rep) {
+                app->liveHarvestKind = 2;
+                app->liveHarvestText = msg;
+            }
             app->statusImportKind = 1;
             app->statusImport = L"Live harvest: saved " + utf8_to_wide(r.prp_file) + L" (" +
                                 std::to_wstring(r.decoded_chunks) + L"/" + std::to_wstring(r.total_chunks) +
                                 L" chunks, " + fmt_w(L"%.2f s", r.elapsed_s) + L")";
             refresh_file_list(app, utf8_to_wide(r.prp_file));
+            if (from_rep) {
+                app->detailsStatus = L"Harvest complete — saved to library (" +
+                                     std::to_wstring(r.decoded_chunks) + L"/" + std::to_wstring(r.total_chunks) +
+                                     L" chunks, " + fmt_w(L"%.2f s", r.elapsed_s) + L").";
+                app->detailsStatusKind = 1;
+            }
         } else if (r.cancelled) {
-            app->liveHarvestKind = 4;
-            app->liveHarvestText = L"Harvest cancelled — no partial files were kept.";
+            if (!from_rep) {
+                app->liveHarvestKind = 4;
+                app->liveHarvestText = L"Harvest cancelled — no partial files were kept.";
+            }
+            app->statusImportKind = 0;
+            app->statusImport = L"Live harvest cancelled — no partial files were kept.";
             refresh_file_list(app);
+            if (from_rep) {
+                app->detailsStatus = L"Harvest cancelled — no partial files were kept.";
+                app->detailsStatusKind = 0;
+            }
         } else {
-            app->liveHarvestKind = 3;
-            app->liveHarvestText = L"Harvest failed: " + utf8_to_wide(r.error);
+            if (!from_rep) {
+                app->liveHarvestKind = 3;
+                app->liveHarvestText = L"Harvest failed: " + utf8_to_wide(r.error);
+            }
             app->statusImportKind = 2;
             app->statusImport = L"Live harvest failed: " + utf8_to_wide(r.error);
             refresh_file_list(app);
+            if (from_rep) {
+                app->detailsStatus = L"Harvest failed: " + utf8_to_wide(r.error);
+                app->detailsStatusKind = 2;
+            }
         }
+    }
+    if (o.has_check_live) {
+        const CheckLiveResult& r = o.check_live;
+        std::wstring msg;
+        int kind = 0;
+        int stKind = 0;
+        if (!r.ok) {
+            msg = L"Check Live failed: " + utf8_to_wide(r.error);
+            kind = 2;
+            stKind = 2;
+        } else if (r.expired) {
+            msg = L"Check Live: EXPIRED (HTTP 404) — live_origin updated.";
+            kind = 0;
+            stKind = 0;
+        } else {
+            msg = L"Check Live: LIVE (HTTP 200) — live_origin updated.";
+            kind = 1;
+            stKind = 1;
+        }
+        if (o.check_live_only) {
+            for (auto& lm : app->liveMatches) {
+                if (lower_s(lm.match_id) != lower_s(r.match_id) && lower_s(lm.match_id) != lower_s(o.check_live_match))
+                    continue;
+                if (r.ok) {
+                    if (r.expired) {
+                        lm.verified = false;
+                        lm.status = "expired";
+                        lm.error = "manifest not found (HTTP 404)";
+                    } else {
+                        lm.verified = true;
+                        lm.status = "verified";
+                        lm.root = r.root;
+                        lm.chunks = r.chunks;
+                        lm.wire_bytes = r.wire_bytes;
+                        lm.duration_s = r.duration_s;
+                        lm.error.clear();
+                    }
+                }
+            }
+        }
+        refresh_file_list(app, o.check_live_key, false);
+        app->detailsStatus = msg;
+        app->detailsStatusKind = kind;
+        app->statusImportKind = stKind;
+        app->statusImport = msg;
+    }
+    if (o.has_offline_add) {
+        const AddOfflineResult& ar = o.offline_add;
+        std::wstring msg;
+        int kind = 0;
+        if (ar.ok) {
+            app->footer_note.clear();
+            msg = (ar.already ? L"Already in Offline Game: " : L"Added to Offline Game: ") +
+                  utf8_to_wide(o.offline_match);
+            kind = 1;
+        } else {
+            msg = L"Add to Offline Game FAILED: " + utf8_to_wide(ar.error);
+            kind = 2;
+        }
+        refresh_file_list(app);
+        app->statusImportKind = kind;
+        app->statusImport = msg;
+        app->detailsStatus = msg;
+        app->detailsStatusKind = kind;
+    }
+    if (o.has_add_demo) {
+        int okc = 0, dup = 0, failc = 0, imp = 0, impfail = 0;
+        std::wstring first_ok_key;
+        std::wstring first_err;
+        for (const auto& res : o.add_demo_results) {
+            if (res.ok) {
+                ++okc;
+                if (res.duplicate) ++dup;
+                if (res.import_requested) {
+                    if (res.imported) ++imp;
+                    else ++impfail;
+                }
+                if (first_ok_key.empty()) first_ok_key = res.library_rel;
+                if (res.import_requested && !res.imported && first_err.empty())
+                    first_err = L"offline import: " + utf8_to_wide(res.import_error) + L" (" +
+                                utf8_to_wide(res.match_id) + L")";
+            } else {
+                ++failc;
+                if (first_err.empty())
+                    first_err = file_name(res.source_path) + L": " + utf8_to_wide(res.error);
+            }
+        }
+        refresh_file_list(app, first_ok_key);
+        std::wstring msg = L"Add Demo: " + std::to_wstring(okc) + L" added/kept";
+        if (dup) msg += L" · " + std::to_wstring(dup) + L" identical duplicate(s)";
+        if (imp) msg += L" · " + std::to_wstring(imp) + L" added to Offline Game";
+        if (failc || impfail) {
+            msg += L" · " + std::to_wstring(failc + impfail) + L" failed";
+            if (!first_err.empty()) msg += L" — " + first_err;
+        }
+        app->statusImportKind = (failc || impfail) ? 2 : 1;
+        app->statusImport = msg;
+        app->detailsStatus = msg;
+        app->detailsStatusKind = (failc || impfail) ? 2 : 1;
     }
     if (o.has_harvest) {
         const HarvestSummary& hs = o.harvest;
@@ -1973,6 +2534,59 @@ void activate(App* app, int act, int param) {
         }
         return;
     }
+    if (app->confirmRemoveOffline) {
+        if (act == ACT_REMOVE_OFFLINE_CANCEL) {
+            app->confirmRemoveOffline = false;
+            app->focusAct = 0;
+            app->focusParam = 0;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+        } else if (act == ACT_REMOVE_OFFLINE_CONFIRM) {
+            perform_remove_offline(app);
+        }
+        return;
+    }
+    if (app->addDemoModal) {
+        switch (act) {
+            case ACT_ADD_DEMO_TOGGLE_IMPORT:
+                app->addDemoImport = !app->addDemoImport;
+                app->focusAct = ACT_ADD_DEMO_TOGGLE_IMPORT;
+                app->focusParam = 0;
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                break;
+            case ACT_ADD_DEMO_FILES: {
+                app->addDemoModal = false;
+                app->focusAct = 0;
+                app->focusParam = 0;
+                std::vector<std::wstring> files = pick_demo_files(app);
+                if (!files.empty()) on_add_demo_paths(app, files, app->addDemoImport);
+                else InvalidateRect(app->hwnd, nullptr, FALSE);
+                break;
+            }
+            case ACT_ADD_DEMO_FOLDER: {
+                app->addDemoModal = false;
+                app->focusAct = 0;
+                app->focusParam = 0;
+                std::wstring folder = pick_folder_dialog(app, L"Add Demo — choose a demo folder");
+                if (!folder.empty()) {
+                    std::vector<std::wstring> paths;
+                    paths.push_back(folder);
+                    on_add_demo_paths(app, paths, app->addDemoImport);
+                } else {
+                    InvalidateRect(app->hwnd, nullptr, FALSE);
+                }
+                break;
+            }
+            case ACT_ADD_DEMO_CANCEL:
+                app->addDemoModal = false;
+                app->focusAct = 0;
+                app->focusParam = 0;
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                break;
+            default:
+                break;
+        }
+        return;
+    }
     switch (act) {
         case ACT_TITLE_MIN: ShowWindow(app->hwnd, SW_MINIMIZE); return;
         case ACT_TITLE_MAX: ShowWindow(app->hwnd, IsZoomed(app->hwnd) ? SW_RESTORE : SW_MAXIMIZE); return;
@@ -2057,10 +2671,74 @@ void activate(App* app, int act, int param) {
         case ACT_REPLAYS_CAPTURE:
             on_capture_clicked(app);
             return;
+        case ACT_REPLAYS_ADD_DEMO:
+            if (app->busy.load()) return;
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            app->addDemoModal = true;
+            app->focusAct = ACT_ADD_DEMO_CANCEL;
+            app->focusParam = 0;
+            app->hoverAct = 0;
+            app->hoverParam = 0;
+            app->pressAct = 0;
+            app->pressParam = 0;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            UpdateWindow(app->hwnd);
+            return;
+        case ACT_REPLAYS_OPEN_FOLDER:
+            on_open_selected_folder(app);
+            return;
+        case ACT_REPLAYS_EXPORT_BUNDLE:
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            on_export_bundle_clicked(app);
+            return;
+        case ACT_REPLAYS_CHECK_LIVE:
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            on_check_live_clicked(app);
+            return;
+        case ACT_REPLAYS_HARVEST_SELECTED:
+            if (app->activeEdit != 0 && !commit_edit(app)) {
+                InvalidateRect(app->hwnd, nullptr, FALSE);
+                return;
+            }
+            on_harvest_selected_clicked(app);
+            return;
+        case ACT_REPLAYS_REMOVE_OFFLINE: {
+            if (app->busy.load()) return;
+            const ReplayRow* rr = selected_row(app);
+            if (!rr || rr->live_only || !rr->offline_present) return;
+            if (app->childRunning || !find_processes(L"openwatch.exe").empty()) {
+                app->statusImportKind = 2;
+                app->statusImport = L"Remove from Offline Game refused: stop openwatch.exe first.";
+                app->detailsStatus = app->statusImport;
+                app->detailsStatusKind = 2;
+                refresh_ui(app);
+                return;
+            }
+            app->confirmRemoveOffline = true;
+            app->confirmRemoveMatch = rr->entry.meta.match_id;
+            app->focusAct = ACT_REMOVE_OFFLINE_CANCEL;
+            app->focusParam = 0;
+            app->hoverAct = 0;
+            app->hoverParam = 0;
+            app->pressAct = 0;
+            app->pressParam = 0;
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            UpdateWindow(app->hwnd);
+            return;
+        }
         case ACT_EDIT_NAME:
         case ACT_EDIT_DATE: {
-            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
-            if (app->replays[app->exportSel].meta.partial) return;
+            const ReplayRow* rr = selected_row(app);
+            if (!rr || rr->live_only || rr->entry.file.partial) return;
             if (app->activeEdit != 0 && app->activeEdit != (act == ACT_EDIT_DATE ? 2 : 1)) {
                 if (!commit_edit(app)) {
                     InvalidateRect(app->hwnd, nullptr, FALSE);
@@ -2074,22 +2752,23 @@ void activate(App* app, int act, int param) {
             return;
         }
         case ACT_SAVE_DETAILS: {
-            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
-            if (app->replays[app->exportSel].meta.partial) return;
+            const ReplayRow* rr = selected_row(app);
+            if (!rr || rr->live_only || rr->entry.file.partial) return;
             if (app->activeEdit == 0) app->activeEdit = 1;  // allow explicit save of current buffers
             commit_edit(app);
             InvalidateRect(app->hwnd, nullptr, FALSE);
             return;
         }
-        case ACT_DELETE_REPLAY:
+        case ACT_DELETE_REPLAY: {
             if (app->busy.load()) return;
-            if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return;
+            const ReplayRow* rr = selected_row(app);
+            if (!rr || rr->live_only) return;
             if (app->activeEdit != 0 && !commit_edit(app)) {
                 InvalidateRect(app->hwnd, nullptr, FALSE);
                 return;
             }
             app->confirmDelete = true;
-            app->confirmMatch = wide_to_utf8(app->replays[app->exportSel].file.name);
+            app->confirmMatch = wide_to_utf8(rr->key);
             app->focusAct = ACT_DELETE_CANCEL;
             app->focusParam = 0;
             app->hoverAct = 0;
@@ -2099,6 +2778,7 @@ void activate(App* app, int act, int param) {
             InvalidateRect(app->hwnd, nullptr, FALSE);
             UpdateWindow(app->hwnd);
             return;
+        }
         case ACT_DELETE_CANCEL:
             app->confirmDelete = false;
             InvalidateRect(app->hwnd, nullptr, FALSE);
@@ -2145,7 +2825,7 @@ void activate(App* app, int act, int param) {
     }
     if (act >= ACT_REPLAYS_ITEM_BASE && act < ACT_REPLAYS_ITEM_BASE + 1000) {
         int idx = act - ACT_REPLAYS_ITEM_BASE;
-        if (idx >= 0 && (size_t)idx < app->replays.size()) {
+        if (idx >= 0 && (size_t)idx < app->rows.size()) {
             ULONGLONG now = GetTickCount64();
             bool dbl = (app->lastClickAct == act && app->lastClickParam == param &&
                         now - app->lastClickTick <= (ULONGLONG)GetDoubleClickTime());
@@ -2160,11 +2840,27 @@ void activate(App* app, int act, int param) {
                 app->exportSel = idx;
                 load_edit_buffers(app, true);
             }
-            if (dbl && app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size())
-                open_in_explorer_select(app->replays[app->exportSel].file.full_path);
-            else
+            if (dbl && app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size()) {
+                const ReplayRow& row = app->rows[(size_t)app->exportSel];
+                if (!row.live_only) open_in_explorer_select(row.entry.file.full_path);
+                else open_replays_folder(app);
                 refresh_ui(app);
+            } else {
+                refresh_ui(app);
+            }
         }
+        return;
+    }
+    if (act >= ACT_REPLAYS_FILTER_BASE && act < ACT_REPLAYS_FILTER_BASE + 5) {
+        int idx = act - ACT_REPLAYS_FILTER_BASE;
+        if (app->activeEdit != 0 && !commit_edit(app)) {
+            InvalidateRect(app->hwnd, nullptr, FALSE);
+            return;
+        }
+        app->replaysFilter = idx;
+        app->replaysScroll = 0;
+        refresh_file_list(app);
+        refresh_ui(app);
         return;
     }
 }
@@ -2729,7 +3425,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
         int mk = sc(28);
         draw_iris_mark(app, dc, sc(14), titleH + sc(16), mk);
         draw_text(dc, L"iris", LR(50, 36 + 11, 114, 24), app->fonts.brand, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        draw_text(dc, L"v1.1.0 · OW2 tools", LR(50, 36 + 34, 120, 14), app->fonts.tiny, C_DIM,
+        draw_text(dc, L"v1.2.0 · OW2 tools", LR(50, 36 + 34, 120, 14), app->fonts.tiny, C_DIM,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     }
     {
@@ -2761,7 +3457,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
     }
     {
         // Sidebar footer
-        draw_text(dc, L"v1.1.0", LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        draw_text(dc, L"v1.2.0", LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         std::wstring cnt = std::to_wstring(app->replays.size()) + (app->replays.size() == 1 ? L" export" : L" exports");
         draw_text(dc, cnt, LR(14, lh - 30, 148, 16), app->fonts.tiny, C_DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
     }
@@ -3128,20 +3824,20 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 COLORREF tbg = C_PILL_NEUTRAL_BG, tfg = C_MUTED;
                 if (m.verified) {
                     if (export_saved(app, m.match_id)) {
-                        tagText = L"saved";
+                        tagText = L"LIVE + OFFLINE";
                         tbg = C_ACCENT_TINT_HOVER;
                         tfg = C_ACCENT;
                     } else {
-                        tagText = L"ready";
+                        tagText = L"LIVE";
                         tbg = C_PILL_OK_BG;
                         tfg = C_SUCCESS;
                     }
                 } else if (m.status == "expired") {
-                    tagText = L"expired";
+                    tagText = L"EXPIRED";
                     tbg = C_PILL_ERR_BG;
                     tfg = C_ERROR;
                 } else {
-                    tagText = L"unreachable";
+                    tagText = L"UNREACHABLE";
                 }
                 int tw = text_width(dc, tagText, app->fonts.smallStrong);
                 int pillW = tw + sc(18);
@@ -3240,66 +3936,93 @@ void paint_app(App* app, HDC dc, int w, int h) {
         }
     } else {
         // -------------------------------------------------------------------
-        // REPLAYS TAB -- Replay Manager (list + details editor)
+        // REPLAYS TAB -- library + live-only rows, availability tags, filters, details
         // -------------------------------------------------------------------
         double y = y0;
-        draw_text(dc, L"Replays", LR(x0, y, cw, 28), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        y += 30;
-        draw_text(dc, L"Replay manager — rename, date, delete, local harvest, capture, and offline import.",
-                  LR(x0, y, cw, 18), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        y += 18 + 8;
+        draw_text(dc, L"Replays", LR(x0, y, 110, 26), app->fonts.heading, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        draw_text(dc, L"Replay library — tags, offline game sync, live origins",
+                  LR(x0 + 102, y + 4, cw - 102, 18), app->fonts.small, C_MUTED,
+                  DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        y += 26;
         const double bh = 32;
         bool localBusy = busy && app->workerOp == 5;
         bool captureBusy = busy && app->workerOp == 2;
+        bool addBusy = busy && app->workerOp == 9;
         {
             double bx = x0;
-            draw_button(bx, y, 162, bh, localBusy ? L"Harvesting…" : L"Harvest Local Replays", ACT_REPLAYS_HARVEST, 0,
-                        !busy, BTN_PRIMARY);
-            bx += 162 + 6;
+            draw_button(bx, y, 112, bh, localBusy ? L"Harvesting…" : L"Harvest Local", ACT_REPLAYS_HARVEST, 0, !busy,
+                        BTN_PRIMARY);
+            bx += 112 + 6;
             if (localBusy) {
-                draw_button(bx, y, 62, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
-                bx += 62 + 6;
+                draw_button(bx, y, 56, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+                bx += 56 + 6;
             }
-            double cbw = draw_checkbox(bx, y + 8, L"Auto-harvest local", app->cfg.harvest_local_auto, ACT_TOGGLE_AUTO_HARVEST);
-            bx += cbw + 6;
-            draw_checkbox(bx, y + 8, L"Auto-monitor", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
+            draw_button(bx, y, 96, bh, addBusy ? L"Adding…" : L"Add Demo…", ACT_REPLAYS_ADD_DEMO, 0, !busy,
+                        BTN_SECONDARY);
+            bx += 96 + 6;
+            double cbw = draw_checkbox(bx, y + 8, L"Auto-harvest", app->cfg.harvest_local_auto, ACT_TOGGLE_AUTO_HARVEST);
+            bx += cbw + 4;
+            if (bx + 88 < x0 + cw - 124)
+                draw_checkbox(bx, y + 8, L"Auto-monitor", app->cfg.auto_monitor, ACT_TOGGLE_AUTO_MONITOR);
             bool capture_ok = app->gameRunning && !busy;
-            double capW = 124;
+            double capW = 112;
             double capX = x0 + cw - capW;
-            if (captureBusy) draw_button(capX - 68, y, 62, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
+            if (captureBusy) draw_button(capX - 60, y, 56, bh, L"Cancel", ACT_CANCEL, 0, true, BTN_SECONDARY);
             draw_button(capX, y, capW, bh, captureBusy ? L"Capturing…" : L"Capture Replay", ACT_REPLAYS_CAPTURE, 0,
                         capture_ok, BTN_SECONDARY);
         }
-        y += bh + 10;
-        const double statusH = 66;
+        y += bh + 6;
+        // ---- filter chips: All · Live · Live + Offline · Offline · In Game
+        {
+            const wchar_t* chipNames[5] = {L"All", L"Live", L"Live + Offline", L"Offline", L"In Game"};
+            double cx = x0;
+            const double chipH = 21;
+            for (int i = 0; i < 5; ++i) {
+                std::wstring label = std::wstring(chipNames[i]) + L" " + std::to_wstring(app->filterCounts[i]);
+                int tw = text_width(dc, label, app->fonts.smallStrong);
+                double cwid = (double)tw / s + 18;
+                int act = ACT_REPLAYS_FILTER_BASE + i;
+                bool sel = app->replaysFilter == i;
+                bool hov = is_hover(act, i);
+                RECT cr = LR(cx, y, cwid, chipH);
+                COLORREF fill = sel ? (hov ? C_ACCENT_TINT_HOVER : C_ACCENT_TINT) : (hov ? C_ROW_HOVER : C_ROW);
+                COLORREF border = sel ? C_ACCENT_BORDER : (hov ? C_BTN_BORDER_HOVER : C_CARD_BORDER);
+                fill_round(app, dc, cr, sc(10), fill, border, std::max(1, sc(1)));
+                draw_text(dc, label, cr, app->fonts.smallStrong, sel ? C_INK : (hov ? C_INK : C_MUTED),
+                          DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                add_hit(act, i, cx, y, cwid, chipH, true, true);
+                if (app->focusAct == act && app->focusParam == i) {
+                    RECT fr{cr.left + sc(2), cr.top + sc(2), cr.right - sc(2), cr.bottom - sc(2)};
+                    stroke_round(app, dc, fr, sc(8), C_INK, std::max(1, sc(1)));
+                }
+                cx += cwid + 5;
+            }
+        }
+        y += 21 + 6;
+        const double statusH = 54;
         double statusTop = bottom - statusH;
         double mainTop = y;
         double mainH = std::max(180.0, statusTop - 8 - mainTop);
-        double leftW = (cw - 10) * 0.52;
+        double leftW = (cw - 10) * 0.46;
         double rightX = x0 + leftW + 10;
         double rightW = cw - leftW - 10;
 
-        // ---- Left: exported replays list (display name, local date, duration, size, partial tag)
+        // ---- Left: combined list (library rows + live-only virtual rows)
         RECT listCard = LR(x0, mainTop, leftW, mainH);
         fill_round(app, dc, listCard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
-        draw_text(dc, L"Exported replays", LR(x0 + 14, mainTop + 9, 200, 22), app->fonts.heading2, C_INK,
+        draw_text(dc, L"Replays", LR(x0 + 14, mainTop + 6, 120, 20), app->fonts.heading2, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         {
-            size_t partials = 0;
-            for (const auto& e : app->replays)
-                if (e.file.partial) ++partials;
-            std::wstring ct = app->replays.empty()
-                                  ? std::wstring(L"empty")
-                                  : (std::to_wstring(app->replays.size()) + (app->replays.size() == 1 ? L" file" : L" files") +
-                                     (partials ? L" · " + std::to_wstring(partials) + L" partial" : L""));
-            draw_text(dc, ct, LR(x0 + 14, mainTop + 9, leftW - 28, 22), app->fonts.small, partials ? C_ERROR : C_MUTED,
-                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+            std::wstring ct = std::to_wstring(app->rows.size()) + L" shown · " + std::to_wstring(app->filterCounts[0]) +
+                              L" total";
+            draw_text(dc, ct, LR(x0 + 14, mainTop + 6, leftW - 28, 20), app->fonts.small, C_MUTED,
+                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
-        RECT listRect = LR(x0 + 8, mainTop + 36, leftW - 16, mainH - 44);
+        RECT listRect = LR(x0 + 8, mainTop + 30, leftW - 16, mainH - 36);
         app->replaysListRect = listRect;
         {
-            const double rowH = 44.0, rowGap = 4.0;
-            int n = (int)app->replays.size();
+            const double rowH = 50.0, rowGap = 4.0;
+            int n = (int)app->rows.size();
             int rowStepDev = sc(rowH + rowGap);
             int contentH = n > 0 ? sc(4.0) + n * rowStepDev : 0;
             int listPxH = listRect.bottom - listRect.top;
@@ -3313,8 +4036,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 int rowTopDev = listRect.top + sc(2) + i * rowStepDev - app->replaysScroll;
                 int rowBotDev = rowTopDev + sc(rowH);
                 if (rowBotDev < listRect.top || rowTopDev > listRect.bottom) continue;
-                const ReplayEntry& re = app->replays[i];
-                const ReplayMeta& m = re.meta;
+                const ReplayRow& row = app->rows[(size_t)i];
                 int act = ACT_REPLAYS_ITEM_BASE + i;
                 bool sel = app->exportSel == i;
                 bool hov = app->hoverAct == act;
@@ -3325,26 +4047,69 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     RECT bar{rr.left + sc(4), rr.top + sc(9), rr.left + sc(7), rr.bottom - sc(9)};
                     fill_round(app, dc, bar, sc(2), C_ACCENT, C_INVALID, 0);
                 }
-                int rightEdge = rr.right - sc(10);
-                if (re.file.partial) {
-                    std::wstring tag = L"partial";
-                    int tw = text_width(dc, tag, app->fonts.smallStrong);
-                    int pw = tw + sc(16);
-                    int ph = sc(19);
-                    RECT pr{rightEdge - pw, rr.top + sc(6), rightEdge, rr.top + sc(6) + ph};
-                    fill_round(app, dc, pr, ph / 2, C_PILL_ERR_BG, C_INVALID, 0);
-                    draw_text(dc, tag, pr, app->fonts.smallStrong, C_ERROR, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-                    rightEdge = pr.left - sc(8);
+                // Title-line tag pills (primary + PARTIAL + EXPIRED).
+                std::vector<std::wstring> pills;
+                if (!row.tags.primary.empty()) pills.push_back(utf8_to_wide(row.tags.primary));
+                if (row.tags.partial) pills.push_back(L"PARTIAL");
+                if (row.tags.expired) pills.push_back(L"EXPIRED");
+                struct PD { std::wstring text; COLORREF bg; COLORREF fg; int w; };
+                std::vector<PD> pds;
+                int pillsTotal = 0;
+                int pillH = sc(16);
+                for (const auto& pt : pills) {
+                    PD pd;
+                    pd.text = pt;
+                    if (pt == L"LIVE") { pd.bg = C_PILL_OK_BG; pd.fg = C_SUCCESS; }
+                    else if (pt == L"LIVE + OFFLINE") { pd.bg = C_ACCENT_TINT_HOVER; pd.fg = C_ACCENT; }
+                    else if (pt == L"PARTIAL" || pt == L"EXPIRED") { pd.bg = C_PILL_ERR_BG; pd.fg = C_ERROR; }
+                    else { pd.bg = C_PILL_NEUTRAL_BG; pd.fg = C_MUTED; }
+                    pd.w = text_width(dc, pt, app->fonts.smallStrong) + sc(12);
+                    pillsTotal += pd.w + sc(4);
+                    pds.push_back(pd);
                 }
-                RECT nr{rr.left + sc(16), rr.top + sc(4), rightEdge, rr.top + sc(24)};
-                draw_text(dc, m.display_name, nr, sel ? app->fonts.bodyStrong : app->fonts.body,
-                          re.file.partial ? hexrgb(0xe6b0aa) : C_INK,
+                int rightEdge = rr.right - sc(8);
+                int px = rightEdge - pillsTotal;
+                for (const auto& pd : pds) {
+                    RECT pr{px, rr.top + sc(5), px + pd.w, rr.top + sc(5) + pillH};
+                    fill_round(app, dc, pr, pillH / 2, pd.bg, C_INVALID, 0);
+                    draw_text(dc, pd.text, pr, app->fonts.smallStrong, pd.fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    px += pd.w + sc(4);
+                }
+                std::wstring title;
+                if (row.live_only) title = L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8));
+                else title = row.entry.meta.display_name;
+                RECT nr{rr.left + sc(14), rr.top + sc(4), rightEdge - pillsTotal - sc(2), rr.top + sc(22)};
+                draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body,
+                          (row.offline_present && !row.live_only) ? C_INK
+                                                                  : (row.live_only ? hexrgb(0xbfe8c4)
+                                                                                   : C_INK),
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                std::wstring sub = local_display_from_iso(m.happened_at);
-                if (m.duration_s > 0.0) sub += fmt_w(L" · %.1f s", m.duration_s);
-                sub += L" · " + human_size(re.file.size);
-                if (re.file.partial) sub += L" · partial capture";
-                RECT sr{rr.left + sc(16), rr.top + sc(23), rr.right - sc(10), rr.bottom - sc(3)};
+                // Secondary badge (IN GAME / LIBRARY ONLY) right-aligned on subline.
+                std::wstring sec = row.tags.in_game ? L"IN GAME" : (row.tags.offline ? L"LIBRARY ONLY" : L"");
+                int subRight = rr.right - sc(10);
+                if (!sec.empty()) {
+                    int stw = text_width(dc, sec, app->fonts.tiny);
+                    int sw = stw + sc(12);
+                    int sh = sc(15);
+                    RECT sr{rr.right - sc(10) - sw, rr.top + sc(28), rr.right - sc(10), rr.top + sc(28) + sh};
+                    COLORREF sbg = row.tags.in_game ? C_PILL_OK_BG : C_PILL_NEUTRAL_BG;
+                    COLORREF sfg = row.tags.in_game ? C_SUCCESS : C_MUTED;
+                    fill_round(app, dc, sr, sh / 2, sbg, C_INVALID, 0);
+                    draw_text(dc, sec, sr, app->fonts.tiny, sfg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    subRight = sr.left - sc(6);
+                }
+                std::wstring sub;
+                if (row.live_only) {
+                    sub = fmt_w(L"%.1f s · %zu chunks · ", row.live.duration_s, row.live.chunks) +
+                          utf8_to_wide(row.live.match_id);
+                } else {
+                    const ReplayMeta& m = row.entry.meta;
+                    sub = local_display_from_iso(m.happened_at);
+                    if (m.duration_s > 0.0) sub += fmt_w(L" · %.1f s", m.duration_s);
+                    sub += L" · " + human_size(row.entry.file.size);
+                    if (row.entry.file.partial) sub += L" · partial capture";
+                }
+                RECT sr{rr.left + sc(14), rr.top + sc(25), subRight, rr.bottom - sc(3)};
                 draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 Hit h;
@@ -3362,43 +4127,52 @@ void paint_app(App* app, HDC dc, int w, int h) {
             DeleteObject(clip);
             if (n == 0) {
                 int midY = (listRect.top + listRect.bottom) / 2;
-                RECT r1{listRect.left + sc(14), midY - sc(20), listRect.right - sc(14), midY - sc(2)};
-                RECT r2{listRect.left + sc(14), midY + sc(2), listRect.right - sc(14), midY + sc(20)};
-                draw_text(dc, L"No exported replays yet.", r1, app->fonts.body, C_MUTED,
-                          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                draw_text(dc, L"Harvest Local Replays, Harvest Replay (Live Game), or Capture Replay.", r2,
-                          app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                RECT r1{listRect.left + sc(10), midY - sc(20), listRect.right - sc(10), midY - sc(2)};
+                RECT r2{listRect.left + sc(10), midY + sc(2), listRect.right - sc(10), midY + sc(22)};
+                bool filtered = app->filterCounts[0] > 0;
+                draw_text(dc, filtered ? L"No replays match this filter." : L"No replays in the library yet.", r1,
+                          app->fonts.body, C_MUTED, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, filtered ? L"Choose another tag filter above." : L"Add Demo…, Harvest Local, or harvest a live replay.",
+                          r2, app->fonts.small, C_DIM, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             } else {
                 draw_scrollbar(app, dc, listRect, app->replaysScroll, maxScroll, contentH, sc(1) > 1 ? sc(1) : 1);
             }
         }
 
-        // ---- Right: details / editor pane
+        // ---- Right: details pane (library / offline store / live origin / actions)
         RECT dcard = LR(rightX, mainTop, rightW, mainH);
         fill_round(app, dc, dcard, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
-        draw_text(dc, L"Details", LR(rightX + 14, mainTop + 9, 160, 22), app->fonts.heading2, C_INK,
+        draw_text(dc, L"Details", LR(rightX + 14, mainTop + 5, 160, 18), app->fonts.heading2, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        const bool hasSel = app->exportSel >= 0 && (size_t)app->exportSel < app->replays.size();
+        const bool hasSel = app->exportSel >= 0 && (size_t)app->exportSel < app->rows.size();
         if (!hasSel) {
+            app->nameFieldRect = RECT{0, 0, 0, 0};
+            app->dateFieldRect = RECT{0, 0, 0, 0};
             int midY = (int)(mainTop + mainH / 2);
-            RECT r1{sc(rightX + 16), midY - sc(22), sc(rightX + rightW - 16), midY - sc(4)};
-            RECT r2{sc(rightX + 16), midY, sc(rightX + rightW - 16), midY + sc(18)};
-            draw_text(dc, L"Select a replay to view or edit its details.", r1, app->fonts.body, C_MUTED,
+            RECT r1{sc(rightX + 14), midY - sc(22), sc(rightX + rightW - 14), midY - sc(4)};
+            RECT r2{sc(rightX + 14), midY, sc(rightX + rightW - 14), midY + sc(18)};
+            draw_text(dc, L"Select a replay to view its details.", r1, app->fonts.body, C_MUTED,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            draw_text(dc, L"Name and happened date are saved in <match>.meta.json.", r2, app->fonts.small, C_DIM,
+            draw_text(dc, L"Library, Offline Game and Live Origin actions appear here.", r2, app->fonts.small, C_DIM,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         } else {
-            const ReplayEntry& re = app->replays[app->exportSel];
-            const ReplayMeta& m = re.meta;
+            const ReplayRow& row = app->rows[(size_t)app->exportSel];
+            const bool liveOnly = row.live_only;
+            const ReplayMeta* mp = liveOnly ? nullptr : &row.entry.meta;
+            const ExportFile* efp = liveOnly ? nullptr : &row.entry.file;
+            const bool partial = efp ? efp->partial : false;
+            const bool editable = !liveOnly && !partial;
+            const std::wstring dispName =
+                liveOnly ? (L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8))) : mp->display_name;
             const double dx = rightX + 14;
             const double dw = rightW - 28;
-            double dy = mainTop + 36;
-            auto draw_field = [&](const RECT& fr, const std::wstring& text, const std::wstring& placeholder, bool focused,
-                                  bool enabledField, int caret, int selA, int selB) {
-                fill_round(app, dc, fr, sc(7), enabledField ? hexrgb(0x15161a) : hexrgb(0x1b1c1f),
+            double dy = mainTop + 29;
+            auto draw_field_small = [&](const RECT& fr, const std::wstring& text, const std::wstring& placeholder,
+                                        bool focused, bool enabledField, int caret, int selA, int selB) {
+                fill_round(app, dc, fr, sc(6), enabledField ? hexrgb(0x15161a) : hexrgb(0x1b1c1f),
                            focused ? C_ACCENT : (enabledField ? C_BTN_BORDER : C_DISABLED_BORDER),
                            std::max(1, sc(focused ? 2 : 1)));
-                RECT ir{fr.left + sc(10), fr.top, fr.right - sc(10), fr.bottom};
+                RECT ir{fr.left + sc(8), fr.top, fr.right - sc(8), fr.bottom};
                 std::wstring shown = text.empty() && !focused ? placeholder : text;
                 COLORREF tc = enabledField ? ((text.empty() && !focused) ? C_DIM : C_INK) : C_MUTED;
                 if (focused && enabledField) {
@@ -3415,127 +4189,214 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     if (selB > selA) {
                         int x1 = ir.left + text_width(dc, text.substr(0, (size_t)selA), app->fonts.body) - scrollX;
                         int x2 = ir.left + text_width(dc, text.substr(0, (size_t)selB), app->fonts.body) - scrollX;
-                        RECT hr{x1, fr.top + sc(5), x2, fr.bottom - sc(5)};
+                        RECT hr{x1, fr.top + sc(4), x2, fr.bottom - sc(4)};
                         fill_round(app, dc, hr, sc(2), hexrgb(0x463a82), C_INVALID, 0);
                     }
                     int fullW = text_width(dc, text, app->fonts.body);
                     RECT tr{ir.left - scrollX, fr.top, ir.left - scrollX + fullW + sc(6), fr.bottom};
                     draw_text(dc, text, tr, app->fonts.body, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
                     int cx = ir.left + prefixToCaret - scrollX;
-                    draw_line(app, dc, cx, fr.top + sc(6), cx, fr.bottom - sc(6), C_ACCENT, std::max(1, sc(2)));
+                    draw_line(app, dc, cx, fr.top + sc(5), cx, fr.bottom - sc(5), C_ACCENT, std::max(1, sc(2)));
                     RestoreDC(dc, savedDC);
                 } else {
                     draw_text(dc, shown, ir, app->fonts.body, tc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 }
             };
-
-            // Name field
-            draw_text(dc, L"Name", LR(dx, dy, dw, 14), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            dy += 15;
-            RECT nfr = LR(dx, dy, dw, 28);
-            app->nameFieldRect = nfr;
+            // Name row
+            draw_text(dc, L"Name", LR(dx, dy, 40, 22), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            RECT nfr = LR(dx + 42, dy, dw - 42, 22);
+            app->nameFieldRect = editable ? nfr : RECT{0, 0, 0, 0};
             {
-                bool focus = app->activeEdit == 1 && !m.partial;
+                bool focus = app->activeEdit == 1 && editable;
                 int sa = 0, sb = 0;
                 if (focus) edit_sel_bounds(app, sa, sb);
-                if (m.partial) {
-                    draw_field(nfr, m.display_name, L"", false, false, 0, 0, 0);
+                if (!editable) {
+                    draw_field_small(nfr, liveOnly ? (dispName + L"  (live-only)") : mp->display_name, L"", false, false, 0,
+                                     0, 0);
                 } else {
-                    draw_field(nfr, app->editName, L"Replay name", focus, true, app->editCaret, sa, sb);
-                    add_hit(ACT_EDIT_NAME, 0, dx, dy, dw, 28, true, true);
+                    draw_field_small(nfr, app->editName, L"Replay name", focus, true, app->editCaret, sa, sb);
+                    add_hit(ACT_EDIT_NAME, 0, dx + 42, dy, dw - 42, 22, true, true);
                     if (app->focusAct == ACT_EDIT_NAME && app->focusParam == 0 && !focus) {
                         RECT fr{nfr.left + sc(2), nfr.top + sc(2), nfr.right - sc(2), nfr.bottom - sc(2)};
-                        stroke_round(app, dc, fr, sc(5), C_ACCENT_BORDER, std::max(1, sc(1)));
+                        stroke_round(app, dc, fr, sc(4), C_ACCENT_BORDER, std::max(1, sc(1)));
                     }
                 }
             }
-            dy += 28 + 7;
-            // Happened date field (local time)
-            draw_text(dc, L"Happened (local time)", LR(dx, dy, dw, 14), app->fonts.small, C_MUTED,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            dy += 15;
-            RECT dfr = LR(dx, dy, dw, 28);
-            app->dateFieldRect = dfr;
+            dy += 25;
+            // Date row (local time)
+            draw_text(dc, L"Date", LR(dx, dy, 40, 22), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            RECT dfr = LR(dx + 42, dy, dw - 42, 22);
+            app->dateFieldRect = editable ? dfr : RECT{0, 0, 0, 0};
             {
-                bool focus = app->activeEdit == 2 && !m.partial;
+                bool focus = app->activeEdit == 2 && editable;
                 int sa = 0, sb = 0;
                 if (focus) edit_sel_bounds(app, sa, sb);
-                if (m.partial) {
-                    draw_field(dfr, local_display_from_iso(m.happened_at), L"", false, false, 0, 0, 0);
+                if (!editable) {
+                    draw_field_small(dfr, liveOnly ? L"—" : local_display_from_iso(mp->happened_at), L"", false, false, 0, 0, 0);
                 } else {
-                    draw_field(dfr, app->editDate, L"YYYY-MM-DD HH:MM", focus, true, app->editCaret, sa, sb);
-                    add_hit(ACT_EDIT_DATE, 0, dx, dy, dw, 28, true, true);
+                    draw_field_small(dfr, app->editDate, L"YYYY-MM-DD HH:MM", focus, true, app->editCaret, sa, sb);
+                    add_hit(ACT_EDIT_DATE, 0, dx + 42, dy, dw - 42, 22, true, true);
                     if (app->focusAct == ACT_EDIT_DATE && app->focusParam == 0 && !focus) {
                         RECT fr{dfr.left + sc(2), dfr.top + sc(2), dfr.right - sc(2), dfr.bottom - sc(2)};
-                        stroke_round(app, dc, fr, sc(5), C_ACCENT_BORDER, std::max(1, sc(1)));
+                        stroke_round(app, dc, fr, sc(4), C_ACCENT_BORDER, std::max(1, sc(1)));
                     }
                 }
             }
-            dy += 28 + 4;
-            draw_text(dc, L"Local time input · saved as UTC (e.g. 2027-01-01 21:13)", LR(dx, dy, dw, 14),
-                      app->fonts.tiny, C_DIM, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            dy += 16;
-            // Meta summary
+            dy += 25;
+            // Meta / details status line
             {
-                std::wstring info = m.partial ? std::wstring(L"Partial capture")
-                                              : (L"Source: " + utf8_to_wide(m.source));
-                if (m.duration_s > 0.0) info += fmt_w(L" · %.1f s", m.duration_s);
-                info += L" · " + human_size(re.file.size);
-                if (m.has_map) info += L" · map " + std::to_wstring(m.map);
-                if (m.has_mode) info += L" · mode " + std::to_wstring(m.mode);
-                draw_text(dc, info, LR(dx, dy, dw, 14), app->fonts.tiny, C_MUTED,
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                dy += 18;
-            }
-            // Details status
-            {
-                std::wstring st;
-                COLORREF stc = C_DIM;
-                if (m.partial) {
-                    st = L"Partial capture — editing disabled.";
-                    stc = hexrgb(0xe0bd82);
-                } else if (app->activeEdit != 0) {
-                    if (!app->detailsStatus.empty() && app->detailsStatusKind == 2) {
-                        st = app->detailsStatus;
-                        stc = C_ERROR;
-                    } else {
-                        st = L"Enter or Save Details to commit · Esc cancels.";
-                        stc = C_DIM;
-                    }
+                std::wstring info;
+                COLORREF ic = C_MUTED;
+                if (app->activeEdit != 0 && app->detailsStatusKind == 2 && !app->detailsStatus.empty()) {
+                    info = app->detailsStatus;
+                    ic = C_ERROR;
+                } else if (app->activeEdit != 0 && editable) {
+                    info = L"Enter or Save Details to commit · Esc cancels.";
+                    ic = C_DIM;
                 } else if (!app->detailsStatus.empty()) {
-                    st = app->detailsStatus;
-                    stc = app->detailsStatusKind == 2 ? C_ERROR : (app->detailsStatusKind == 1 ? C_SUCCESS : C_MUTED);
+                    info = app->detailsStatus;
+                    ic = app->detailsStatusKind == 2 ? C_ERROR : (app->detailsStatusKind == 1 ? C_SUCCESS : C_MUTED);
+                } else if (liveOnly) {
+                    info = L"Live-only — not saved to the library yet.";
+                    ic = C_ACCENT;
+                } else if (partial) {
+                    info = L"Partial capture — editing disabled.";
+                    ic = hexrgb(0xe0bd82);
+                } else {
+                    info = L"Source: " + utf8_to_wide(mp->source);
+                    if (mp->duration_s > 0.0) info += fmt_w(L" · %.1f s", mp->duration_s);
+                    info += L" · " + human_size(efp->size);
                 }
-                if (!st.empty())
-                    draw_text(dc, st, LR(dx, dy, dw, 15), app->fonts.small, stc,
-                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                dy += 17;
+                draw_text(dc, info, LR(dx, dy, dw, 14), app->fonts.tiny, ic,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             }
-            // Action buttons anchored at the bottom of the details card
-            const double btnH = 30;
-            const double btnW2 = (dw - 6) / 2;
-            double by = mainTop + mainH - 14 - (3 * btnH + 2 * 5);
-            std::wstring editor = editor_exe_path(app);
-            bool editor_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !busy;
-            bool import_ok = !app->childRunning && !busy && !ext_ow;
-            bool save_ok = !m.partial && !busy;
-            draw_button(dx, by, btnW2, btnH, L"Save Details", ACT_SAVE_DETAILS, 0, save_ok, BTN_PRIMARY);
-            draw_button(dx + btnW2 + 6, by, btnW2, btnH, L"Delete Replay", ACT_DELETE_REPLAY, 0, !busy, BTN_DANGER);
-            by += btnH + 5;
-            draw_button(dx, by, btnW2, btnH, L"Open Folder", ACT_OPEN_REPLAYS_FOLDER, 0, true, BTN_SECONDARY);
-            draw_button(dx + btnW2 + 6, by, btnW2, btnH, L"Play in Editor", ACT_REPLAYS_EDITOR, 0, editor_ok, BTN_SECONDARY);
-            by += btnH + 5;
-            draw_button(dx, by, dw, btnH, L"Import to Offline Server", ACT_REPLAYS_IMPORT, 0, import_ok, BTN_SECONDARY);
+            dy += 17;
+            // Save / Delete row
+            const double rowBH = 24;
+            const double bw2 = (dw - 6) / 2;
+            draw_button(dx, dy, bw2, rowBH, L"Save Details", ACT_SAVE_DETAILS, 0, editable && !busy, BTN_PRIMARY);
+            draw_button(dx + bw2 + 6, dy, bw2, rowBH, partial ? L"Delete Partial" : L"Delete Library Copy",
+                        ACT_DELETE_REPLAY, 0, !liveOnly && !busy, BTN_DANGER);
+            dy += rowBH + 4;
+            // Library location card
+            {
+                RECT lcard = LR(dx, dy, dw, 28);
+                fill_round(app, dc, lcard, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
+                if (liveOnly) {
+                    draw_text(dc, L"LIBRARY · not saved yet", LR(dx + 8, dy + 2, dw - 16, 13), app->fonts.smallStrong,
+                              C_ACCENT, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    draw_text(dc, L"Harvest Replay saves it as LIVE + OFFLINE", LR(dx + 8, dy + 14, dw - 16, 12),
+                              app->fonts.tiny, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                } else {
+                    std::wstring l1 = std::wstring(L"LIBRARY · ") + human_size(efp->size) +
+                                      (partial ? L" · PARTIAL" : L"");
+                    draw_text(dc, l1, LR(dx + 8, dy + 2, dw - 16, 13), app->fonts.smallStrong,
+                              partial ? hexrgb(0xf0958b) : C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    draw_text(dc, L"path " + efp->name, LR(dx + 8, dy + 14, dw - 16, 12), app->fonts.tiny, C_MUTED,
+                              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                }
+            }
+            dy += 28 + 3;
+            // Offline OpenWatch store card
+            {
+                RECT ocard = LR(dx, dy, dw, 38);
+                fill_round(app, dc, ocard, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
+                bool inGame = row.tags.in_game;
+                std::wstring o1 = liveOnly ? std::wstring(L"OFFLINE GAME STORE · not in library")
+                                           : (std::wstring(L"OFFLINE GAME STORE · ") +
+                                              (inGame ? L"IN GAME" : L"LIBRARY ONLY"));
+                draw_text(dc, o1, LR(dx + 8, dy + 2, dw - 16, 12), app->fonts.tiny, inGame ? C_SUCCESS : C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                bool server_stopped = !app->childRunning && app->extOpenwatchProcs.empty();
+                if (liveOnly) {
+                    draw_button(dx + 8, dy + 14, 200, 21, L"Add to Offline Game", ACT_REPLAYS_IMPORT, 0, false,
+                                BTN_SECONDARY);
+                } else if (inGame) {
+                    draw_button(dx + 8, dy + 14, 200, 21, L"Remove from Offline Game", ACT_REPLAYS_REMOVE_OFFLINE, 0,
+                                !busy && server_stopped, BTN_SECONDARY);
+                } else {
+                    draw_button(dx + 8, dy + 14, 200, 21, L"Add to Offline Game", ACT_REPLAYS_IMPORT, 0,
+                                !busy && !partial && server_stopped, BTN_SECONDARY);
+                }
+            }
+            dy += 38 + 3;
+            // Live origin card (library entry with live_origin, or live-only virtual row)
+            bool showLive = liveOnly || (mp && mp->live_origin.present);
+            if (showLive) {
+                RECT lvc = LR(dx, dy, dw, 62);
+                fill_round(app, dc, lvc, sc(7), C_ROW, C_CARD_BORDER, std::max(1, sc(1)));
+                std::string statusStr, rootStr, midStr, seenStr;
+                if (liveOnly) {
+                    statusStr = "live";
+                    rootStr = row.live.root;
+                    midStr = row.live.match_id;
+                } else {
+                    statusStr = mp->live_origin.status;
+                    rootStr = mp->live_origin.root;
+                    midStr = mp->live_origin.match_id.empty() ? mp->match_id : mp->live_origin.match_id;
+                    seenStr = mp->live_origin.last_seen_utc;
+                }
+                bool isLive = liveOnly ? row.tags.live : is_live_origin_live(mp->live_origin);
+                bool isExp = liveOnly ? row.tags.expired : is_live_origin_expired(mp->live_origin);
+                std::wstring title = std::wstring(L"LIVE ORIGIN · ") +
+                                     (isLive ? L"LIVE"
+                                             : (isExp ? L"EXPIRED"
+                                                      : utf8_to_wide(statusStr.empty() ? std::string("unknown") : statusStr)));
+                COLORREF tc = isLive ? C_SUCCESS : (isExp ? C_ERROR : C_MUTED);
+                draw_text(dc, title, LR(dx + 8, dy + 2, dw - 100, 12), app->fonts.smallStrong, tc,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring seen = seenStr.empty() ? L"live scan"
+                                                    : (L"seen " + local_display_from_iso(utf8_to_wide(seenStr)));
+                draw_text(dc, seen, LR(dx + 8, dy + 2, dw - 16, 12), app->fonts.tiny, C_DIM,
+                          DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, L"root " + (rootStr.empty() ? std::wstring(L"—") : utf8_to_wide(rootStr)),
+                          LR(dx + 8, dy + 15, dw - 16, 12), app->fonts.tiny, C_MUTED,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                draw_text(dc, L"match " + utf8_to_wide(midStr), LR(dx + 8, dy + 27, dw - 16, 12), app->fonts.tiny,
+                          C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                bool check_en = !busy && !rootStr.empty();
+                draw_button(dx + 8, dy + 39, 78, 20, L"Check Live", ACT_REPLAYS_CHECK_LIVE, 0, check_en,
+                            BTN_SECONDARY);
+                bool harvest_en = !busy && (liveOnly ? (row.live.verified && !row.live.root.empty()) : !rootStr.empty());
+                draw_button(dx + 8 + 78 + 5, dy + 39, 112, 20, L"Harvest Replay", ACT_REPLAYS_HARVEST_SELECTED, 0,
+                            harvest_en, BTN_PRIMARY);
+                dy += 62 + 3;
+            }
+            // Actions row: Export Bundle… | Open Folder | Play in Editor
+            {
+                std::wstring editor = editor_exe_path(app);
+                bool editor_ok = !app->cfg.editor_exe.empty() && file_exists(editor) && !busy && !liveOnly && !partial;
+                bool export_ok = !liveOnly && !partial && !busy;
+                const wchar_t* labels[3] = {L"Export Bundle…", L"Open Folder", L"Play in Editor"};
+                int acts[3] = {ACT_REPLAYS_EXPORT_BUNDLE, ACT_REPLAYS_OPEN_FOLDER, ACT_REPLAYS_EDITOR};
+                bool ens[3] = {export_ok, true, editor_ok};
+                double gapA = 4.0;
+                double need[3];
+                double total = 0;
+                for (int i = 0; i < 3; ++i) {
+                    need[i] = (double)text_width(dc, labels[i], app->fonts.button) / s + 16.0;
+                    total += need[i];
+                }
+                total += 2 * gapA;
+                double extra = total < dw ? (dw - total) / 3.0 : 0.0;
+                double scale = total > dw ? (dw - 2 * gapA) / (need[0] + need[1] + need[2]) : 1.0;
+                double ax = dx;
+                for (int i = 0; i < 3; ++i) {
+                    double ww = need[i] * scale + extra;
+                    draw_button(ax, dy, ww, 24, labels[i], acts[i], 0, ens[i], BTN_SECONDARY);
+                    ax += ww + gapA;
+                }
+            }
         }
 
-        // ---- Bottom status box (3 lines)
+        // ---- Bottom status box
         RECT sb = LR(x0, statusTop, cw, statusH);
         fill_round(app, dc, sb, sc(10), C_PANEL, C_CARD_BORDER, std::max(1, sc(1)));
-        double sx = x0 + 14, sy = statusTop + 8;
+        double sx = x0 + 14, sy = statusTop + 5;
         auto sline = [&](const std::wstring& text, COLORREF c, HFONT f) {
-            if (text.empty() || sy > statusTop + statusH - 14) return;
-            draw_text(dc, text, LR(sx, sy, cw - 28, 16), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-            sy += 16.5;
+            if (text.empty() || sy > statusTop + statusH - 12) return;
+            draw_text(dc, text, LR(sx, sy, cw - 28, 15), f, c, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            sy += 15;
         };
         {
             COLORREF c1 = C_MUTED;
@@ -3543,16 +4404,18 @@ void paint_app(App* app, HDC dc, int w, int h) {
             sline(app->statusHarvest, c1, app->fonts.small);
             COLORREF c2 = C_MUTED;
             if (contains_ci(app->statusCapture, L"failed")) c2 = C_ERROR;
-            else if (contains_ci(app->statusCapture, L"complete") && !contains_ci(app->statusCapture, L"partial")) c2 = C_SUCCESS;
+            else if (contains_ci(app->statusCapture, L"complete") && !contains_ci(app->statusCapture, L"partial"))
+                c2 = C_SUCCESS;
             sline(app->statusCapture, c2, app->fonts.small);
             if (!app->statusImport.empty()) {
                 sline(app->statusImport,
                       kind_color(app->statusImportKind == 2 ? 2 : (app->statusImportKind == 1 ? 1 : 0)),
                       app->fonts.small);
             } else if (app->childRunning || ext_ow) {
-                sline(L"Import is disabled while an OpenWatch server is running.", C_DIM, app->fonts.small);
+                sline(L"Offline Game store changes are disabled while an OpenWatch server is running.", C_DIM,
+                      app->fonts.small);
             } else {
-                sline(L"Tip: double-click an export to reveal it in Explorer. Metadata lives in <match>.meta.json.",
+                sline(L"Tip: drop .prp files/folders onto the window to Add Demo · metadata lives in <match>\\meta.json.",
                       C_DIM, app->fonts.small);
             }
         }
@@ -3561,7 +4424,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
     // -----------------------------------------------------------------------
     // Modal dialogs (drawn last; replace all hit targets so nothing underneath is clickable)
     // -----------------------------------------------------------------------
-    if (app->confirmDelete || app->injectModal) {
+    if (app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal || app->injectModal) {
         app->hits.clear();
         if (app->injectModal) {
             double mw = 560, mh = 364;
@@ -3625,6 +4488,60 @@ void paint_app(App* app, HDC dc, int w, int h) {
             }
             draw_button(cancelX, by, cancelW, 36, L"Cancel", ACT_INJECT_CANCEL, 0, true, BTN_SECONDARY);
             draw_button(confirmX, by, confirmW, 36, L"Inject Anyway", ACT_INJECT_CONFIRM, 0, app->injectAck, BTN_DANGER);
+        } else if (app->addDemoModal) {
+            double mw = 540, mh = 252;
+            double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
+            RECT sh = LR(mx + 6, my + 8, mw, mh);
+            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
+            RECT mr = LR(mx, my, mw, mh);
+            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), C_ACCENT_BORDER, std::max(1, sc(2)));
+            const double dx = mx + 22, dw = mw - 44;
+            draw_text(dc, L"Add Demo to Library", LR(dx, my + 16, dw, 24), app->fonts.heading2, C_INK,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            std::wstring body =
+                L"Choose one or more .prp files, or a demo folder (replay.prp + meta.json/manifest.json, or "
+                L"<Name>.prp + <Name>.meta.json). You can also drag and drop .prp files or folders onto the window. "
+                L"Files are validated strictly and copied into the library; sources are never modified.";
+            draw_wrapped(dc, body, sc(dx), sc(my + 46), sc(dw), 4, sc(16), app->fonts.small, C_MUTED);
+            draw_checkbox(dx, my + 130,
+                          L"Also add to Offline Game (native import; OpenWatch must be stopped)", app->addDemoImport,
+                          ACT_ADD_DEMO_TOGGLE_IMPORT);
+            double by = my + mh - 20 - 34;
+            const double b1W = 138, b2W = 160, cancelW = 84;
+            double bx = dx;
+            draw_button(bx, by, b1W, 34, L"Add .prp Files…", ACT_ADD_DEMO_FILES, 0, true, BTN_PRIMARY);
+            bx += b1W + 8;
+            draw_button(bx, by, b2W, 34, L"Add Demo Folder…", ACT_ADD_DEMO_FOLDER, 0, true, BTN_SECONDARY);
+            double cancelX = mx + mw - 22 - cancelW;
+            draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_ADD_DEMO_CANCEL, 0, true, BTN_SECONDARY);
+        } else if (app->confirmRemoveOffline) {
+            double mw = 470, mh = 200;
+            double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
+            RECT sh = LR(mx + 6, my + 8, mw, mh);
+            fill_round(app, dc, sh, sc(14), hexrgb(0x08090b), C_INVALID, 0);
+            RECT mr = LR(mx, my, mw, mh);
+            fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x6a4a3a), std::max(1, sc(2)));
+            const double dx = mx + 22, dw = mw - 44;
+            draw_text(dc, L"Remove from Offline Game?", LR(dx, my + 18, dw, 24), app->fonts.heading2, C_INK,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            std::wstring name;
+            for (const auto& row : app->rows) {
+                if (!row.live_only && lower_s(row.entry.meta.match_id) == lower_s(app->confirmRemoveMatch)) {
+                    name = row.entry.meta.display_name;
+                    break;
+                }
+            }
+            if (name.empty()) name = utf8_to_wide(app->confirmRemoveMatch);
+            std::wstring body = L"Remove \"" + name +
+                                L"\" from the offline OpenWatch game store? This updates state\\local\\replays\\index.json "
+                                L"and deletes its store .prp copy. The library replay folder is kept.";
+            draw_wrapped(dc, body, sc(dx), sc(my + 50), sc(dw), 4, sc(17), app->fonts.small, C_MUTED);
+            double by = my + mh - 20 - 34;
+            const double delW = 190, cancelW = 84;
+            double delX = mx + mw - 22 - delW;
+            double cancelX = delX - 8 - cancelW;
+            draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_REMOVE_OFFLINE_CANCEL, 0, true, BTN_SECONDARY);
+            draw_button(delX, by, delW, 34, L"Remove from Offline Game", ACT_REMOVE_OFFLINE_CONFIRM, 0, true, BTN_DANGER);
         } else {
             double mw = 440, mh = 190;
             double mx = std::max(16.0, (lw - mw) / 2), my = std::max(12.0, (lh - mh) / 2);
@@ -3633,29 +4550,33 @@ void paint_app(App* app, HDC dc, int w, int h) {
             RECT mr = LR(mx, my, mw, mh);
             fill_round(app, dc, mr, sc(14), hexrgb(0x1c1d21), hexrgb(0x6a3f3a), std::max(1, sc(2)));
             const double dx = mx + 22, dw = mw - 44;
-            draw_text(dc, L"Delete replay?", LR(dx, my + 18, dw, 24), app->fonts.heading2, C_INK,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
             std::wstring name;
             bool partial = false;
-            for (const auto& e : app->replays) {
-                if (!app->confirmMatch.empty() && iequals_w(e.file.name, utf8_to_wide(app->confirmMatch))) {
-                    name = e.meta.display_name;
-                    partial = e.file.partial;
+            for (const auto& row : app->rows) {
+                if (!row.live_only && !app->confirmMatch.empty() &&
+                    iequals_w(row.key, utf8_to_wide(app->confirmMatch))) {
+                    name = row.entry.meta.display_name;
+                    partial = row.entry.file.partial;
                     break;
                 }
             }
-            std::wstring body = L"Permanently delete \"" + name + L"\"?";
+            draw_text(dc, partial ? L"Delete partial replay?" : L"Delete library copy?", LR(dx, my + 18, dw, 24),
+                      app->fonts.heading2, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            std::wstring body = L"Permanently delete \"" + name + L"\" from the library?";
             if (partial)
-                body += L" This removes the partial .prp and its partial metadata file. The complete export (if any) is kept.";
+                body += L" This removes replay.partial.prp, meta.partial.json and manifest.partial.json from the demo "
+                        L"folder. The complete export (if any) is kept.";
             else
-                body += L" This removes the .prp, .manifest.json, .meta.json and any raw capture folder from data\\replays.";
+                body += L" This removes the demo folder (replay.prp, manifest.json, meta.json and optional raw\\) from "
+                        L"data\\replays. The Offline Game store copy is not changed.";
             draw_wrapped(dc, body, sc(dx), sc(my + 50), sc(dw), 4, sc(17), app->fonts.small, C_MUTED);
             double by = my + mh - 20 - 34;
-            const double delW = 136, cancelW = 96;
+            const double delW = 150, cancelW = 84;
             double delX = mx + mw - 22 - delW;
             double cancelX = delX - 8 - cancelW;
             draw_button(cancelX, by, cancelW, 34, L"Cancel", ACT_DELETE_CANCEL, 0, true, BTN_SECONDARY);
-            draw_button(delX, by, delW, 34, L"Delete Replay", ACT_DELETE_CONFIRM, 0, true, BTN_DANGER);
+            draw_button(delX, by, delW, 34, partial ? L"Delete Partial" : L"Delete Library Copy", ACT_DELETE_CONFIRM, 0,
+                        true, BTN_DANGER);
         }
     }
 
@@ -3708,6 +4629,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (a->iconBig) SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)a->iconBig);
             if (a->iconSmall) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)a->iconSmall);
             create_fonts(a);
+            DragAcceptFiles(hwnd, TRUE);
             if (!a->cfg.harvest_local_auto)
                 a->statusHarvest = L"Local replays: auto-harvest off";
             else
@@ -3719,6 +4641,28 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             read_overlay_log_tail(a);
             SetTimer(hwnd, TIMER_POLL, (UINT)std::max(200, a->cfg.poll_ms), nullptr);
             poll_once_ui(a);
+            return 0;
+        }
+        case WM_DROPFILES: {
+            if (!app) break;
+            HDROP hd = (HDROP)wp;
+            UINT n = DragQueryFileW(hd, 0xFFFFFFFF, nullptr, 0);
+            std::vector<std::wstring> paths;
+            for (UINT i = 0; i < n; ++i) {
+                wchar_t buf[4096];
+                UINT len = DragQueryFileW(hd, i, buf, _countof(buf));
+                if (len > 0 && len < _countof(buf)) paths.push_back(std::wstring(buf, len));
+            }
+            DragFinish(hd);
+            if (!paths.empty()) {
+                app->addDemoModal = false;
+                if (!app->busy.load()) on_add_demo_paths(app, paths, app->addDemoImport);
+                else {
+                    app->statusImportKind = 2;
+                    app->statusImport = L"Add Demo: another task is running — wait or cancel first.";
+                    refresh_ui(app);
+                }
+            }
             return 0;
         }
         case WM_ERASEBKGND:
@@ -3837,15 +4781,15 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetFocus(hwnd);
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
             // Inline metadata editing (Replay Manager): commit/switch fields, block clicks on invalid edits.
-            if (!app->confirmDelete && !app->injectModal && app->activeEdit != 0) {
+            if (!app->confirmDelete && !app->confirmRemoveOffline && !app->addDemoModal && !app->injectModal &&
+                app->activeEdit != 0) {
                 int targetField = 0;
                 POINT cp{x, y};
                 if (PtInRect(&app->nameFieldRect, cp)) targetField = 1;
                 else if (PtInRect(&app->dateFieldRect, cp)) targetField = 2;
                 if (targetField != 0) {
-                    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size() ||
-                        app->replays[app->exportSel].meta.partial)
-                        return 0;
+                    const ReplayRow* erow = selected_row(app);
+                    if (!erow || erow->live_only || erow->entry.file.partial) return 0;
                     if (app->activeEdit != targetField) {
                         if (!commit_edit(app)) {
                             InvalidateRect(hwnd, nullptr, FALSE);
@@ -3876,8 +4820,8 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int ha = h->act, hp = h->param;
                 bool hf = h->focusable;
                 if (ha == ACT_EDIT_NAME || ha == ACT_EDIT_DATE) {
-                    if (app->exportSel < 0 || (size_t)app->exportSel >= app->replays.size()) return 0;
-                    if (app->replays[app->exportSel].meta.partial) return 0;
+                    const ReplayRow* erow = selected_row(app);
+                    if (!erow || erow->live_only || erow->entry.file.partial) return 0;
                     int field = ha == ACT_EDIT_DATE ? 2 : 1;
                     if (app->activeEdit != field) {
                         app->activeEdit = field;
@@ -3929,7 +4873,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_MOUSEWHEEL: {
             if (!app) break;
-            if (app->confirmDelete || app->injectModal) return 0;
+            if (app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal || app->injectModal) return 0;
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(hwnd, &pt);
             int delta = GET_WHEEL_DELTA_WPARAM(wp);
@@ -3962,7 +4906,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CHAR: {
             if (!app) break;
-            if (app->injectModal || app->confirmDelete) return 0;
+            if (app->injectModal || app->confirmDelete || app->confirmRemoveOffline || app->addDemoModal) return 0;
             if (app->activeEdit != 0) {
                 wchar_t ch = (wchar_t)wp;
                 if (ch >= 32 && ch != 127) {
@@ -3992,6 +4936,24 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (app->confirmDelete) {
                 if (wp == VK_ESCAPE) {
                     app->confirmDelete = false;
+                    app->focusAct = 0;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
+            } else if (app->confirmRemoveOffline) {
+                if (wp == VK_ESCAPE) {
+                    app->confirmRemoveOffline = false;
+                    app->focusAct = 0;
+                    app->focusParam = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (wp != VK_TAB && wp != VK_RETURN && wp != VK_SPACE) return 0;
+            } else if (app->addDemoModal) {
+                if (wp == VK_ESCAPE) {
+                    app->addDemoModal = false;
                     app->focusAct = 0;
                     app->focusParam = 0;
                     InvalidateRect(hwnd, nullptr, FALSE);
@@ -4173,8 +5135,13 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         app->liveScanInfo = s;
                         app->liveScanKind = 1;
                     } else if (app->workerOp == 7) {
-                        app->liveHarvestText = s;
-                        app->liveHarvestKind = 1;
+                        if (app->pendingHarvestFromReplays) {
+                            app->detailsStatus = s;
+                            app->detailsStatusKind = 0;
+                        } else {
+                            app->liveHarvestText = s;
+                            app->liveHarvestKind = 1;
+                        }
                     } else {
                         app->statusCapture = L"Capture: " + s;
                     }

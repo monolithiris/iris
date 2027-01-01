@@ -67,7 +67,7 @@ python src\release\prepare_payload.py --repo . --out release\staging\payload --f
 python release\build_installer.py
 ```
 
-See `docs\OPENWATCH_BUILD.md` for toolchain details, `docs\PAYLOAD.md` for the bundled
+See `docs\INSTALL.md` for the build prerequisites/toolchain, `docs\PAYLOAD.md` for the bundled
 layout, and `release\README.md` for release/CI details.
 
 ## Verification (this build)

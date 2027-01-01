@@ -1,9 +1,11 @@
 # Replay Editor Overlay (`overlay\ow2_overlay.dll`)
 
-iris 1.1.0 bundles the native camera/replay editor overlay as
+iris 1.2.0 bundles the native camera/replay editor overlay as
 `overlay\ow2_overlay.dll`. It is copied byte-for-byte from the prebuilt OW2 camera
 editor overlay, shipped in the installer/portable zip, and installed next to the
-launcher. No overlay build step is required for a iris release.
+launcher. No overlay build step is required for a iris release. The overlay DLL,
+its injection behavior, config keys, and notices are unchanged in 1.2.0; the in-overlay
+`REPLAYS` tab is separate from the launcher's Replay Library (see `docs\LIBRARY.md`).
 
 ## What it does
 
@@ -93,10 +95,12 @@ iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-i
 ## Payload and validation
 
 - `src\release\prepare_payload.py` requires `overlay\ow2_overlay.dll` in the repo,
-  copies it to `overlay\ow2_overlay.dll`, copies `overlay\NOTICE.txt` when present,
-  includes both in `payload-manifest.json`, and fails clearly if the DLL is missing.
-- Only `overlay\ow2_overlay.dll` and `overlay\NOTICE.txt` are allowed under
-  `overlay\` in the payload; `release\build_installer.py` validates the same set.
+  copies it to `overlay\ow2_overlay.dll`, copies `overlay\NOTICE.txt` and the app-local
+  MSVC runtime DLLs (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`), includes
+  all five in `payload-manifest.json`, and fails clearly if any required file is missing.
+- Only `ow2_overlay.dll`, `NOTICE.txt`, `msvcp140.dll`, `vcruntime140.dll`, and
+  `vcruntime140_1.dll` are allowed under `overlay\` in the payload;
+  `release\build_installer.py` validates the same set.
 - The overlay DLL is never brand-transformed and is excluded from the exporter's
   text/brand byte scan (binaries are copied as-is).
 

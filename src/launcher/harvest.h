@@ -42,7 +42,7 @@ struct HarvestSummary {
 };
 
 // Reads index.json, validates each finished .prp entry and copies it atomically to
-// <out_dir>\<match0:016x>-<match1:016x>.prp with a sidecar <match>.manifest.json.
+// <out_dir>\<match>\replay.prp with manifest.json + meta.json (v1.2.0 library layout).
 // Never writes to state_dir. Same-content destinations are skipped (unless force);
 // different content is atomically replaced. incoming\*.part is never read.
 HarvestSummary harvest_local_replays(const std::wstring& state_dir, const std::wstring& out_dir, bool force,

@@ -326,27 +326,63 @@ bool save_config(const std::wstring& base, const Config& cfg, std::string& err) 
 
 std::vector<ExportFile> list_exports(const std::wstring& dir) {
     std::vector<ExportFile> out;
-    WIN32_FIND_DATAW fd{};
-    std::wstring pat = join_path(dir, L"*.prp");
-    HANDLE h = FindFirstFileW(pat.c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return out;
-    do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        ExportFile e;
-        e.name = fd.cFileName;
-        e.full_path = join_path(dir, e.name);
+    auto stat_into = [](ExportFile& e) {
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (!GetFileAttributesExW(e.full_path.c_str(), GetFileExInfoStandard, &fad)) return false;
         ULARGE_INTEGER sz{};
-        sz.LowPart = fd.nFileSizeLow;
-        sz.HighPart = fd.nFileSizeHigh;
+        sz.LowPart = fad.nFileSizeLow;
+        sz.HighPart = fad.nFileSizeHigh;
         e.size = sz.QuadPart;
         e.mtime = file_mtime_unix(e.full_path);
-        std::wstring lname = lower_w(e.name);
-        std::wstring suffix = L".partial.prp";
-        e.partial = lname.size() >= suffix.size() &&
-                    lname.compare(lname.size() - suffix.size(), suffix.size(), suffix) == 0;
-        out.push_back(std::move(e));
-    } while (FindNextFileW(h, &fd));
-    FindClose(h);
+        return true;
+    };
+    // ---- canonical v1.2.0 layout: <library>\<match-id>\replay.prp (+ replay.partial.prp)
+    {
+        WIN32_FIND_DATAW fd{};
+        HANDLE h = FindFirstFileW(join_path(dir, L"*").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+                std::wstring dn = fd.cFileName;
+                if (dn == L"." || dn == L".." || dn.empty() || dn[0] == L'.') continue;
+                std::wstring folder = join_path(dir, dn);
+                for (int k = 0; k < 2; ++k) {
+                    bool partial = k == 1;
+                    std::wstring fn = partial ? L"replay.partial.prp" : L"replay.prp";
+                    std::wstring full = join_path(folder, fn);
+                    if (!file_exists(full)) continue;
+                    ExportFile e;
+                    e.name = dn + L"\\" + fn;
+                    e.full_path = full;
+                    e.partial = partial;
+                    e.match_id = lower_s(wide_to_utf8(dn));
+                    e.folder = folder;
+                    if (stat_into(e)) out.push_back(std::move(e));
+                }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
+    // ---- legacy flat layout (before migration; kept visible if migration conflicts)
+    {
+        WIN32_FIND_DATAW fd{};
+        HANDLE h = FindFirstFileW(join_path(dir, L"*.prp").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                ExportFile e;
+                e.name = fd.cFileName;
+                e.full_path = join_path(dir, e.name);
+                std::wstring lname = lower_w(e.name);
+                std::wstring suffix = L".partial.prp";
+                e.partial = lname.size() >= suffix.size() &&
+                            lname.compare(lname.size() - suffix.size(), suffix.size(), suffix) == 0;
+                e.match_id = replay_match_id_from_name(e.name);
+                if (stat_into(e)) out.push_back(std::move(e));
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
     std::sort(out.begin(), out.end(), [](const ExportFile& a, const ExportFile& b) {
         if (a.mtime != b.mtime) return a.mtime > b.mtime;
         return a.name < b.name;
@@ -376,8 +412,9 @@ CaptureResult capture_replay(const CaptureInput& in) {
 
     std::wstring wmatch = utf8_to_wide(match);
     std::wstring match_dir = join_path(out_dir, wmatch);
-    std::wstring wire_dir = join_path(match_dir, L"wire");
-    std::wstring decoded_dir = join_path(match_dir, L"decoded");
+    std::wstring raw_dir = join_path(match_dir, L"raw");
+    std::wstring wire_dir = join_path(raw_dir, L"wire");
+    std::wstring decoded_dir = join_path(raw_dir, L"decoded");
 
     // ---- 1. Obtain manifest: local file > HTTP server manifest > runtime manifest
     report_progress(in, L"Obtaining manifest...");
@@ -460,8 +497,8 @@ CaptureResult capture_replay(const CaptureInput& in) {
         return res;
     }
 
-    // Save the manifest actually used under <out>/<match>/manifest.json (server bytes kept verbatim if HTTP).
-    std::wstring mm_path = join_path(match_dir, L"manifest.json");
+    // Save the manifest actually used under <out>/<match>/raw/manifest.json (server bytes kept verbatim if HTTP).
+    std::wstring mm_path = join_path(raw_dir, L"manifest.json");
     {
         std::string existing;
         if (!read_file(mm_path, existing) || existing != manifest_raw) {
@@ -652,7 +689,7 @@ CaptureResult capture_replay(const CaptureInput& in) {
     if (prefix > 0) {
         report_progress(in, L"Assembling replay ...");
         if (assemble_prp(manifest, decoded, prp, arep)) {
-            std::wstring fname = wmatch + (res.complete ? L".prp" : L".partial.prp");
+            std::wstring fname = wmatch + (res.complete ? L"\\replay.prp" : L"\\replay.partial.prp");
             prp_path = join_path(out_dir, fname);
             std::string werr;
             if (write_file_atomic(prp_path, prp.data(), prp.size(), &werr)) {
@@ -667,9 +704,16 @@ CaptureResult capture_replay(const CaptureInput& in) {
                 res.prp_sha256 = arep.prp_sha256;
                 res.prp_size = arep.prp_size;
                 if (res.complete) {
-                    // Upgrade: remove a stale partial file for this match after the complete one is safely in place.
-                    std::wstring partial_path = join_path(out_dir, wmatch + L".partial.prp");
-                    if (file_exists(partial_path)) DeleteFileW(partial_path.c_str());
+                    // Upgrade: remove stale partial representation after the complete file is safely in place.
+                    const wchar_t* stale_names[] = {L"replay.partial.prp", L"meta.partial.json", L"manifest.partial.json"};
+                    for (const wchar_t* sn : stale_names) {
+                        std::wstring sp = join_path(match_dir, sn);
+                        if (file_exists(sp)) DeleteFileW(sp.c_str());
+                    }
+                    std::wstring legacy_partial = join_path(out_dir, wmatch + L".partial.prp");
+                    if (file_exists(legacy_partial)) DeleteFileW(legacy_partial.c_str());
+                    std::wstring legacy_pmeta = join_path(out_dir, wmatch + L".partial.meta.json");
+                    if (file_exists(legacy_pmeta)) DeleteFileW(legacy_pmeta.c_str());
                 }
             } else {
                 res.error = "prp write failed: " + werr;
@@ -723,7 +767,8 @@ CaptureResult capture_replay(const CaptureInput& in) {
         cap.set("captured_until_s", JValue::real(res.captured_until_s));
         cap.set("duration_total_s", JValue::real(res.duration_total_s));
         if (assembled) {
-            cap.set("prp_file", JValue::string(res.prp_file));
+            cap.set("prp_file", JValue::string(res.complete ? std::string("replay.prp")
+                                                             : std::string("replay.partial.prp")));
             cap.set("prp_sha256", JValue::string(res.prp_sha256));
             cap.set("prp_size", JValue::uinteger(res.prp_size));
             cap.set("records", JValue::uinteger(res.records));
@@ -764,7 +809,7 @@ CaptureResult capture_replay(const CaptureInput& in) {
         sc.set("capture", std::move(cap));
 
         std::string sc_str = json_dump(sc, 1) + "\n";
-        std::wstring sc_path = join_path(out_dir, wmatch + L".manifest.json");
+        std::wstring sc_path = join_path(match_dir, res.complete ? L"manifest.json" : L"manifest.partial.json");
         std::string werr;
         if (write_file_atomic(sc_path, sc_str.data(), sc_str.size(), &werr)) {
             res.sidecar_path = wide_to_utf8(sc_path);
@@ -772,9 +817,18 @@ CaptureResult capture_replay(const CaptureInput& in) {
             note(res, "sidecar write failed: " + werr);
         }
     }
-    if (res.ok && res.complete && !res.prp_file.empty()) {
+    if (res.ok && !res.prp_file.empty()) {
         std::string merr;
         ensure_replay_meta(out_dir, utf8_to_wide(res.prp_file), &merr);
+        // Captures from live HTTP / runtime buffers carry a live_origin.
+        if (source == "http" || source == "runtime") {
+            ExportFile ef;
+            std::string eerr;
+            if (export_from_rel_path(out_dir, utf8_to_wide(res.prp_file), ef, &eerr)) {
+                std::string lerr;
+                set_live_origin_for_entry(out_dir, ef, wide_to_utf8(root), match, "live", &lerr);
+            }
+        }
     }
     return res;
 }
