@@ -1,0 +1,51 @@
+# Normalize line endings so checkouts on every platform produce identical bytes.
+# The release payload manifest and checksums are computed from the checked-out
+# files, so text files must always be LF and binaries must never be converted.
+* text=auto eol=lf
+
+# Text sources, scripts, docs and data
+*.md text eol=lf
+*.txt text eol=lf
+*.py text eol=lf
+*.bat text eol=lf
+*.cmd text eol=lf
+*.ps1 text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.toml text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+*.go text eol=lf
+*.c text eol=lf
+*.cc text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.hpp text eol=lf
+*.iss text eol=lf
+*.isl text eol=lf
+*.patch text eol=lf
+*.diff text eol=lf
+*.rc text eol=lf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
+
+# Binaries: never apply EOL conversion or diff textconv
+*.dll binary
+*.exe binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.prp binary
+*.7z binary
+*.pdf binary
+*.obj binary
+*.lib binary
+*.exp binary
+*.pdb binary
+*.res binary
+*.syso binary

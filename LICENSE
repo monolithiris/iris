@@ -1,0 +1,39 @@
+iris License and Notices
+========================
+
+Copyright (c) 2026 MonolithIris. All rights reserved.
+
+This LICENSE covers the original iris project works: the launcher source under
+src\launcher, the replay capture/import and library code, the replay editor
+overlay source and the compiled overlay\ow2_overlay.dll, the documentation
+under docs\, and the build/installer/release tooling under release\ and
+src\release\ (together, the "Project Works").
+
+Permission is granted to use, copy, build, and modify the Project Works for
+personal, non-commercial purposes, and to redistribute unmodified official
+release binaries together with this notice and all third-party notices. You
+may not sell the Project Works or redistribute modified binaries under the
+iris name without the prior written permission of the copyright holder. The
+Project Works are provided "AS IS", without warranty of any kind, express or
+implied, including but not limited to the warranties of merchantability,
+fitness for a particular purpose and noninfringement. In no event shall the
+author be liable for any claim, damages or other liability arising from the
+Project Works or its use.
+
+Third-party components and bundled material are covered by their own terms,
+not by this LICENSE:
+
+- OpenWatch (vendor\openwatch\, bundled as openwatch\openwatch.exe,
+  openwatch\openwatch.dll and openwatch\data\) is source-available,
+  non-commercial software under the OpenWatch Snapshot License, Version 1.0.
+  See vendor\openwatch\LICENSE, NOTICE, CREDITS.md and LICENSES\ (copied into
+  the payload under openwatch\).
+- The replay editor overlay includes Dear ImGui (MIT License) and MinHook /
+  Hacker Disassembler Engine (BSD 2-Clause). See overlay\NOTICE.txt.
+- The Microsoft Visual C++ 2015-2022 x64 runtime DLLs bundled app-locally
+  under overlay\ (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll) are
+  Microsoft redistributable components and remain subject to Microsoft's
+  Visual Studio redistributable license terms.
+- Overwatch, Battle.net and Blizzard are trademarks or registered trademarks
+  of Blizzard Entertainment, Inc. iris is an independent community project
+  and is not affiliated with, endorsed by, or sponsored by Blizzard.

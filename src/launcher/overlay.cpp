@@ -183,7 +183,7 @@ InjectResult inject_dll(DWORD pid, const std::wstring& dll_path) {
 }
 
 void log_overlay_inject(const std::wstring& base, const std::wstring& message) {
-    std::wstring dir = join_path(base, L"logs");
+    std::wstring dir = runtime_paths(base).logs_dir;
     ensure_dir(dir);
     std::wstring path = join_path(dir, L"overlay-inject.log");
     std::wstring line = utf8_to_wide(now_iso()) + L" [iris " + kToolVersion + L"] " + message + L"\r\n";

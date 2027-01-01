@@ -7,6 +7,7 @@
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <mutex>
 
 #include "http.h"
 #include "import.h"
@@ -74,12 +75,6 @@ bool u64_of(const JValue* v, uint64_t& out) {
         return true;
     }
     return false;
-}
-
-uint64_t rd64le(const uint8_t* p) {
-    uint64_t v = 0;
-    for (int i = 7; i >= 0; --i) v = (v << 8) | p[i];
-    return v;
 }
 
 std::string fmt_match_u64(uint64_t hi, uint64_t lo) {
@@ -439,25 +434,33 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
             if (d > 0.0) duration_s = d;
         }
         if (const JValue* v = meta_j.get("map"); v && (v->type == JValue::Int || v->type == JValue::UInt)) {
-            has_map = true;
-            map = (long long)v->i64_or(0);
+            unsigned long long raw = 0;
+            if (v->as_u64(raw)) {
+                has_map = true;
+                map = (long long)decode_map_mode_id((uint64_t)raw);
+            }
         }
         if (const JValue* v = meta_j.get("mode"); v && (v->type == JValue::Int || v->type == JValue::UInt)) {
-            has_mode = true;
-            mode = (long long)v->i64_or(0);
+            unsigned long long raw = 0;
+            if (v->as_u64(raw)) {
+                has_mode = true;
+                mode = (long long)decode_map_mode_id((uint64_t)raw);
+            }
         }
     }
     if (duration_s <= 0.0) {
         if (mf.duration_s > 0.0) duration_s = mf.duration_s;
         else if (rec_ok && rec.cumulative_time_s > 0.0) duration_s = rec.cumulative_time_s;
     }
-    if (!has_map && data.size() >= 0x18) {
+    // Consolidated, bounds-safe header decoding (tagged qwords -> low 32-bit ID).
+    PrpMapMode hdr_mm = decode_prp_map_mode((const uint8_t*)data.data(), data.size());
+    if (!has_map && hdr_mm.has_map) {
         has_map = true;
-        map = (long long)rd64le((const uint8_t*)data.data() + 0x08);
+        map = (long long)hdr_mm.map;
     }
-    if (!has_mode && data.size() >= 0x20) {
+    if (!has_mode && hdr_mm.has_mode) {
         has_mode = true;
-        mode = (long long)rd64le((const uint8_t*)data.data() + 0x10);
+        mode = (long long)hdr_mm.mode;
     }
 
     // ---- destination folder "<out>\<match-id>\"
@@ -564,7 +567,7 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
 
     if (opt.import_to_offline) {
         res.import_requested = true;
-        std::wstring state = opt.state_dir.empty() ? join_path(base, L"state") : opt.state_dir;
+        std::wstring state = opt.state_dir.empty() ? runtime_paths(base).state_dir : opt.state_dir;
         AddOfflineResult ar =
             add_to_offline_store(base, cfg, state, dst_prp, match_id, opt.account, opt.allow_running, false);
         res.imported = ar.ok;
@@ -605,71 +608,440 @@ std::wstring sanitize_bundle_name(const std::wstring& name, const std::string& m
     return out;
 }
 
-ExportBundleResult export_replay_bundle(const std::wstring& lib_dir, const ExportFile& e,
-                                        const std::wstring& dest_root) {
-    ExportBundleResult res;
+namespace {
+
+// Find a destination entry case-insensitively (also catches Windows case-folded names).
+bool find_dest_entry_ci(const std::wstring& dest_root, const std::wstring& name, std::wstring& actual_path, bool& is_dir,
+                        bool& case_diff) {
+    actual_path.clear();
+    is_dir = false;
+    case_diff = false;
+    if (name.empty() || !dir_exists(dest_root)) return false;
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(join_path(dest_root, L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool found = false;
+    do {
+        std::wstring fn = fd.cFileName;
+        if (fn == L"." || fn == L"..") continue;
+        if (iequals_w(fn, name)) {
+            actual_path = join_path(dest_root, fn);
+            is_dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            case_diff = (fn != name);
+            found = true;
+            break;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+std::wstring export_make_unique_name(const std::wstring& dest_root, const std::wstring& base_safe,
+                                     const std::map<std::wstring, std::pair<std::wstring, std::wstring>>* reserved) {
+    auto taken = [&](const std::wstring& nm) {
+        std::wstring low = lower_w(nm);
+        if (reserved && reserved->count(low)) return true;
+        std::wstring ap;
+        bool isd = false, cd = false;
+        return find_dest_entry_ci(dest_root, nm, ap, isd, cd);
+    };
+    if (!taken(base_safe)) return base_safe;
+    for (int n = 2; n < 10000; ++n) {
+        std::wstring suffix = L" (" + std::to_wstring(n) + L")";
+        size_t maxBase = 120 > suffix.size() ? 120 - suffix.size() : 1;
+        std::wstring stem = base_safe;
+        if (stem.size() > maxBase) stem.resize(maxBase);
+        while (!stem.empty() && (stem.back() == L' ' || stem.back() == L'.')) stem.pop_back();
+        if (stem.empty()) stem = L"Replay";
+        std::wstring cand = stem + suffix;
+        if (!taken(cand)) return cand;
+    }
+    return base_safe + L" (copy)";
+}
+
+struct ExportPlan {
+    ExportFile ef;
+    ReplayMeta meta;
+    std::wstring base_safe;
+    std::wstring final_safe;
+    std::wstring requested_dir;
+    bool collision = false;
+    std::wstring collided_with;
+    std::string collision_reason;
+    bool invalid = false;
+    std::string error;
+};
+
+using ExportReservedMap = std::map<std::wstring, std::pair<std::wstring, std::wstring>>;
+
+ExportPlan export_make_plan(const std::wstring& lib_dir, const ExportFile& e, const std::wstring& dest_root,
+                            ExportCollisionPolicy policy, ExportReservedMap* reserved) {
+    ExportPlan p;
+    p.ef = e;
     if (dest_root.empty()) {
-        res.error = "destination folder is empty";
-        return res;
+        p.invalid = true;
+        p.error = "destination folder is empty";
+        return p;
     }
     if (e.partial) {
-        res.error = "cannot export a partial replay as a bundle (complete it first)";
-        return res;
+        p.invalid = true;
+        p.error = "cannot export a partial replay as a bundle (complete it first)";
+        return p;
     }
     if (!file_exists(e.full_path)) {
-        res.error = "replay file not found: " + wide_to_utf8(e.full_path);
-        return res;
+        p.invalid = true;
+        p.error = "replay file not found: " + wide_to_utf8(e.full_path);
+        return p;
     }
-    ReplayMeta m;
     std::string lerr;
-    if (!load_replay_meta(lib_dir, e, m, false, &lerr)) {
-        res.error = "cannot load metadata: " + lerr;
+    if (!load_replay_meta(lib_dir, e, p.meta, false, &lerr)) {
+        p.invalid = true;
+        p.error = "cannot load metadata: " + lerr;
+        return p;
+    }
+    if (p.meta.meta_invalid || p.meta.meta_unreadable) {
+        p.invalid = true;
+        p.error = std::string("cannot export: ") + (p.meta.meta_unreadable ? "meta.json is unreadable" : "meta.json is malformed") +
+                  "; original preserved — repair metadata first";
+        return p;
+    }
+    p.base_safe = sanitize_bundle_name(p.meta.display_name, p.meta.match_id);
+    p.requested_dir = join_path(dest_root, p.base_safe);
+    // Existing destination folder/file (case-insensitive).
+    std::wstring ex_path;
+    bool ex_dir = false, ex_cd = false;
+    if (find_dest_entry_ci(dest_root, p.base_safe, ex_path, ex_dir, ex_cd)) {
+        p.collision = true;
+        p.collided_with = ex_path;
+        p.collision_reason = ex_cd ? "case-insensitive" : (ex_dir ? "existing-folder" : "existing-file");
+    }
+    // Within-batch / sanitized-identical collision against already-reserved names.
+    if (reserved) {
+        auto it = reserved->find(lower_w(p.base_safe));
+        if (it != reserved->end()) {
+            p.collision = true;
+            if (p.collided_with.empty()) p.collided_with = it->second.second;
+            const std::wstring& other_raw = it->second.first;
+            if (p.collision_reason.empty())
+                p.collision_reason = (other_raw != p.meta.display_name) ? "sanitized-identical" : "within-batch";
+        }
+    }
+    p.final_safe = p.base_safe;
+    if (p.collision && policy == ExportCollisionPolicy::KeepBoth) {
+        p.final_safe = export_make_unique_name(dest_root, p.base_safe, reserved);
+    }
+    if (reserved) {
+        std::wstring final_low = lower_w(p.final_safe);
+        if (!reserved->count(final_low)) reserved->emplace(final_low, std::make_pair(p.meta.display_name, join_path(dest_root, p.final_safe)));
+    }
+    return p;
+}
+
+ExportBundleResult export_result_from_plan(const ExportPlan& p, const std::wstring& dest_root,
+                                           ExportCollisionPolicy policy, bool preflight_only) {
+    ExportBundleResult res;
+    if (p.invalid) {
+        res.ok = false;
+        res.exit_code = 1;
+        res.error = p.error;
+        res.outcome = "error";
         return res;
     }
-    std::wstring safe = sanitize_bundle_name(m.display_name, m.match_id);
-    std::wstring bdir = join_path(dest_root, safe);
-    std::wstring prp_dst = join_path(bdir, safe + L".prp");
-    std::wstring meta_dst = join_path(bdir, L"meta.json");
-    if (!ensure_dir(bdir)) {
-        res.error = "cannot create bundle folder: " + wide_to_utf8(bdir);
+    res.display_name = p.meta.display_name;
+    res.destination_root = dest_root;
+    res.requested_bundle_dir = p.requested_dir;
+    res.collision = p.collision;
+    res.collided_with = p.collided_with;
+    res.collision_reason = p.collision_reason;
+    if (preflight_only) {
+        res.ok = true;
+        res.exit_code = p.collision && policy == ExportCollisionPolicy::Cancel ? 4 : 0;
+        res.sanitized_name = p.base_safe;
+        res.bundle_dir = p.requested_dir;
+        res.prp_path = join_path(p.requested_dir, p.base_safe + L".prp");
+        res.meta_path = join_path(p.requested_dir, L"meta.json");
+        res.outcome = p.collision ? (policy == ExportCollisionPolicy::Cancel ? "cancelled"
+                                                                             : (policy == ExportCollisionPolicy::Replace ? "replaced" : "keep-both"))
+                                  : "success";
+        res.kept_both = p.collision && policy == ExportCollisionPolicy::KeepBoth;
+        res.replaced = p.collision && policy == ExportCollisionPolicy::Replace;
+        res.cancelled = p.collision && policy == ExportCollisionPolicy::Cancel;
+        if (res.cancelled) {
+            res.ok = false;
+            res.error = "export cancelled: destination already exists: " + wide_to_utf8(p.collided_with.empty() ? p.requested_dir : p.collided_with);
+        }
         return res;
     }
+    res.sanitized_name = p.final_safe;
+    res.bundle_dir = join_path(dest_root, p.final_safe);
+    res.prp_path = join_path(res.bundle_dir, p.final_safe + L".prp");
+    res.meta_path = join_path(res.bundle_dir, L"meta.json");
+    return res;
+}
+
+std::wstring export_unique_temp_path(const std::wstring& dest_root, const wchar_t* prefix, bool want_dir) {
+    static volatile LONG seq = 0;
+    for (int i = 0; i < 10000; ++i) {
+        LONG n = InterlockedIncrement(&seq);
+        std::wstring name = std::wstring(prefix) + L"-" + std::to_wstring((unsigned long)GetCurrentProcessId()) + L"-" +
+                            std::to_wstring((long)n);
+        std::wstring path = join_path(dest_root, name);
+        bool exists = want_dir ? dir_exists(path) : (file_exists(path) || dir_exists(path));
+        if (!exists) return path;
+    }
+    return join_path(dest_root, std::wstring(prefix) + L"-fallback");
+}
+
+bool export_commit_plan(const ExportPlan& plan, const std::wstring& dest_root, const ExportBundleOptions& opt,
+                        ExportBundleResult& res) {
+    if (plan.invalid) {
+        res = export_result_from_plan(plan, dest_root, opt.policy, false);
+        return false;
+    }
+    if (plan.collision && opt.policy == ExportCollisionPolicy::Cancel) {
+        res = export_result_from_plan(plan, dest_root, opt.policy, true);
+        res.exit_code = 4;
+        res.ok = false;
+        res.cancelled = true;
+        res.outcome = "cancelled";
+        res.error = "export cancelled: destination already exists: " +
+                    wide_to_utf8(plan.collided_with.empty() ? plan.requested_dir : plan.collided_with) +
+                    " (use --on-collision keep-both|replace or --replace to overwrite)";
+        return false;
+    }
+    if (!ensure_dir(dest_root)) {
+        res = export_result_from_plan(plan, dest_root, opt.policy, false);
+        res.ok = false;
+        res.exit_code = 1;
+        res.outcome = "error";
+        res.error = "cannot create destination folder: " + wide_to_utf8(dest_root);
+        return false;
+    }
+    // KeepBoth race guard / final resolution: if the desired name appeared since planning, pick a new unique name.
+    ExportPlan p = plan;
+    if (opt.policy == ExportCollisionPolicy::KeepBoth) {
+        std::wstring ap;
+        bool isd = false, cd = false;
+        if (find_dest_entry_ci(dest_root, p.final_safe, ap, isd, cd)) {
+            p.collision = true;
+            if (p.collided_with.empty()) p.collided_with = ap;
+            if (p.collision_reason.empty()) p.collision_reason = cd ? "case-insensitive" : (isd ? "existing-folder" : "existing-file");
+            p.final_safe = export_make_unique_name(dest_root, p.base_safe, nullptr);
+        }
+    }
+    res = export_result_from_plan(p, dest_root, opt.policy, false);
+    std::wstring final_dir = res.bundle_dir;
+    std::wstring final_prp = res.prp_path;
+    std::wstring final_meta = res.meta_path;
+
     std::string data;
-    if (!read_file(e.full_path, data)) {
-        res.error = "cannot read replay: " + wide_to_utf8(e.full_path);
-        return res;
+    if (!read_file(p.ef.full_path, data)) {
+        res.ok = false;
+        res.exit_code = 1;
+        res.outcome = "error";
+        res.error = "cannot read replay: " + wide_to_utf8(p.ef.full_path);
+        return false;
     }
+    std::string src_hash = sha256_hex(data);
+
+    std::wstring stage_dir = export_unique_temp_path(dest_root, L".iris-export-stage", true);
+    if (!CreateDirectoryW(stage_dir.c_str(), nullptr)) {
+        DWORD e = GetLastError();
+        res.ok = false;
+        res.exit_code = 1;
+        res.outcome = "error";
+        res.error = "cannot create staging folder " + wide_to_utf8(stage_dir) + " (error " + std::to_string(e) + ")";
+        return false;
+    }
+    auto cleanup_stage = [&]() {
+        if (dir_exists(stage_dir)) remove_tree(stage_dir);
+    };
+    auto fail_stage = [&](const std::string& msg) {
+        cleanup_stage();
+        res.ok = false;
+        res.exit_code = 1;
+        res.outcome = "error";
+        res.error = msg;
+        return false;
+    };
+
+    std::wstring stage_prp = join_path(stage_dir, p.final_safe + L".prp");
+    std::wstring stage_meta = join_path(stage_dir, L"meta.json");
     std::string werr;
-    if (!write_file_atomic(prp_dst, data.data(), data.size(), &werr)) {
-        res.error = "cannot write bundle replay: " + werr;
-        return res;
-    }
-    ReplayMeta bm = m;
-    bm.meta_path = meta_dst;
-    bm.prp_path = prp_dst;
+    if (!write_file_atomic(stage_prp, data.data(), data.size(), &werr))
+        return fail_stage("cannot write staged replay: " + werr);
+    ReplayMeta bm = p.meta;
+    bm.meta_path = stage_meta;
+    bm.prp_path = final_prp;
     bm.manifest_path.clear();
     bm.live_origin = LiveOrigin{};
     bm.partial = false;
     bm.updated_utc = now_iso();
     std::string serr;
-    if (!save_replay_meta(bm, &serr)) {
-        res.error = serr;
-        return res;
+    if (!save_replay_meta(bm, &serr)) return fail_stage("cannot write staged meta: " + serr);
+
+    if (opt.simulate_stage_failure) return fail_stage("simulated staging failure (test hook)");
+
+    // Validate staged pair: sizes, hashes, metadata parse/identity.
+    std::string staged_prp;
+    if (!read_file(stage_prp, staged_prp) || staged_prp.size() != data.size() ||
+        sha256_hex(staged_prp) != src_hash)
+        return fail_stage("staged bundle validation failed: replay copy size/hash mismatch");
+    std::string staged_meta_raw;
+    JValue staged_meta;
+    std::string perr;
+    if (!read_file(stage_meta, staged_meta_raw) || !json_parse(strip_bom_copy(staged_meta_raw), staged_meta, perr) ||
+        staged_meta.type != JValue::Object)
+        return fail_stage("staged bundle validation failed: meta.json is missing or invalid");
+    if (const JValue* mid = staged_meta.get("match_id"); mid && mid->type == JValue::String && !p.meta.match_id.empty() &&
+                                                          mid->s != p.meta.match_id)
+        return fail_stage("staged bundle validation failed: meta match_id mismatch");
+    if (const JValue* nm = staged_meta.get("name"); nm && nm->type == JValue::String &&
+                                                     nm->s != wide_to_utf8(p.meta.display_name))
+        return fail_stage("staged bundle validation failed: meta name mismatch");
+
+    // Commit the staged directory as a pair.
+    std::wstring ex_path;
+    bool ex_dir = false, ex_cd = false;
+    bool exists_now = find_dest_entry_ci(dest_root, p.final_safe, ex_path, ex_dir, ex_cd);
+    if (!exists_now) {
+        if (!MoveFileExW(stage_dir.c_str(), final_dir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            DWORD e = GetLastError();
+            return fail_stage("cannot commit bundle folder (error " + std::to_string(e) + "); nothing was written");
+        }
+        res.ok = true;
+        res.exit_code = 0;
+        res.error.clear();
+        res.replaced = false;
+        res.kept_both = p.collision;
+        if (p.collision) {
+            res.outcome = "keep-both";
+        } else {
+            res.outcome = "success";
+        }
+        res.bundle_dir = final_dir;
+        res.prp_path = final_prp;
+        res.meta_path = final_meta;
+        return true;
     }
+    if (opt.policy != ExportCollisionPolicy::Replace) {
+        if (opt.policy == ExportCollisionPolicy::Cancel) {
+            cleanup_stage();
+            res.ok = false;
+            res.exit_code = 4;
+            res.cancelled = true;
+            res.outcome = "cancelled";
+            res.error = "export cancelled: destination appeared during export: " + wide_to_utf8(ex_path);
+            return false;
+        }
+        return fail_stage("destination appeared during export; nothing was overwritten: " + wide_to_utf8(ex_path));
+    }
+    // Replace: move existing bundle to backup, move staged bundle into place, then delete backup.
+    std::wstring backup = export_unique_temp_path(dest_root, L".iris-export-old", !ex_dir);
+    if (!MoveFileExW(ex_path.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        return fail_stage("cannot move existing bundle aside (error " + std::to_string(e) + "); prior bundle untouched");
+    }
+    if (!MoveFileExW(stage_dir.c_str(), final_dir.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        bool rolled = MoveFileExW(backup.c_str(), ex_path.c_str(), MOVEFILE_WRITE_THROUGH) != 0;
+        cleanup_stage();
+        res.ok = false;
+        res.exit_code = 1;
+        res.outcome = "error";
+        res.error = "cannot commit replacement bundle (error " + std::to_string(e) + "); prior bundle " +
+                    (rolled ? "restored" : ("preserved at " + wide_to_utf8(backup)));
+        return false;
+    }
+    if (ex_dir) remove_tree(backup);
+    else DeleteFileW(backup.c_str());
     res.ok = true;
-    res.display_name = m.display_name;
-    res.bundle_dir = bdir;
-    res.prp_path = prp_dst;
-    res.meta_path = meta_dst;
+    res.exit_code = 0;
+    res.error.clear();
+    res.outcome = "replaced";
+    res.replaced = true;
+    res.kept_both = false;
+    res.collision = true;
+    res.bundle_dir = final_dir;
+    res.prp_path = final_prp;
+    res.meta_path = final_meta;
+    return true;
+}
+
+}  // namespace
+
+ExportBundleResult preflight_export_bundle(const std::wstring& lib_dir, const ExportFile& e,
+                                           const std::wstring& dest_root) {
+    ExportPlan p = export_make_plan(lib_dir, e, dest_root, ExportCollisionPolicy::KeepBoth, nullptr);
+    return export_result_from_plan(p, dest_root, ExportCollisionPolicy::KeepBoth, true);
+}
+
+ExportBundleResult export_replay_bundle_ex(const std::wstring& lib_dir, const ExportFile& e,
+                                           const std::wstring& dest_root, const ExportBundleOptions& opt) {
+    ExportPlan p = export_make_plan(lib_dir, e, dest_root, opt.policy, nullptr);
+    ExportBundleResult res;
+    export_commit_plan(p, dest_root, opt, res);
     return res;
+}
+
+ExportBundleResult export_replay_bundle(const std::wstring& lib_dir, const ExportFile& e,
+                                        const std::wstring& dest_root, ExportCollisionPolicy policy) {
+    ExportBundleOptions opt;
+    opt.policy = policy;
+    return export_replay_bundle_ex(lib_dir, e, dest_root, opt);
+}
+
+std::vector<ExportBundleResult> export_replay_bundles(const std::wstring& lib_dir,
+                                                      const std::vector<ExportFile>& entries,
+                                                      const std::wstring& dest_root,
+                                                      const ExportBundleOptions& opt) {
+    std::vector<ExportPlan> plans;
+    plans.reserve(entries.size());
+    ExportReservedMap reserved;
+    for (const auto& e : entries) plans.push_back(export_make_plan(lib_dir, e, dest_root, opt.policy, &reserved));
+    std::vector<ExportBundleResult> out;
+    out.reserve(plans.size());
+    for (const auto& p : plans) {
+        ExportBundleResult r;
+        export_commit_plan(p, dest_root, opt, r);
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 
 // ===========================================================================
 // Offline OpenWatch store
 // ===========================================================================
-bool offline_store_matches(const std::wstring& state_dir, std::set<std::string>& out, bool* index_ok) {
-    out.clear();
-    std::wstring index_path = join_path(join_path(join_path(state_dir, L"local"), L"replays"), L"index.json");
+namespace {
+
+// Validates that an index entry points at a usable store copy: random 32hex.prp
+// file name, existing non-empty file, size matching entry "bytes" if present.
+bool offline_entry_file_healthy(const std::wstring& replays_dir, const JValue& e) {
+    if (e.type != JValue::Object) return false;
+    const JValue* f = e.get("file");
+    if (!f || f->type != JValue::String || !is_random_store_name(f->s)) return false;
+    std::wstring path = join_path(replays_dir, utf8_to_wide(f->s));
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad)) return false;
+    if (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return false;
+    ULARGE_INTEGER sz{};
+    sz.LowPart = fad.nFileSizeLow;
+    sz.HighPart = fad.nFileSizeHigh;
+    if (sz.QuadPart == 0) return false;
+    if (const JValue* b = e.get("bytes")) {
+        uint64_t want = 0;
+        if (!u64_of(b, want)) return false;
+        if (want == 0 || want != sz.QuadPart) return false;
+    }
+    return true;
+}
+
+bool offline_index_ids(const std::wstring& state_dir, std::set<std::string>& all_ids, std::set<std::string>& healthy_ids,
+                       bool* index_ok) {
+    all_ids.clear();
+    healthy_ids.clear();
+    std::wstring replays_dir = join_path(join_path(state_dir, L"local"), L"replays");
+    std::wstring index_path = join_path(replays_dir, L"index.json");
     if (index_ok) *index_ok = false;
     if (!file_exists(index_path)) {
         if (index_ok) *index_ok = true;
@@ -686,8 +1058,20 @@ bool offline_store_matches(const std::wstring& state_dir, std::set<std::string>&
     if (index_ok) *index_ok = true;
     for (const auto& e : replays->arr) {
         std::string mid;
-        if (entry_match_id(e, mid)) out.insert(mid);
+        if (!entry_match_id(e, mid)) continue;
+        all_ids.insert(mid);
+        if (offline_entry_file_healthy(replays_dir, e)) healthy_ids.insert(mid);
     }
+    return true;
+}
+
+}  // namespace
+
+bool offline_store_matches(const std::wstring& state_dir, std::set<std::string>& out, bool* index_ok) {
+    out.clear();
+    std::set<std::string> all_ids, healthy_ids;
+    bool ok = offline_index_ids(state_dir, all_ids, healthy_ids, index_ok);
+    if (ok) out = std::move(healthy_ids);
     return !out.empty();
 }
 
@@ -695,6 +1079,12 @@ bool offline_store_contains(const std::wstring& state_dir, const std::string& ma
     std::set<std::string> set;
     offline_store_matches(state_dir, set, nullptr);
     return set.count(lower_s(match_id)) != 0;
+}
+
+bool offline_store_index_contains(const std::wstring& state_dir, const std::string& match_id) {
+    std::set<std::string> all_ids, healthy_ids;
+    if (!offline_index_ids(state_dir, all_ids, healthy_ids, nullptr)) return false;
+    return all_ids.count(lower_s(match_id)) != 0;
 }
 
 RemoveOfflineResult remove_from_offline_store(const std::wstring& state_dir, const std::string& match_arg,
@@ -803,7 +1193,12 @@ AddOfflineResult add_to_offline_store(const std::wstring& base, const Config& cf
     ImportOptions opt;
     opt.state_dir = state_dir;
     opt.account = account.empty() ? cfg.account : account;
-    opt.replace = replace;
+    // Healthy entries already returned above. If the raw index still has an
+    // entry for this match (missing/truncated/wrong-size store file), replace
+    // that unhealthy entry through the native importer so the library copy can
+    // be re-imported; unrelated entries/files are preserved by the importer.
+    bool unhealthy_index_entry = is_match_id(match) && offline_store_index_contains(state_dir, match);
+    opt.replace = replace || unhealthy_index_entry;
     opt.allow_running = allow_running;
     // Native importer needs --match only when the header instance_id is zero.
     std::string data;
@@ -832,16 +1227,86 @@ AddOfflineResult add_to_offline_store(const std::wstring& base, const Config& cf
 // ===========================================================================
 // Library <-> offline store auto-sync + delete demo (v1.2.1)
 // ===========================================================================
+namespace {
+std::mutex g_openwatch_probe_mu;
+std::function<bool()> g_openwatch_probe;
+}  // namespace
+
+void set_offline_openwatch_probe_for_tests(std::function<bool()> probe) {
+    std::lock_guard<std::mutex> lk(g_openwatch_probe_mu);
+    g_openwatch_probe = std::move(probe);
+}
+
+bool offline_openwatch_process_running() {
+    std::function<bool()> probe;
+    {
+        std::lock_guard<std::mutex> lk(g_openwatch_probe_mu);
+        probe = g_openwatch_probe;
+    }
+    if (probe) return probe();
+    return !find_processes(L"openwatch.exe").empty();
+}
+
 bool offline_store_server_running(const std::wstring& state_dir) {
     std::wstring admin_file = join_path(join_path(state_dir, L"local"), L"admin.json");
     if (file_exists(admin_file)) return true;
-    return !find_processes(L"openwatch.exe").empty();
+    return offline_openwatch_process_running();
+}
+
+StaleMarkerStatus check_stale_marker(const std::wstring& state_dir, bool child_running) {
+    StaleMarkerStatus st;
+    st.state_dir = state_dir;
+    st.admin_path = join_path(join_path(state_dir, L"local"), L"admin.json");
+    st.child_running = child_running;
+    st.admin_present = file_exists(st.admin_path);
+    st.openwatch_running = offline_openwatch_process_running();
+    st.active = st.admin_present && (child_running || st.openwatch_running);
+    st.stale = st.admin_present && !child_running && !st.openwatch_running;
+    return st;
+}
+
+ClearStaleMarkerResult clear_stale_admin_marker(const std::wstring& state_dir, bool child_running) {
+    ClearStaleMarkerResult res;
+    StaleMarkerStatus st = check_stale_marker(state_dir, child_running);
+    res.admin_path = st.admin_path;
+    if (!st.admin_present) {
+        res.ok = true;
+        res.removed = false;
+        res.exit_code = 0;
+        return res;
+    }
+    if (!st.stale) {
+        res.ok = false;
+        res.refused_active = true;
+        res.exit_code = 3;
+        res.error = "refused: OpenWatch/Play Offline appears active (openwatch.exe running or launcher child alive); "
+                    "the admin marker was not modified";
+        return res;
+    }
+    std::wstring backup_base = st.admin_path + L".stale-" + std::to_wstring((unsigned long long)now_unix());
+    std::wstring backup = backup_base;
+    int n = 1;
+    while (file_exists(backup) || dir_exists(backup)) {
+        backup = backup_base + L"-" + std::to_wstring(n++);
+    }
+    if (!MoveFileExW(st.admin_path.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        res.ok = false;
+        res.exit_code = 1;
+        res.error = "cannot move stale admin.json aside (error " + std::to_string(e) + ")";
+        return res;
+    }
+    res.ok = true;
+    res.removed = true;
+    res.exit_code = 0;
+    res.backup_path = backup;
+    return res;
 }
 
 namespace {
 
 void append_sync_log(const std::wstring& base, const std::string& line) {
-    std::wstring log_dir = join_path(base, L"logs");
+    std::wstring log_dir = runtime_paths(base).logs_dir;
     ensure_dir(log_dir);
     std::wstring path = join_path(log_dir, L"library-offline-sync.log");
     HANDLE h = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
@@ -857,24 +1322,49 @@ void append_sync_log(const std::wstring& base, const std::string& line) {
 
 SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const Config& cfg,
                                                 const std::wstring& state_dir, const std::wstring& lib_dir,
-                                                bool check_running, const std::wstring& account) {
+                                                bool check_running, const std::wstring& account,
+                                                std::function<void(int, int, const std::wstring&)> progress,
+                                                std::function<bool()> cancel) {
     SyncOfflineResult res;
-    std::wstring state = state_dir.empty() ? join_path(base, L"state") : state_dir;
+    std::wstring state = state_dir.empty() ? runtime_paths(base).state_dir : state_dir;
     if (check_running && offline_store_server_running(state)) {
         res.skipped_running = true;
         res.ok = true;
+        StaleMarkerStatus st = check_stale_marker(state);
+        if (st.stale) {
+            res.skipped_stale_marker = true;
+            res.skipped_reason = "stale Play Offline marker (state\\local\\admin.json exists but OpenWatch is not running); "
+                                 "clear it via Settings > Clear Stale Marker or --clear-stale-marker";
+        } else {
+            res.skipped_reason = "Play Offline/OpenWatch is running — close it first";
+        }
         return res;
     }
     migrate_replay_library(lib_dir, nullptr, nullptr);
     auto entries = list_replay_entries(lib_dir, false);
     std::wstring acct = account.empty() ? cfg.account : account;
+    int sync_total = (int)entries.size();
+    int sync_done = 0;
     for (const auto& e : entries) {
+        if (cancel && cancel()) {
+            res.cancelled = true;
+            res.ok = false;
+            if (res.error.empty()) res.error = "sync cancelled";
+            break;
+        }
+        if (progress) progress(sync_done, sync_total, L"Syncing " + e.meta.display_name);
+        ++sync_done;
         if (e.file.partial) {
             ++res.skipped_partial;
             continue;
         }
         if (check_running && offline_store_server_running(state)) {
             res.skipped_running = true;
+            StaleMarkerStatus st = check_stale_marker(state);
+            res.skipped_stale_marker = st.stale;
+            res.skipped_reason = st.stale
+                                     ? "stale Play Offline marker (state\\local\\admin.json exists but OpenWatch is not running)"
+                                     : "Play Offline/OpenWatch is running — close it first";
             break;
         }
         std::string mid = lower_s(e.meta.match_id.empty() ? e.file.match_id : e.meta.match_id);
@@ -888,6 +1378,7 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
             ++res.already;
             continue;
         }
+        bool unhealthy_index_entry = offline_store_index_contains(state, mid);
         AddOfflineResult ar = add_to_offline_store(base, cfg, state, e.file.full_path, mid, acct, false, false);
         if (ar.ok) {
             if (ar.already) {
@@ -895,10 +1386,19 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
             } else {
                 ++res.added;
                 res.added_matches.push_back(mid);
+                if (unhealthy_index_entry) {
+                    ++res.repaired;
+                    res.repaired_matches.push_back(mid);
+                }
             }
         } else if (ar.exit_code == 3 && check_running) {
             // admin.json appeared mid-sync (server started): stop safely.
             res.skipped_running = true;
+            StaleMarkerStatus st = check_stale_marker(state);
+            res.skipped_stale_marker = st.stale;
+            res.skipped_reason = st.stale
+                                     ? "stale Play Offline marker (state\\local\\admin.json exists but OpenWatch is not running)"
+                                     : "Play Offline/OpenWatch is running — close it first";
             break;
         } else {
             ++res.failed;
@@ -906,10 +1406,12 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
             if (res.error.empty()) res.error = mid + ": " + (ar.error.empty() ? std::string("native import failed") : ar.error);
         }
     }
-    res.ok = (res.failed == 0);
-    if (res.added > 0 || res.failed > 0 || res.skipped_running) {
+    res.ok = (res.failed == 0) && !res.cancelled;
+    if (progress) progress(sync_done, sync_total, L"Sync finished");
+    if (res.added > 0 || res.failed > 0 || res.skipped_running || res.cancelled) {
         std::string line = "sync state=" + wide_to_utf8(state) + " lib=" + wide_to_utf8(lib_dir) +
-                           " added=" + std::to_string(res.added) + " already=" + std::to_string(res.already) +
+                           " added=" + std::to_string(res.added) + " repaired=" + std::to_string(res.repaired) +
+                           " already=" + std::to_string(res.already) +
                            " skipped_partial=" + std::to_string(res.skipped_partial) +
                            " failed=" + std::to_string(res.failed) +
                            (res.skipped_running ? " skipped_running=1" : "");
@@ -917,10 +1419,31 @@ SyncOfflineResult sync_library_to_offline_store(const std::wstring& base, const 
             line += " added_ids=";
             for (size_t i = 0; i < res.added_matches.size(); ++i) line += (i ? "," : "") + res.added_matches[i];
         }
+        if (!res.repaired_matches.empty()) {
+            line += " repaired_ids=";
+            for (size_t i = 0; i < res.repaired_matches.size(); ++i) line += (i ? "," : "") + res.repaired_matches[i];
+        }
         if (!res.error.empty()) line += " error=" + res.error;
         append_sync_log(base, line);
     }
     return res;
+}
+
+DeleteTargetState resolve_delete_target(const std::vector<ReplayEntry>& entries, const DeleteConfirmTarget& target,
+                                        int* index_out) {
+    if (index_out) *index_out = -1;
+    if (target.key.empty()) return DeleteTargetState::Missing;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const ReplayEntry& e = entries[i];
+        if (!iequals_w(e.file.name, target.key)) continue;
+        if (!target.match_id.empty() && lower_s(e.meta.match_id) != lower_s(target.match_id))
+            return DeleteTargetState::IdentityChanged;
+        if (e.file.partial != target.partial) return DeleteTargetState::IdentityChanged;
+        if (!file_exists(e.file.full_path)) return DeleteTargetState::Missing;
+        if (index_out) *index_out = (int)i;
+        return DeleteTargetState::Ok;
+    }
+    return DeleteTargetState::Missing;
 }
 
 DeleteDemoResult delete_library_demo(const std::wstring& state_dir, const std::wstring& lib_dir, const ExportFile& ef,
@@ -928,7 +1451,12 @@ DeleteDemoResult delete_library_demo(const std::wstring& state_dir, const std::w
     DeleteDemoResult res;
     if (!ef.partial && !allow_running && offline_store_server_running(state_dir)) {
         res.refused_running = true;
-        res.error = "Play Offline/OpenWatch is running; close Play Offline/game first so its Play Offline copy can be removed too";
+        StaleMarkerStatus st = check_stale_marker(state_dir);
+        res.refused_stale_marker = st.stale;
+        res.error = st.stale
+                        ? "stale Play Offline marker (state\\local\\admin.json exists but OpenWatch is not running); clear it "
+                          "(Settings > Clear Stale Marker or --clear-stale-marker) and retry"
+                        : "Play Offline/OpenWatch is running; close Play Offline/game first so its Play Offline copy can be removed too";
         return res;
     }
     std::string derr;
@@ -940,7 +1468,7 @@ DeleteDemoResult delete_library_demo(const std::wstring& state_dir, const std::w
     res.ok = true;
     if (!ef.partial) {
         std::string mid = lower_s(!match_id.empty() ? match_id : ef.match_id);
-        if (is_match_id(mid) && offline_store_contains(state_dir, mid)) {
+        if (is_match_id(mid) && (offline_store_contains(state_dir, mid) || offline_store_index_contains(state_dir, mid))) {
             RemoveOfflineResult rr = remove_from_offline_store(state_dir, mid, allow_running);
             if (rr.ok) {
                 res.store_removed = true;

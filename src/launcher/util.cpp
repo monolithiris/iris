@@ -101,24 +101,78 @@ std::wstring file_name(const std::wstring& path) {
 
 std::wstring exe_dir() { return parent_dir(exe_path()); }
 
+namespace {
+
+std::wstring read_env_nonempty(const wchar_t* name) {
+    DWORD n = GetEnvironmentVariableW(name, nullptr, 0);
+    if (n == 0) return std::wstring();
+    std::wstring buf((size_t)n, L'\0');
+    DWORD got = GetEnvironmentVariableW(name, &buf[0], n);
+    if (got == 0 || got >= n) return std::wstring();
+    buf.resize(got);
+    size_t a = 0, b = buf.size();
+    while (a < b && (buf[a] == L' ' || buf[a] == L'\t')) ++a;
+    while (b > a && (buf[b - 1] == L' ' || buf[b - 1] == L'\t')) --b;
+    buf = buf.substr(a, b - a);
+    while (buf.size() > 3 && (buf.back() == L'\\' || buf.back() == L'/')) buf.pop_back();
+    return buf;
+}
+
+}  // namespace
+
+std::wstring resolve_runtime_home(const std::wstring& exe_dir_path, const std::wstring& env_ct,
+                                  const std::wstring& env_iris, const std::wstring& default_home) {
+    // 1) explicit home overrides, 2) portable/custom install with config beside exe,
+    // 3) default legacy Documents\Overwatch\iris location.
+    if (!env_ct.empty()) return env_ct;
+    if (!env_iris.empty()) return env_iris;
+    if (!exe_dir_path.empty() && file_exists(join_path(exe_dir_path, L"config.json"))) return exe_dir_path;
+    if (!default_home.empty()) return default_home;
+    return exe_dir_path;
+}
+
 std::wstring base_dir() {
-    // End-user persistent data lives in Documents\Overwatch\iris, independent of where the exe lives.
-    wchar_t buf[MAX_PATH];
-    DWORD n = GetEnvironmentVariableW(L"IRIS_HOME", buf, MAX_PATH);
-    if (n > 0 && n < MAX_PATH) return std::wstring(buf);
+    // End-user persistent data lives in Documents\Overwatch\iris by default.
+    // Precedence: IRIS_HOME, IRIS_HOME, <exe_dir>\config.json portable/custom
+    // install (installer writes /GAMEEXE config there), then default Documents home.
+    // Default installed exe_dir == Documents\Overwatch\iris is unchanged.
+    std::wstring env_ct = read_env_nonempty(L"IRIS_HOME");
+    std::wstring env_iris = read_env_nonempty(L"IRIS_HOME");
+    std::wstring d = exe_dir();
+    std::wstring default_home;
     wchar_t docs[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs)) && docs[0]) {
-        return join_path(docs, L"Overwatch\\iris");
+        default_home = join_path(docs, L"Overwatch\\iris");
+    } else {
+        wchar_t up[MAX_PATH];
+        DWORD n = GetEnvironmentVariableW(L"USERPROFILE", up, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) {
+            default_home = join_path(up, L"Documents\\Overwatch\\iris");
+        } else if (iequals_w(file_name(d), L"bin")) {
+            std::wstring p = parent_dir(d);
+            if (!p.empty()) default_home = p;
+        }
+        if (default_home.empty()) default_home = d;
     }
-    wchar_t up[MAX_PATH];
-    n = GetEnvironmentVariableW(L"USERPROFILE", up, MAX_PATH);
-    if (n > 0 && n < MAX_PATH) return join_path(up, L"Documents\\Overwatch\\iris");
-    std::wstring d = exe_dir();
-    if (iequals_w(file_name(d), L"bin")) {
-        std::wstring p = parent_dir(d);
-        if (!p.empty()) return p;
-    }
-    return d;
+    return resolve_runtime_home(d, env_ct, env_iris, default_home);
+}
+
+std::wstring runtime_home() { return base_dir(); }
+
+RuntimePaths runtime_paths(const std::wstring& base, const std::wstring& export_dir_override) {
+    RuntimePaths p;
+    p.home = base;
+    p.config_path = join_path(base, L"config.json");
+    p.logs_dir = join_path(base, L"logs");
+    p.data_dir = join_path(base, L"data");
+    p.replays_dir = export_dir_override.empty() ? join_path(p.data_dir, L"replays")
+                                                : resolve_path(base, export_dir_override);
+    p.state_dir = join_path(base, L"state");
+    p.capture_dir = join_path(base, L"capture");
+    p.screenshots_dir = join_path(base, L"screenshots");
+    p.temp_dir = join_path(base, L"temp");
+    p.status_dir = join_path(base, L"status");
+    return p;
 }
 
 std::wstring repo_dir() {
@@ -210,6 +264,49 @@ bool remove_tree(const std::wstring& dir) {
     FindClose(h);
     if (!RemoveDirectoryW(dir.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) ok = false;
     return ok;
+}
+
+bool clipboard_set_text_unicode(HWND owner, const std::wstring& text) {
+    if (!OpenClipboard(owner)) return false;
+    bool ok = false;
+    if (EmptyClipboard()) {
+        size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (h) {
+            void* p = GlobalLock(h);
+            if (p) {
+                memcpy(p, text.c_str(), bytes);
+                GlobalUnlock(h);
+                if (SetClipboardData(CF_UNICODETEXT, h)) {
+                    ok = true;  // system owns h on success
+                } else {
+                    GlobalFree(h);
+                }
+            } else {
+                GlobalFree(h);
+            }
+        }
+    }
+    CloseClipboard();
+    return ok;
+}
+
+bool clipboard_set_text_unicode_with(HWND owner, const std::wstring& text,
+                                     const std::function<bool(HWND, const std::wstring&)>& impl) {
+    if (impl) return impl(owner, text);
+    return clipboard_set_text_unicode(owner, text);
+}
+
+bool apply_cut_selection(std::wstring& text, int sel_a, int sel_b, int& caret, int& anchor, bool clipboard_ok) {
+    if (!clipboard_ok) return false;
+    int n = (int)text.size();
+    int a = std::max(0, std::min(n, std::min(sel_a, sel_b)));
+    int b = std::max(0, std::min(n, std::max(sel_a, sel_b)));
+    if (b <= a) return false;
+    text.erase((size_t)a, (size_t)(b - a));
+    caret = a;
+    anchor = -1;
+    return true;
 }
 
 bool read_file(const std::wstring& path, std::string& out) {
@@ -382,6 +479,14 @@ std::vector<wchar_t> make_env_block(const std::vector<std::pair<std::wstring, st
     }
     out.push_back(L'\0');
     return out;
+}
+
+std::vector<wchar_t> build_openwatch_child_env(const std::wstring& home, const std::wstring& state_dir,
+                                                const std::wstring& library_dir) {
+    return make_env_block({{L"OPENWATCH_CONFIG_DIR", state_dir},
+                           {L"IRIS_LIBRARY_DIR", library_dir},
+                           {L"IRIS_HOME", home},
+                           {L"IRIS_HOME", home}});
 }
 
 // ---------------------------------------------------------------------------

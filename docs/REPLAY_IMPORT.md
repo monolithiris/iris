@@ -26,22 +26,31 @@ iris.exe --import "C:\path\to\captured.prp" --account Player
 iris.exe --import "C:\path\to\captured.prp" --account Player --replace `
   --winner 1 --team 1 --instance 2 --when 2026-12-31T22:00:00Z
 
-# system-wide layout using IRIS_HOME, or an explicit state dir
+# custom runtime home using IRIS_HOME or IRIS_HOME, or an explicit state dir
 iris.exe --import "...\captured.prp" --state-dir C:\path\to\state
 ```
 
 Then start OpenWatch again, sign in as that account, and open **Career Profile > Replays >
-VIEW**. In iris 1.4.0 the **Replay Library** auto-syncs complete library demos
+VIEW**. In iris 1.5.0 the **Replay Library** auto-syncs complete library demos
 into the offline store through the same native importer before **Play Offline** starts
 (and after adding/harvesting while the server is stopped); **Replays → Settings → Sync
-Library to Offline Game Now** runs the sync on demand. There are no Add/Remove Offline
-Game buttons in the UI; the CLI retains `--add-to-offline <match>` and
-`--remove-from-offline <match>` (`--remove-from-offline` removes all index entries for
+Library to Offline Game Now** runs the sync on demand. Since v1.4.2, sync validates each
+store index entry's file (valid 32-hex+`.prp` name, exists under `state\local\replays`,
+non-empty, size matches entry `bytes`) and re-imports unhealthy entries (`repaired`)
+instead of counting them as present; healthy and unrelated entries/files stay. There are
+no Add/Remove Offline Game buttons in the UI; the CLI retains `--add-to-offline <match>`
+and `--remove-from-offline <match>` (`--remove-from-offline` removes all index entries for
 the exact match id and its unreferenced store `.prp` copies while keeping the library
 copy). Sync/delete require `openwatch.exe` stopped; **Delete Library Copy** also removes
 the store entry + unreferenced store `.prp` copy when stopped (asks to close Play
-Offline otherwise). The library itself lives in per-demo folders
-`data\replays\<match-id>\` (see `docs\LIBRARY.md`).
+Offline otherwise). The runtime base resolves from `IRIS_HOME`, else `IRIS_HOME`,
+else `<exe_dir>\config.json` when present (portable/custom install), else
+`%USERPROFILE%\Documents\Overwatch\iris`; child processes receive
+`OPENWATCH_CONFIG_DIR`, `IRIS_LIBRARY_DIR`, `IRIS_HOME` and `IRIS_HOME`. A stale
+`state\local\admin.json` (no launcher child and no `openwatch.exe`) is detected in
+Settings with **Clear Stale Marker…** / `--clear-stale-marker`, which moves it to
+`admin.json.stale-<unix>` reversibly and refuses if a session is active. The library
+itself lives in per-demo folders `data\replays\<match-id>\` (see `docs\LIBRARY.md`).
 
 ### Answers in brief
 
@@ -395,17 +404,39 @@ Invalid ranges (`--instance`, `--team`, `--winner`), unreadable files, bad `--ma
 
 ### 5.3 GUI behaviour
 
-In 1.4.0 the Replay Library drives the same importer automatically: complete library
+In 1.5.0 the Replay Library drives the same importer automatically: complete library
 demos are synced into the offline store before **Play Offline** starts and after
 add/harvest while the server is stopped, and **Replays → Settings → Sync Library to
 Offline Game Now** runs the sync on demand (all refused/queued while `openwatch.exe` is
 running; partial replays are skipped, exit 2). Existing store entries that are not in the
-library are preserved; already-present match ids are reported as already in the store
-(no-op); zero-ID headers pass the match id to the importer. The importer is given
-`state_dir = <base>\state`, `account = config.account`, and `allow_running = true` only
-because the sync path first verified no `openwatch.exe` process is running (so any
-`admin.json` is stale); CLI import paths require explicit `--allow-running`/
-`--server-stopped` for a known-stale `admin.json`. All other options are defaults.
+library are preserved; an entry counts as already present (no-op) only when its store file
+passes health validation (valid `32hex.prp` name, exists, non-empty, size matches entry
+`bytes`); otherwise it is re-imported with `replace=true` for that match and reported
+`repaired` (`SyncOfflineResult.repaired`/`repaired_matches`, logged `repaired=`/
+`repaired_ids=`). Zero-ID headers pass the match id to the importer. The importer is given
+`state_dir = <base>\state` (paths from `runtime_paths`), `account = config.account`, and
+`allow_running = true` only because the sync path first verified no `openwatch.exe`
+process is running (so any `admin.json` is stale); CLI import paths require explicit
+`--allow-running`/`--server-stopped` for a known-stale `admin.json`. A stale
+marker is also surfaced in Settings with a warning and **Clear Stale Marker…**
+(`--clear-stale-marker [--state-dir DIR] [--json]`): clearing moves
+`state\local\admin.json` to `admin.json.stale-<unix>` (reversible), auto-retries sync,
+and refuses (exit 3) if a session appears active. All other options are defaults.
+Launcher selftest verification (v1.5.0, 197/197 clean, isolated temp homes with injected
+OpenWatch probe doubles) preserves the health-validation cases: a truncated store copy is
+not counted present, sync reports `added=1 repaired=1 already=1 failed=0`, a second sync
+is a no-op, a missing store file is re-added as repaired, and deleting a library demo
+removes an unhealthy matching index entry/file while preserving unrelated entries.
+v1.5.0 adds staged import review before library copy/commit: preflight statuses Ready /
+In library (skip) / Batch duplicate / Conflict / Partial / Invalid, per-row include,
+editable Name/Date (validated, source untouched), Select All/Remove/reselect, recursive
+scan checkbox (default off), strict itemized commit summary and Retry Failed for
+missing/changed sources; auto-sync runs only after clean completion, and a failed/cancelled
+import does not hide its failure behind sync. Creator metadata (`user_tags`, `notes`,
+`rating`, `collection`) is preserved in `meta.json` and across import/export/CLI views;
+inline/batch/staged name-date edits update the same fields consistently in Library rows,
+Details, CLI JSON and Export Bundles. Malformed library `meta.json` preservation/repair
+(`--repair-replay-meta`) is covered in `docs\LIBRARY.md`.
 Errors are shown in the status/dialog with the native error text; success shows the
 output tail (up to 1800 chars) and a stale-`admin.json` note when applicable. There are
 no Add/Remove Offline Game buttons in the UI; the CLI retains `--add-to-offline <match>
@@ -417,8 +448,12 @@ copies; index backup kept; library copy kept; exit 3 when `local\admin.json` exi
 without `--allow-running`; exit 2 when not in the store). **Delete Library Copy** uses the
 same remove path for complete entries when the server is stopped (otherwise asks to
 close Play Offline); **Delete Partial** keeps the complete sibling. Library demos are
-tagged `IMPORTED` / `LIVE + IMPORTED` in 1.4.0 (old names: `OFFLINE` / `LIVE + OFFLINE`);
-this importer/offline-store behavior itself is unchanged in 1.4.0.
+tagged `IMPORTED` / `LIVE + IMPORTED` (old names `OFFLINE` / `LIVE + OFFLINE` are
+historical); the importer/offline-store format itself is unchanged, while library
+metadata gains the 1.4.1 reversible map/mode migration (`legacy_map`/`legacy_mode`, see
+`docs\LIBRARY.md`), v1.4.2 malformed-metadata preservation/repair and offline-store health
+validation, v1.5.0 optional creator metadata and staged-import consistency, and neutral
+`iris` runtime naming.
 
 ### 5.4 Exit codes
 
@@ -480,8 +515,12 @@ this importer/offline-store behavior itself is unchanged in 1.4.0.
 
 ## 7. Tests performed and results
 
-Native importer on current `bin\iris.exe` (2026-12-31, temp `IRIS_HOME`,
-fixture `ReplayArchive\4cdfed7278cb1579-03f5972c82366131\replay.prp`) -- **CONFIRMED**:
+Native importer on `bin\iris.exe` (2026-12-31 baseline run, temp `IRIS_HOME`,
+fixture `ReplayArchive\4cdfed7278cb1579-03f5972c82366131\replay.prp`; the importer format
+is unchanged through v1.5.0, whose isolated fixtures also cover store health validation/
+re-import, staged import review/preflight/source-untouched commit, creator metadata
+roundtrip, stale-marker recovery and install/upgrade/uninstall fixture preservation with
+custom-install config placement) -- **CONFIRMED**:
 
 - `--dry-run`: exit 0; summary shows `frames=4475, snapshots=70, duration=70.560 s,
   flags=0x00`, match `4cdfed72...6131`, `stream: BuildStream serves from frame index 127 ->

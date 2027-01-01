@@ -19,7 +19,7 @@ Files: `internal/game/match/{deps.go,load.go,herobot.go,select.go,bot_skin_test.
 
 Apply (development only, if re-patching a fresh snapshot):
 `python docs\patches\apply_bot_random_skin.py` (idempotent) or
-`git apply docs\patches\bot_random_skin.patch` from `vendor\openwatch`.
+`git apply docs\patches\bot_random_skin.patch` from the repository root (the patch paths include `vendor/openwatch/`).
 Details: `docs\BOT_SKINS_PLAN.md`.
 
 ## 2. `--signon-port` for `openwatch play`

@@ -8,7 +8,9 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ct {
@@ -24,7 +26,14 @@ bool starts_with_icase(const std::string& s, const char* prefix);
 // Paths
 std::wstring exe_path();
 std::wstring exe_dir();
-std::wstring base_dir();  // runtime data dir: IRIS_HOME or Documents\Overwatch\iris
+std::wstring base_dir();  // runtime home: IRIS_HOME, IRIS_HOME, exe_dir with config.json, or Documents\Overwatch\iris
+std::wstring runtime_home();  // alias of base_dir (single canonical home resolution)
+// Pure home-resolution precedence helper (testable):
+//   1) env IRIS_HOME   2) env IRIS_HOME
+//   3) exe_dir if <exe_dir>\config.json exists (portable/custom install layout)
+//   4) default_home (Documents\Overwatch\iris or legacy fallback)
+std::wstring resolve_runtime_home(const std::wstring& exe_dir_path, const std::wstring& env_ct,
+                                  const std::wstring& env_iris, const std::wstring& default_home);
 std::wstring repo_dir();  // source/build repo: IRIS_REPO, exe dir / its parent if bin, or C:\iris
 std::wstring join_path(const std::wstring& a, const std::wstring& b);
 std::wstring parent_dir(const std::wstring& path);
@@ -36,6 +45,38 @@ bool dir_exists(const std::wstring& path);
 bool ensure_dir(const std::wstring& path);  // recursive
 std::wstring temp_dir();
 bool remove_tree(const std::wstring& dir);
+
+// Centralized launcher runtime-path layout under one resolved home. The
+// environment convention is HOME env (IRIS_HOME or IRIS_HOME) plus the
+// standard subfolders: config.json, logs\, data\replays\, state\, capture\,
+// screenshots\, temp\, status\. install_dir is <home>\openwatch (installed
+// layout; dev repos may still resolve vendor\openwatch separately).
+struct RuntimePaths {
+    std::wstring home;
+    std::wstring config_path;
+    std::wstring logs_dir;
+    std::wstring data_dir;
+    std::wstring replays_dir;
+    std::wstring state_dir;
+    std::wstring capture_dir;
+    std::wstring screenshots_dir;
+    std::wstring temp_dir;
+    std::wstring status_dir;
+};
+RuntimePaths runtime_paths(const std::wstring& base, const std::wstring& export_dir_override = L"");
+
+// Environment block for OpenWatch/game child processes so the injected overlay
+// resolves the same runtime home (IRIS_HOME + IRIS_HOME) and state/library.
+std::vector<wchar_t> build_openwatch_child_env(const std::wstring& home, const std::wstring& state_dir,
+                                                const std::wstring& library_dir);
+
+// Clipboard + inline-edit cut helper. Returns true only when the clipboard
+// transfer succeeded; cut erases the selection only after a successful
+// transfer (pure helper testable with a simulated failure).
+bool clipboard_set_text_unicode(HWND owner, const std::wstring& text);
+bool clipboard_set_text_unicode_with(HWND owner, const std::wstring& text,
+                                     const std::function<bool(HWND, const std::wstring&)>& impl);
+bool apply_cut_selection(std::wstring& text, int sel_a, int sel_b, int& caret, int& anchor, bool clipboard_ok);
 
 // Files
 bool read_file(const std::wstring& path, std::string& out);

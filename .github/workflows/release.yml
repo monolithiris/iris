@@ -1,21 +1,31 @@
 name: Release
 
-# Builds iris from source and publishes a GitHub Release with the Inno Setup
-# installer, portable zip, payload manifest and checksums.
+# Release pipeline for iris / iris.
 #
-# Versioning (VERSION or release/VERSION holds e.g. "1.0.0"):
+# Authoritative build path:
+#   * The reviewed/tested launcher bin\iris.exe (bin\iris.exe in the public
+#     repo) is committed and shipped AS-IS. CI does NOT rebuild the launcher with a
+#     different runner toolchain.
+#   * OpenWatch is built from vendored source with the pinned Go 1.27.5 toolchain
+#     (deterministic Go flags; the MSVC-built openwatch.dll still depends on the
+#     runner's Visual Studio toolchain version - see release\README.md).
+#   * release\build_installer.py produces deterministic payload-manifest.json and
+#     fingerprints.json (no timestamps) and SHA256SUMS.txt covering the installer,
+#     portable zip, manifest, fingerprints.json and RELEASE_NOTES.md.
+#
+# Versioning / triggers:
+#   * VERSION and release\VERSION must agree when both exist; the resolved version
+#     (VERSION or a pushed v<version> tag or version_override) must match them.
 #   * push to main / workflow_dispatch:
-#       - if tag v<version> does not exist yet, this commit is released as v<version>
-#         (stable, marked latest);
-#       - if v<version> already exists on an older commit, this commit is released as
-#         v<version>-<shortsha> (prerelease, so "latest" stays on the versioned release);
-#       - if the tag for this commit already exists, the run is skipped unless
-#         force_release is set (workflow_dispatch), which rebuilds and replaces assets.
-#   * push of a v* tag: builds and creates/updates the release for that tag.
-#
-# Requires: public repo on GitHub with Actions enabled. Uses the built-in GITHUB_TOKEN
-# (contents: write) to create tags and releases. Local equivalent of the build:
-#   python release\build_installer.py
+#       - if tag v<version> does not exist yet: release v<version>;
+#       - if v<version> exists on an older commit: v<version>-<shortsha> prerelease;
+#       - if the tag for this commit already exists: skip unless force_release.
+#   * push of a v* tag: release that tag (tag must equal v<VERSION>).
+#   * prerelease is derived from the version suffix in every trigger path.
+#   * plan outputs tag/version; build+publish concurrency is keyed by that tag/version.
+#   * build has read-only permissions; publish runs in the protected `release`
+#     environment with contents: write, cleans stale assets, never moves latest
+#     backwards for an older release update, and verifies uploaded assets.
 
 on:
   push:
@@ -29,48 +39,39 @@ on:
         type: boolean
         default: false
       version_override:
-        description: "Override version (e.g. 1.0.1 or 1.0.1-rc1); default reads VERSION / release/VERSION"
+        description: "Optional version check value; must equal VERSION / release/VERSION when provided"
         required: false
         type: string
         default: ""
 
 permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  release:
-    name: Build and publish iris release
+  plan:
+    name: Resolve version and release action
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
     outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      should_release: ${{ steps.version.outputs.should_release }}
-
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      action: ${{ steps.version.outputs.action }}
+      tag_exists: ${{ steps.version.outputs.tag_exists }}
+      commit_sha: ${{ steps.version.outputs.commit_sha }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+      release_name: ${{ steps.version.outputs.release_name }}
+      is_newest: ${{ steps.version.outputs.is_newest }}
+      was_latest: ${{ steps.version.outputs.was_latest }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.27.5"
-          cache-dependency-path: vendor/openwatch/go.sum
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      # Decides whether this run is a new release, an update (force / tag push), or a skip.
-      - name: Resolve version and release tag
+      - name: Resolve version, validate consistency and decide release action
         id: version
         shell: pwsh
         env:
@@ -99,7 +100,7 @@ jobs:
           }
 
           function Get-Releases {
-            $json = & gh release list --repo $repo --limit 100 --json tagName,isPrerelease,isDraft,createdAt,targetCommitish 2>$null
+            $json = & gh release list --repo $repo --limit 100 --json tagName,isPrerelease,isDraft,createdAt,targetCommitish,isLatest 2>$null
             if ($LASTEXITCODE -ne 0 -or -not $json) { return @() }
             $parsed = ($json -join "`n") | ConvertFrom-Json
             return @($parsed | Where-Object { -not $_.isDraft })
@@ -110,25 +111,39 @@ jobs:
             Add-Content -Path $env:GITHUB_OUTPUT -Value "$Name=$Value" -Encoding utf8
           }
 
-          # ---- 1. Base version
-          $version = ''
-          if ($env:EVENT_VERSION_OVERRIDE) { $version = $env:EVENT_VERSION_OVERRIDE.Trim() }
-          if (-not $version) {
-            foreach ($p in @('VERSION', 'release/VERSION')) {
-              if (Test-Path -LiteralPath $p) { $version = (Get-Content -LiteralPath $p -Raw).Trim(); break }
-            }
-          }
-          if (-not $version) { throw 'No version_override and no VERSION file (looked for VERSION and release/VERSION)' }
-          $version = $version -replace '^[vV]', ''
-          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.+-]+)?$') {
-            throw "Invalid version '$version' (expected MAJOR.MINOR.PATCH with optional suffix)"
+          function ConvertTo-SemVer([string]$Text) {
+            $m = [regex]::Match(($Text -replace '^[vV]', ''), '^([0-9]+)\.([0-9]+)\.([0-9]+)')
+            if (-not $m.Success) { return $null }
+            return [version]("{0}.{1}.{2}" -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value)
           }
 
-          # ---- 2. Decide tag / action
+          # ---- 1. VERSION / release/VERSION consistency
+          $rootVersion = ''
+          $relVersion = ''
+          if (Test-Path -LiteralPath 'VERSION') { $rootVersion = ((Get-Content -LiteralPath 'VERSION' -Raw) -replace '^[vV]', '').Trim() }
+          if (Test-Path -LiteralPath 'release/VERSION') { $relVersion = ((Get-Content -LiteralPath 'release/VERSION' -Raw) -replace '^[vV]', '').Trim() }
+          if ($rootVersion -and $relVersion -and ($rootVersion -ne $relVersion)) {
+            throw "VERSION ('$rootVersion') and release/VERSION ('$relVersion') disagree; align them before releasing"
+          }
+          $fileVersion = if ($rootVersion) { $rootVersion } elseif ($relVersion) { $relVersion } else { '' }
+          if (-not $fileVersion) { throw 'No VERSION or release/VERSION file found' }
+          if ($fileVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.+-]+)?$') {
+            throw "Invalid VERSION '$fileVersion' (expected MAJOR.MINOR.PATCH with optional suffix)"
+          }
+
+          $override = ($env:EVENT_VERSION_OVERRIDE).Trim()
+          if ($override) {
+            $override = $override -replace '^[vV]', ''
+            if ($override -ne $fileVersion) {
+              throw "version_override '$override' does not match VERSION '$fileVersion'; releasing a mislabeled version is not allowed"
+            }
+          }
+
+          # ---- 2. Resolve tag / version / prerelease / action
           $isTagPush = ($event -eq 'push' -and $ref -like 'refs/tags/*')
           $commit = $sha
           $tag = ''
-          $prerelease = $false
+          $version = $fileVersion
           $name = ''
           $action = 'create'
           $tagExists = $false
@@ -140,15 +155,17 @@ jobs:
             if ($tag -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.+-]+)?)$') {
               throw "Tag '$tag' is not a v<MAJOR.MINOR.PATCH> tag"
             }
-            $version = $Matches[1]
+            $tagVersion = $Matches[1]
+            if ($tagVersion -ne $fileVersion) {
+              throw "Tag '$tag' (version '$tagVersion') does not match VERSION '$fileVersion'"
+            }
+            $version = $tagVersion
             $resolved = (& git rev-parse "$tag^{commit}" 2>$null)
             if ($LASTEXITCODE -ne 0 -or -not $resolved) {
-              # Tag ref may not be local on a tag-push checkout; HEAD is the tagged commit.
               $resolved = (& git rev-parse HEAD 2>$null)
             }
             if ($LASTEXITCODE -ne 0 -or -not $resolved) { throw "Cannot resolve tag $tag to a commit" }
             $commit = $resolved.Trim()
-            $prerelease = $version.Contains('-')
             $name = "iris v$version"
             $tagExists = $true
             if (@($releases | Where-Object { $_.tagName -eq $tag }).Count -gt 0) { $action = 'update' }
@@ -158,23 +175,20 @@ jobs:
             $stableTag = "v$version"
             $stableSha = Get-TagCommitSha $stableTag
             if ($stableSha -and $stableSha -eq $commit) {
-              # HEAD already carries the stable version tag.
+              # HEAD already carries the version tag.
               $tag = $stableTag
-              $prerelease = $version.Contains('-')
               $name = "iris v$version"
               $tagExists = $true
               if ($force) { $action = 'update' } else { $action = 'skip'; $should = 'false' }
             } else {
               if (-not $stableSha) {
-                # VERSION has not been released yet: this commit becomes the stable v<version>.
+                # VERSION has not been released yet: this commit becomes v<version>.
                 $tag = $stableTag
-                $prerelease = $false
                 $name = "iris v$version"
                 $tagSha = $null
               } else {
                 # Version already released earlier: immutable per-commit prerelease tag.
                 $tag = "v$version-$short"
-                $prerelease = $true
                 $name = "iris v$version build $short"
                 $tagSha = Get-TagCommitSha $tag
               }
@@ -198,6 +212,21 @@ jobs:
             }
           }
 
+          # Prerelease flag comes from the version suffix in every trigger path.
+          $prerelease = $version.Contains('-')
+          $existing = @($releases | Where-Object { $_.tagName -eq $tag })
+          $wasLatest = ($existing.Count -gt 0 -and [bool]$existing[0].isLatest)
+
+          # Never move `latest` backwards: only a stable version with no newer stable release is newest.
+          $verObj = ConvertTo-SemVer $version
+          $newerStable = $false
+          foreach ($r in $releases) {
+            if ($r.isPrerelease -or $r.isDraft) { continue }
+            $rv = ConvertTo-SemVer $r.tagName
+            if ($rv -and $verObj -and ($rv -gt $verObj)) { $newerStable = $true }
+          }
+          $isNewest = ((-not $prerelease) -and (-not $newerStable))
+
           $shortSha = $commit.Substring(0, [Math]::Min(7, $commit.Length))
           Set-Output 'should_release' $should
           Set-Output 'version' $version
@@ -208,44 +237,61 @@ jobs:
           Set-Output 'commit_sha' $commit
           Set-Output 'short_sha' $shortSha
           Set-Output 'release_name' $name
+          Set-Output 'is_newest' $isNewest.ToString().ToLower()
+          Set-Output 'was_latest' $wasLatest.ToString().ToLower()
 
-          Write-Host "version=$version tag=$tag prerelease=$prerelease action=$action should_release=$should tag_exists=$tagExists commit=$commit"
+          Write-Host "version=$version file=$fileVersion tag=$tag prerelease=$prerelease action=$action should_release=$should tag_exists=$tagExists is_newest=$isNewest was_latest=$wasLatest commit=$commit"
           if ($should -eq 'true') {
             Write-Host "::notice title=iris release::Publishing $tag ($name) from $commit"
           } else {
             Write-Host "::notice title=iris release::Commit $commit is already released as $tag; skipping build (use workflow_dispatch force_release to rebuild)"
           }
 
-      - name: Build launcher (iris.exe)
-        if: steps.version.outputs.should_release == 'true'
+  build:
+    name: Build and verify iris release artifacts
+    needs: plan
+    if: needs.plan.outputs.should_release == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: release-${{ needs.plan.outputs.tag || needs.plan.outputs.version }}
+      cancel-in-progress: false
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go (pinned 1.27.5)
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.27.5"
+          check-latest: false
+          cache-dependency-path: vendor/openwatch/go.sum
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      # Authoritative launcher path: package the committed/tested binary; never rebuild it here.
+      - name: Verify committed launcher binary
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # src\launcher\build.bat uses a fixed default VS 2022 BuildTools vcvars path. If that path is
-          # absent (e.g. the runner has VS Enterprise), run a temporary copy of the script with
-          # the path substituted; src\launcher\build.bat itself is never modified.
-          $defaultVcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
-          $bat = 'src\launcher\build.bat'
-          if (-not (Test-Path -LiteralPath $defaultVcvars)) {
-            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-            if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere.exe not found; no Visual Studio C++ tools available' }
-            $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-            if (-not $vs) { throw 'No Visual Studio installation with the x64 C++ tools was found' }
-            $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-            if (-not (Test-Path -LiteralPath $vcvars)) { throw "vcvars64.bat not found at $vcvars" }
-            $bat = 'src\launcher\build_ci.bat'
-            (Get-Content -LiteralPath 'src\launcher\build.bat' -Raw).Replace($defaultVcvars, $vcvars) | Set-Content -LiteralPath $bat -Encoding ascii
-            Write-Host "Using vcvars from $vs"
-          }
-          cmd /c $bat
-          $rc = $LASTEXITCODE
-          Remove-Item -LiteralPath 'src\launcher\build_ci.bat' -ErrorAction SilentlyContinue
-          if ($rc -ne 0) { throw "launcher build failed with exit code $rc" }
-          if (-not (Test-Path -LiteralPath 'bin\iris.exe')) { throw 'bin\iris.exe was not produced' }
-          Get-Item bin\iris.exe | Select-Object FullName, Length, LastWriteTime
+          $launcher = 'bin\iris.exe'
+          if (-not (Test-Path -LiteralPath $launcher)) { throw "missing committed launcher: $launcher" }
+          & git ls-files --error-unmatch $launcher | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "$launcher is not tracked in git; commit the tested public launcher before releasing" }
+          $item = Get-Item -LiteralPath $launcher
+          $hash = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Packaging committed launcher $launcher ($($item.Length) bytes, sha256 $hash)"
+          if ($item.Length -lt 500000) { throw "$launcher looks truncated ($($item.Length) bytes)" }
 
       - name: Build OpenWatch (server + client DLL)
-        if: steps.version.outputs.should_release == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -253,55 +299,113 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "OpenWatch build failed with exit code $LASTEXITCODE" }
           foreach ($f in @('vendor\openwatch\build\openwatch.exe', 'vendor\openwatch\build\openwatch.dll')) {
             if (-not (Test-Path -LiteralPath $f)) { throw "missing build output $f" }
-            Get-Item $f | Select-Object FullName, Length
+            Get-Item -LiteralPath $f | Select-Object FullName, Length
           }
 
-      - name: Ensure Inno Setup 6
-        if: steps.version.outputs.should_release == 'true'
+      - name: Ensure Inno Setup 6.7.4 (checksum-pinned)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # Locates ISCC.exe (PATH / Program Files / tools\innosetup) or downloads and installs
-          # Inno Setup 6.7.4 silently into tools\innosetup.
           python release\build_installer.py --ensure-inno
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup setup failed with exit code $LASTEXITCODE" }
 
-      - name: Build installer, portable zip, manifest and checksums
-        if: steps.version.outputs.should_release == 'true'
+      - name: Build installer, portable zip, manifest, notes and checksums
         shell: pwsh
         env:
-          CT_VERSION: ${{ steps.version.outputs.version }}
+          CT_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           python release\build_installer.py --version "$env:CT_VERSION"
           if ($LASTEXITCODE -ne 0) { throw "build_installer failed with exit code $LASTEXITCODE" }
           Get-ChildItem release\dist | Select-Object Name, Length
 
+      - name: Verify local release dist
+        shell: pwsh
+        env:
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python src\release\verify_release.py --dist release\dist --version "$env:CT_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "local release verification failed" }
+
+      - name: Smoke test committed launcher (isolated temp home)
+        shell: pwsh
+        env:
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python src\release\smoke_check.py --launcher bin\iris.exe --version "$env:CT_VERSION" --json
+          if ($LASTEXITCODE -ne 0) { throw "launcher smoke check failed" }
+
+      - name: Smoke test packaged payload launcher (isolated temp home)
+        shell: pwsh
+        env:
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python src\release\smoke_check.py --launcher release\staging\payload\iris.exe --version "$env:CT_VERSION" --expect-openwatch-present --json
+          if ($LASTEXITCODE -ne 0) { throw "payload smoke check failed" }
+
       - name: Upload workflow artifacts
-        if: steps.version.outputs.should_release == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: iris-${{ steps.version.outputs.version }}
+          name: iris-${{ needs.plan.outputs.version }}
           path: |
             release/dist/iris-Setup-*.exe
             release/dist/iris-Portable-*.zip
             release/dist/payload-manifest.json
-            release/dist/SHA256SUMS.txt
+            release/dist/fingerprints.json
             release/dist/RELEASE_NOTES.md
+            release/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release
-        if: steps.version.outputs.should_release == 'true'
+  publish:
+    name: Publish and verify GitHub Release
+    needs: [plan, build]
+    if: needs.plan.outputs.should_release == 'true'
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.plan.outputs.tag || needs.plan.outputs.version }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout (for verification scripts)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: iris-${{ needs.plan.outputs.version }}
+          path: dist
+
+      - name: Pre-upload verification
         shell: pwsh
         env:
-          CT_VERSION: ${{ steps.version.outputs.version }}
-          CT_TAG: ${{ steps.version.outputs.tag }}
-          CT_NAME: ${{ steps.version.outputs.release_name }}
-          CT_ACTION: ${{ steps.version.outputs.action }}
-          CT_PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          CT_TAG_EXISTS: ${{ steps.version.outputs.tag_exists }}
-          CT_COMMIT: ${{ steps.version.outputs.commit_sha }}
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python src\release\verify_release.py --dist dist --version "$env:CT_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "pre-upload verification failed" }
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+          CT_TAG: ${{ needs.plan.outputs.tag }}
+          CT_NAME: ${{ needs.plan.outputs.release_name }}
+          CT_ACTION: ${{ needs.plan.outputs.action }}
+          CT_PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          CT_TAG_EXISTS: ${{ needs.plan.outputs.tag_exists }}
+          CT_COMMIT: ${{ needs.plan.outputs.commit_sha }}
+          CT_IS_NEWEST: ${{ needs.plan.outputs.is_newest }}
+          CT_WAS_LATEST: ${{ needs.plan.outputs.was_latest }}
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = $env:GITHUB_REPOSITORY
@@ -309,25 +413,48 @@ jobs:
           $version = $env:CT_VERSION
           $name = $env:CT_NAME
           $prerelease = ($env:CT_PRERELEASE -eq 'true')
+          $isNewest = ($env:CT_IS_NEWEST -eq 'true')
+          $wasLatest = ($env:CT_WAS_LATEST -eq 'true')
           $assets = @(
-            "release/dist/iris-Setup-$version.exe",
-            "release/dist/iris-Portable-$version.zip",
-            "release/dist/payload-manifest.json",
-            "release/dist/SHA256SUMS.txt"
+            "dist/iris-Setup-$version.exe",
+            "dist/iris-Portable-$version.zip",
+            "dist/payload-manifest.json",
+            "dist/fingerprints.json",
+            "dist/RELEASE_NOTES.md",
+            "dist/SHA256SUMS.txt"
           )
           foreach ($a in $assets) {
             if (-not (Test-Path -LiteralPath $a)) { throw "missing release asset: $a" }
           }
-          $notes = 'release/dist/RELEASE_NOTES.md'
+          $expectedNames = @($assets | ForEach-Object { Split-Path -Leaf $_ })
+          $notes = 'dist/RELEASE_NOTES.md'
           $title = if ($name) { $name } else { "iris v$version" }
 
           if ($env:CT_ACTION -eq 'update') {
             Write-Host "Updating existing release $tag with rebuilt assets"
+            # Remove stale assets that are not part of the current expected asset set.
+            $raw = & gh release view $tag --repo $repo --json assets
+            if ($LASTEXITCODE -ne 0) { throw "gh release view failed" }
+            $existing = ($raw -join "`n") | ConvertFrom-Json
+            foreach ($a in @($existing.assets)) {
+              if ($expectedNames -notcontains $a.name) {
+                Write-Host "Deleting stale release asset: $($a.name)"
+                & gh release delete-asset $tag $a.name --repo $repo --yes
+                if ($LASTEXITCODE -ne 0) { throw "gh release delete-asset failed for $($a.name)" }
+              }
+            }
             $uploadArgs = @('release', 'upload', $tag) + $assets + @('--clobber', '--repo', $repo)
             & gh @uploadArgs
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
             $editArgs = @('release', 'edit', $tag, '--repo', $repo, '--title', $title, '--notes-file', $notes)
-            if ($prerelease) { $editArgs += '--prerelease' } else { $editArgs += '--latest' }
+            if ($prerelease) {
+              $editArgs += @('--prerelease', '--latest=false')
+            } elseif ($isNewest -or $wasLatest) {
+              $editArgs += '--latest'
+            } else {
+              # Older stable release update must never move 'latest' backwards.
+              $editArgs += '--latest=false'
+            }
             & gh @editArgs
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
           } else {
@@ -337,8 +464,24 @@ jobs:
             } else {
               $createArgs += @('--target', $env:CT_COMMIT)
             }
-            if ($prerelease) { $createArgs += '--prerelease' }
+            if ($prerelease) {
+              $createArgs += @('--prerelease', '--latest=false')
+            } elseif ($isNewest) {
+              $createArgs += '--latest'
+            } else {
+              $createArgs += '--latest=false'
+            }
             & gh @createArgs
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           }
           Write-Host "Published $tag ($title)"
+
+      - name: Post-upload verification (download assets and compare with built dist)
+        shell: pwsh
+        env:
+          CT_VERSION: ${{ needs.plan.outputs.version }}
+          CT_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python src\release\verify_release.py --tag "$env:CT_TAG" --repo "$env:GITHUB_REPOSITORY" --version "$env:CT_VERSION" --gh gh --compare-dist dist
+          if ($LASTEXITCODE -ne 0) { throw "post-upload release verification failed" }

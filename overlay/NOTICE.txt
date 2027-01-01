@@ -7,10 +7,18 @@ launcher after Play Offline (or with --inject-overlay), hooks the Direct3D 11
 swap chain, and draws the ImGui editor controls. Press Insert to open/close
 the editor controls.
 
-Runtime dependencies (not bundled here; expected from Windows / the game):
+Runtime dependencies:
   d3d11.dll (and Direct3D 11's dxgi.dll), D3DCOMPILER_47.dll, WINMM.dll,
-  IMM32.dll, SHELL32.dll, KERNEL32.dll, USER32.dll, MSVCP140.dll,
-  VCRUNTIME140.dll, VCRUNTIME140_1.dll, and the UCRT (api-ms-win-crt-*).
+  IMM32.dll, SHELL32.dll, KERNEL32.dll, USER32.dll, and the UCRT
+  (api-ms-win-crt-*) are Windows components expected from the operating
+  system / the game.
+
+  The Microsoft Visual C++ 2015-2022 x64 runtime DLLs msvcp140.dll,
+  vcruntime140.dll and vcruntime140_1.dll are redistributed app-locally
+  beside this DLL under overlay\ with the release payload, under the terms of
+  the Microsoft Visual Studio redistributable license. They are Microsoft
+  redistributable components, are not part of the project code, and remain
+  subject to Microsoft's license terms.
 
 The DLL includes the following third-party components:
 

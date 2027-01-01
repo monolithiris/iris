@@ -11,7 +11,7 @@
 - [ ] Overwatch 1.74 installed
 - [ ] One download: `iris-Setup-<version>.exe` from **Releases**
 
-No Python, Go, Git, Visual Studio, or separate OpenWatch build is required. Release notes are on the [Releases](../../releases) page.
+No Python, Go, Git, Visual Studio, or separate OpenWatch build is required. Release notes are on the [Releases](../../releases) page. Current version: **1.5.0**.
 
 ## 📥 Install
 
@@ -28,7 +28,7 @@ No Python, Go, Git, Visual Studio, or separate OpenWatch build is required. Rele
 - [ ] Download `iris-Portable-<version>.zip` from [Releases](../../releases)
 - [ ] Unzip it anywhere and run `iris.exe`
 
-Same app and features. Saves/config default to `Documents\Overwatch\iris`; set `IRIS_HOME` to keep everything next to the exe. Use this if the installer gives you trouble.
+Same app and features. Saves/config default to `Documents\Overwatch\iris`; set `IRIS_HOME` to keep everything next to the exe, or keep a `config.json` next to `iris.exe` (used when no home override is set). Use this if the installer gives you trouble.
 
 ### Silent install (optional)
 
@@ -36,7 +36,7 @@ Same app and features. Saves/config default to `Documents\Overwatch\iris`; set `
 iris-Setup-<version>.exe /VERYSILENT /GAMEEXE="C:\Overwatch\_retail_\Overwatch.exe"
 ```
 
-`/GAMEEXE=` only writes `game_path` into `config.json` when no config exists yet; an existing config is never overwritten.
+`/GAMEEXE=` only writes `game_path` into `config.json` when no config exists yet; an existing config is never overwritten. The config lands at `<install dir>\config.json` beside `iris.exe` (including custom `/DIR=` installs) and is read when no `IRIS_HOME` override is set.
 
 ### Is this safe for my Overwatch install?
 
@@ -86,12 +86,12 @@ Handy keys:
 - Effect groups (**Post-processing**, **SSAO**, **SSR / Ray Tracing**, **Depth of Field**) are collapsible, and each header checkbox stays visible and clickable when collapsed. **Looks / Visual Presets** and **Engine render options** are collapsible too; per-value `x` resets and `looks.json` still work.
 - **LOG MODE (flat log-like)** in Looks / Visual Presets: session-only toggle that snapshots your current post settings, enables Post-processing, and applies a flat LOG-like grade (exposure 0.35 EV, contrast 0.72, saturation 0.55, temperature -0.08, tint 0.04, shadows 0.18, highlights -0.22, sharpen/vignette/grain/CA 0). Sliders stay tweakable; unchecking restores the exact previous post settings including `post_enabled`. Loading a look, **Default**, **Reset All**, **Reset Post**, or switching preset clears the Log Mode flag without restoring the snapshot; `looks.json` stores the values normally. It is a stylized grade on the 8-bit SDR backbuffer, not true log dynamic range.
 - **SSAO → Protect bright FX from AO** (on by default): keeps muzzle flashes and bright gun glows from being darkened by overlay AO; turn it off for the old AO look.
-- **Autofocus** (inside Depth of Field): **Show autofocus point** draws a ring + center dot at the AF point; adjust **Auto-focus point X/Y**, **AF circle radius**, **Focus change time (s)**, **Natural refocus**, and **Autofocus exaggeration** (0–100%: 0% steady, 30% default, 100% exaggerated hunting).
+- **Autofocus** (inside Depth of Field): **Show autofocus point** draws a ring + center dot at the AF point; adjust **Auto-focus point X/Y**, **AF circle radius**, **Focus change time (s)**, **Natural refocus**, and **Autofocus exaggeration** (0-100%: 0% steady, 30% default, 100% exaggerated hunting). Autofocus and film-grain procedural timing follow replay time and a fixed seed, so paused frames freeze, jumps/restarts reproduce the same look, and 30/60/120 fps or slower/faster playback match at the same replay timestamp. Overlay preferences (section open states, UI/camera/capture settings) persist in `settings.json`; map-specific WORLD values are not saved.
 
 **WORLD tab (`WORLD / Environment`)**
 
-- OW 1.74 has no weather table; the WORLD tab exposes confirmed map lighting controls: **Sun** (rotation/elevation deltas and **Reset Sun**), **Sky / Ambient colour** (RGB 0–8), **Lighting / Exposure** (behavioural sliders: Exposure / lighting A/B, Brightness, Exposure boost, Tone bias, Shade / tint A/B), **Fog** (Fog enabled, Compute fog, Local fog detail 1–4) and **Reset World**.
-- It attaches in the background when a replay loads. Every change restores automatically when the overlay hides or the replay exits; lighting takes about 1–2 seconds to settle.
+- OW 1.74 has no weather table; the WORLD tab exposes confirmed map lighting controls: **Sun** (rotation/elevation deltas and **Reset Sun**), **Sky / Ambient colour** (RGB 0-8), **Lighting / Exposure** (behavioural sliders: Exposure / lighting A/B, Brightness, Exposure boost, Tone bias, Shade / tint A/B), **Fog** (Fog enabled, Compute fog, Local fog detail 1-4, **Reset Fog**) and **Reset World**. Shared fog settings have a single writer so WORLD never overwrites your Visuals fog settings, and **Reset World** keeps independently configured Visuals fog. Map-specific WORLD values are deliberately not persisted across restarts.
+- The WORLD header shows a short status (attached with scan time, not attached, or applying fields). It attaches in the background when a replay loads. Every change restores automatically when the overlay hides or the replay exits; lighting takes about 1–2 seconds to settle.
 
 ## 📡 Live Game (replays from live servers)
 
@@ -118,25 +118,30 @@ The **Replays** tab has two sub-tabs: **Library** and **Settings**. Each demo li
 | `PARTIAL` | Warning | Incomplete capture (read-only; your complete copy is safe) |
 | `EXPIRED` | Warning | Live link is gone (404 on **Check Live**) |
 
-There are no filter chips or helper line. The list always shows all rows, and each card shows only the **display name + tag pills**. All metadata is in the Details pane (Name, Date, source, duration, size, partial flag, library path, offline status, live origin; live-only rows show duration/chunks there too).
+The Library toolbar has a **search** box (also **Ctrl+F**) matching names, match IDs, maps/modes, tags, notes, ratings, collections, source and dates; **filter chips** with live counts (**All**, **Live**, **Imported**, **Live+Imported**, **Partial**, **Expired**); a **Sort** menu (Date newest/oldest, Name A-Z/Z-A, Duration, Size, Recently modified); and **Add Demo**. Map and mode names are shown reliably with their IDs (e.g. `Temple of Anubis (91) · Mode: Assault (20)`), with a built-in fallback if the catalog file is unavailable. Drag the splitter between the list and Details to resize them. An optional **Date line** shows each row's date/duration (and compact `#tag` chips). Empty searches/filters explain how to clear them. Search text, filter, sort, splitter position, Date line toggle and the last export/import folders are remembered across restarts.
 
 Behind the scenes replays still have three locations (live server, iris library, offline OpenWatch store), but the tags are **LIVE** (live server only), **IMPORTED** (saved in your iris library — usable offline), and **LIVE + IMPORTED** (both). Complete library demos are copied into the Play Offline store automatically, so they appear in **Career → Replays** in game.
 
 **Library actions**
 
-- **Details / rename / change date:** select a row, edit **Name** or **Date** in the Details pane → **Save Details**.
-- **Add Demo…** (or drag/drop a `.prp` or demo folder): copies into your library (tagged `IMPORTED`) and auto-syncs complete demos to the offline store. Identical files are skipped; different content with the same match id is refused.
-- **Export Bundle…**: creates `<Name>\<Name>.prp` + `meta.json` for complete library replays (live-only/partial rows cannot be exported).
+- **Details / rename / change date:** select a row, edit **Name** or **Date** in the Details pane → **Save Details**. Your draft stays bound to that replay across automatic refreshes and background imports; if the replay disappears, the draft is kept and the conflict is explained instead of saving to another row. Renaming without changing the date preserves the replay's exact timestamp seconds. If `meta.json` is unreadable or malformed, its bytes are preserved, Details shows a warning, and **Repair Metadata** (or `--repair-replay-meta`) backs it up before writing valid metadata.
+- **Creator metadata:** optional **tags**, **notes**, **rating** (0-5) and **collection** appear in Details and travel with the replay in `meta.json`, the CLI, `--list-replays --json` and Export Bundles. Use **Metadata…** on a single replay or a selection to edit them; clearing a field removes it, and unknown metadata fields are preserved.
+- **Multi-select and batch actions:** click rows with **Ctrl** to toggle, **Shift** to select a range, or **Ctrl+A** to select all visible rows; arrow/Home/End/PageUp/PageDown also navigate. The bulk bar shows the selection count and offers **Export…**, **Rename…**, **Date…**, **Metadata…**, **Delete…**, **Check Live** and **Clear**. Export/Rename/Date/Metadata show a preview before applying; hidden selected rows stay selected across searches/filters and are counted and announced in Details. Delete is permanent and cannot be undone.
+- **Add Demo…** (or drag/drop a `.prp` or demo folder): stages the selection and opens **Review staged imports** before anything is copied. Each row shows **Ready**, **In library (skip)** (identical), **Batch duplicate**, **Conflict** (same match ID, different content), **Partial** or **Invalid**; you can edit the name/date, include/exclude or remove rows, and use **Include subfolders (recursive scan)** in the Add Demo dialog (default off). **Add Selected** performs a strict commit; source files are never modified. Complete demos then auto-sync to the offline store.
+- **Export Bundle…**: creates `<Name>\<Name>.prp` + `meta.json` (including creator metadata) for complete library replays (live-only/partial rows cannot be exported). If the destination already exists, choose **Keep Both** (default, adds ` (2)`, ` (3)`…), **Replace…** (with confirmation), or **Cancel**; bundles are staged and validated before committing, so an existing bundle is never silently overwritten or left half-written. Batch Export lists the target count/destination/bundle names first; **Keep Both & Export** is the safe default.
 - **Check Live:** re-checks a live replay (marks it `EXPIRED` if gone; network errors keep the last state).
-- **Delete Library Copy:** removes your library copy and its offline-store copy when Play Offline is stopped (otherwise it asks you to close Play Offline first). Partials use **Delete Partial**, which keeps your complete copy.
-- **Play in Editor:** opens the replay in your editor (set `editor_exe` in `config.json` first; complete library replays only) — in **Settings → Play & Tools**.
+- **Delete Library Copy:** removes your library copy and its offline-store copy when Play Offline is stopped (otherwise it asks you to close Play Offline first). Deletion is bound to the replay named in the confirmation prompt; imports/drops are blocked while a modal dialog is open, and a replay that changes or disappears before confirmation cancels safely. Partials use **Delete Partial**, which keeps your complete copy.
+- **Reveal / Copy Name / Copy Path / Editor / Export Bundle / Metadata / Delete** are available from the Details pane and right-click context menu. **Play in Editor** opens the replay in your editor (configure it under **Settings → Paths & Tools**).
+- **Undo / Redo:** **Ctrl+Z** / **Ctrl+Y** (or the toolbar buttons) undo/redo metadata, batch rename/date, repair and inline Name/Date commits during the current session. If a file changed externally, undo refuses safely rather than overwriting it. Undo history is not saved across restarts; deletes, exports, staged imports and settings changes are not undoable.
+- **Background jobs:** refresh, staged import, export, delete, metadata/rename/date/repair, sync and Check Live run in the background with progress in the Library footer, cancellation between items (**Esc**) and per-item results. **Retry Failed** appears after a failed/cancelled job and retries only the failed/cancelled items; it stays available after an automatic refresh/sync.
 
 **Settings sub-tab**
 
 - **Automation & Capture:** Auto-harvest local replays, Auto-monitor live capture, Capture Replay, Harvest Local.
-- **Play & Tools:** Open Replays Folder, Play in Editor, **Sync Library to Offline Game Now** (runs the automatic library → Play Offline sync on demand; close Play Offline first).
-- **Status & Log:** last harvest/capture/sync results and log paths.
-- Complete demos sync automatically before **Play Offline** starts and after adding/harvesting while the server is stopped; partials are skipped and store entries outside the library are kept.
+- **Paths & Tools:** edit or **Browse…**/**Verify** the game executable and editor paths, **Open Replays Folder**, **Play in Editor**, and **Sync Library to Offline Game Now** (runs the automatic library → Play Offline sync on demand; close Play Offline first).
+- **Status & Log:** last harvest/capture/sync results and log paths. The sidebar **Activity** button (with entry count) opens an activity-history drawer with time-stamped job, metadata, undo/redo and path events, plus **Copy All**, **Open Logs** and **Clear**.
+- Complete demos sync automatically before **Play Offline** starts and after adding/harvesting while the server is stopped; partials are skipped and store entries outside the library are kept. Training/Practice Range entries are still refused by the offline store importer (a pre-existing OpenWatch rule, surfaced as a warning).
+- **Shortcuts:** **Ctrl+F** search, **F2** rename (single row or batch rename for a selection), **Delete** deletion request, **F5** refresh, **Ctrl+A** select all visible rows, **Esc** closes dialogs/cancels a job/clears selection or search, **Enter** commits, **Tab**/**Space** navigate/activate, and **Ctrl+Z**/**Ctrl+Y** undo/redo.
 
 Live-only rows are previews from verified scan results; nothing is saved to disk until **Harvest Replay** succeeds. The overlay's **REPLAYS — Demo Library** list also lists your iris library demos with friendly `[Iris] <name>` labels (read-only scan of the same library; partials skipped).
 
@@ -157,6 +162,9 @@ Dolly now releases its pose on completion and returns to the normal player camer
 **The WORLD tab says "not attached" or sliders are greyed out?**
 Give it a second after loading a replay — map lighting scans in the background (~2–3 s). If it still says not attached, the map did not expose the lighting object; changes restore automatically when you hide the overlay or exit the replay.
 
+**Undo or delete questions?**
+Undo/redo covers metadata, renames, dates, repair and inline Name/Date edits only during the current session. Deleting a library copy is permanent and is not undoable; the confirmation dialog lists exactly what will be removed.
+
 **Installer didn't work?**
 Use the portable zip instead — same app, no installer.
 
@@ -164,7 +172,7 @@ Use the portable zip instead — same app, no installer.
 It auto-detects `mygame.exe` / `Overwatch.exe`. Otherwise run `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"`.
 
 **Where are my files?**
-`Documents\Overwatch\iris`: `config.json`, `state\`, `data\replays\`, `logs\`. These are kept across updates and uninstalls. Run `iris.exe --help` or see [docs/LAUNCHER.md](docs/LAUNCHER.md) for the CLI.
+`Documents\Overwatch\iris`: `config.json`, `state\`, `data\replays\`, `logs\` (override the base with `IRIS_HOME`; a `config.json` next to `iris.exe` is used when no override is set). These are kept across updates and uninstalls. Overlay files (`looks.json`, `settings.json`, logs, streams) live under `Documents\Overwatch\iris` (or `IRIS_HOME`). If Play Offline was closed abruptly and sync or delete reports a stale marker, use **Settings → Clear Stale Marker…** (or `iris.exe --clear-stale-marker`); it moves the stale marker aside without touching an active session. Run `iris.exe --help` or see [docs/LAUNCHER.md](docs/LAUNCHER.md) for the CLI.
 
 ## 📖 More docs
 
@@ -188,7 +196,7 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md). Built with contributions from **DeepSeek
 
 ## 📄 License and Notices
 
-- **iris** own code: `src\`, `docs\`, `release\`, overlay.
+- **iris** own code: see [LICENSE](LICENSE) (`src\`, `docs\`, `release\`, overlay).
 - **Bundled replay editor overlay** (`overlay\ow2_overlay.dll`) includes **Dear ImGui** (MIT License) and **MinHook / Hacker Disassembler Engine** (BSD 2-Clause); full notices are in `overlay\NOTICE.txt`.
 - **Vendored OpenWatch** (`vendor\openwatch\`) is under the **OpenWatch Snapshot License 1.0** — see `vendor/openwatch/LICENSE`, `NOTICE`, and `LICENSES\`. Keep them intact when building or redistributing.
 - Overwatch is a trademark of Blizzard Entertainment. This is an independent community tool and is not affiliated with or endorsed by Blizzard.

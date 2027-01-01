@@ -49,6 +49,11 @@ struct ReplayMeta {
     long long map = 0;
     bool has_mode = false;
     long long mode = 0;
+    // v1.5 optional creator metadata (absent by default; unknown fields preserved).
+    std::vector<std::string> user_tags;
+    std::string notes;
+    int rating = 0;  // 0..5 (0 = unset)
+    std::string collection;
     std::string updated_utc;
     LiveOrigin live_origin;
 
@@ -56,6 +61,14 @@ struct ReplayMeta {
     double mtime = 0.0;
     bool partial = false;
     bool has_meta_file = false;
+    // v1.4.2: preserve unreadable/malformed existing meta.json byte-for-byte.
+    // meta_invalid = existing file is not valid JSON/object; meta_unreadable =
+    // existing file could not be read. Defaults remain in memory for display
+    // but save_replay_meta refuses to overwrite unless repair_replay_meta backs
+    // up the original explicitly.
+    bool meta_invalid = false;
+    bool meta_unreadable = false;
+    std::string meta_error;
     int64_t happened_epoch = 0;  // UTC seconds derived from happened_at (0 if unparsable)
 
     // Original meta.json object (preserves unknown fields on save).
@@ -111,9 +124,28 @@ bool export_from_rel_path(const std::wstring& dir, const std::wstring& rel, Expo
 // Atomically migrates legacy flat library files/raw folders into the canonical
 // folder layout. Idempotent; conflicting destinations are never overwritten
 // (left in place and reported). Log lines are appended to <dir>\migration.log.
+// Also runs the reversible map/mode tagged-qword migration on meta files.
 // Returns the number of moved entries (>=0); errors are appended to log/err.
 int migrate_replay_library(const std::wstring& dir, std::vector<std::string>* log = nullptr,
                            std::string* err = nullptr);
+
+// Reversible, idempotent correction of meta.json/meta.partial.json records that
+// stored tagged map/mode qwords (e.g. map 576460752303423579 -> 91). Only values
+// whose high 32 bits match the known map/mode type tag are corrected; untagged
+// 32-bit IDs are left untouched. Original raw values are preserved in
+// legacy_map/legacy_mode (plus map_mode_migrated_utc) so revert can restore them.
+// All user-authored/unknown fields are preserved. Invalid JSON is skipped and
+// counted as an error, never overwritten.
+struct MetaMigrationReport {
+    int scanned = 0;
+    int corrected = 0;
+    int reverted = 0;
+    int errors = 0;
+    std::vector<std::string> changed_files;
+    std::vector<std::string> error_messages;
+};
+MetaMigrationReport migrate_replay_meta_map_mode(const std::wstring& dir);
+MetaMigrationReport revert_replay_meta_map_mode(const std::wstring& dir);
 
 // ---- Date/time helpers. Input without a timezone is interpreted as local time and
 // converted to UTC; stored values are always UTC "YYYY-MM-DDTHH:MM:SSZ".
@@ -132,6 +164,12 @@ bool save_replay_meta(const ReplayMeta& m, std::string* err = nullptr);
 // Creates the export's meta file from sidecar/manifest defaults if missing; never
 // overwrites an existing meta (preserves user-edited name/date/live_origin).
 bool ensure_replay_meta(const std::wstring& dir, const std::wstring& prp_file_name, std::string* err = nullptr);
+// Explicit user-requested metadata repair: when an existing meta.json is
+// malformed/unreadable, copies original bytes to <meta>.corrupt-<unix>[-n],
+// writes fresh defaults derived from sidecar/manifest/file mtime, and returns
+// the repaired meta. Never called implicitly by refresh/migration/save.
+bool repair_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& out,
+                        std::wstring* backup_path = nullptr, std::string* err = nullptr);
 
 // Updates (or creates) live_origin on an export's meta and saves atomically,
 // preserving display name/date and unknown fields. status: "live" | "expired".

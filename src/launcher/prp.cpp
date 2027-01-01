@@ -48,6 +48,38 @@ uint64_t field_u64(const JValue* h, const char* key, uint64_t def) {
 
 }  // namespace
 
+uint32_t decode_map_mode_id(uint64_t raw) { return (uint32_t)(raw & 0xFFFFFFFFull); }
+
+bool is_tagged_map_mode_id(uint64_t raw, bool is_map) {
+    if (raw <= 0xFFFFFFFFull) return false;  // legitimate untagged 32-bit ID
+    uint32_t hi = (uint32_t)(raw >> 32);
+    return hi == (is_map ? kMapTypeTag : kModeTypeTag);
+}
+
+PrpMapMode decode_prp_map_mode(const uint8_t* data, size_t len) {
+    PrpMapMode r;
+    if (!data || len < 4 || memcmp(data, "prp\x09", 4) != 0) return r;
+    if (len >= 0x10) {
+        uint32_t v = decode_map_mode_id(rd64(data + 0x08));
+        if (v != 0) {
+            r.has_map = true;
+            r.map = v;
+        }
+    }
+    if (len >= 0x18) {
+        uint32_t v = decode_map_mode_id(rd64(data + 0x10));
+        if (v != 0) {
+            r.has_mode = true;
+            r.mode = v;
+        }
+    }
+    return r;
+}
+
+PrpMapMode decode_prp_map_mode(const std::string& data) {
+    return decode_prp_map_mode((const uint8_t*)data.data(), data.size());
+}
+
 std::string match_id_from_header(const PrpHeader& h) {
     char buf[64];
     _snprintf_s(buf, sizeof(buf), _TRUNCATE, "%08x%08x-%08x%08x", (unsigned)h.seq_hi, (unsigned)h.seq_lo,

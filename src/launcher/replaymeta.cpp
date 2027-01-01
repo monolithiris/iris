@@ -417,6 +417,157 @@ bool normalize_local_datetime_input(const std::wstring& input, std::wstring& iso
 }
 
 // ===========================================================================
+// Map/mode tagged-qword meta migration (reversible, idempotent)
+// ===========================================================================
+namespace {
+
+bool meta_read_object(const std::wstring& path, JValue& out) {
+    std::string raw;
+    if (!file_exists(path) || !read_file(path, raw)) return false;
+    if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB &&
+        (unsigned char)raw[2] == 0xBF)
+        raw.erase(0, 3);
+    std::string perr;
+    return json_parse(raw, out, perr) && out.type == JValue::Object;
+}
+
+void meta_erase(JValue& j, const char* key) {
+    if (j.type != JValue::Object) return;
+    for (size_t i = 0; i < j.obj.size(); ++i) {
+        if (j.obj[i].first == key) {
+            j.obj.erase(j.obj.begin() + (ptrdiff_t)i);
+            return;
+        }
+    }
+}
+
+bool meta_u64_field(const JValue& j, const char* key, uint64_t& out) {
+    const JValue* v = j.get(key);
+    if (!v) return false;
+    if (v->type == JValue::Int) {
+        if (v->i < 0) return false;
+        out = (uint64_t)v->i;
+        return true;
+    }
+    if (v->type == JValue::UInt) {
+        out = (uint64_t)v->u;
+        return true;
+    }
+    return false;
+}
+
+void meta_migrate_one(const std::wstring& path, bool revert, MetaMigrationReport& rep) {
+    JValue j;
+    if (!meta_read_object(path, j)) {
+        ++rep.errors;
+        rep.error_messages.push_back("invalid meta JSON: " + wide_to_utf8(path));
+        return;
+    }
+    bool changed = false;
+    if (!revert) {
+        bool map_fixed = false, mode_fixed = false;
+        uint64_t map_raw = 0, mode_raw = 0;
+        if (meta_u64_field(j, "map", map_raw) && is_tagged_map_mode_id(map_raw, true)) map_fixed = true;
+        if (meta_u64_field(j, "mode", mode_raw) && is_tagged_map_mode_id(mode_raw, false)) mode_fixed = true;
+        if (!map_fixed && !mode_fixed) return;
+        if (map_fixed) {
+            if (!j.get("legacy_map")) j.set("legacy_map", JValue::uinteger(map_raw));
+            j.set("map", JValue::integer((long long)decode_map_mode_id(map_raw)));
+            changed = true;
+        }
+        if (mode_fixed) {
+            if (!j.get("legacy_mode")) j.set("legacy_mode", JValue::uinteger(mode_raw));
+            j.set("mode", JValue::integer((long long)decode_map_mode_id(mode_raw)));
+            changed = true;
+        }
+        if (changed) j.set("map_mode_migrated_utc", JValue::string(now_iso_utc()));
+        if (changed) ++rep.corrected;
+    } else {
+        bool map_legacy = false, mode_legacy = false;
+        uint64_t legacy_map = 0, legacy_mode = 0;
+        map_legacy = meta_u64_field(j, "legacy_map", legacy_map);
+        mode_legacy = meta_u64_field(j, "legacy_mode", legacy_mode);
+        if (!map_legacy && !mode_legacy) return;
+        // Only revert when the corrected value still matches the legacy low 32 bits;
+        // never clobber a later user-edited map/mode.
+        if (map_legacy) {
+            uint64_t cur = 0;
+            if (meta_u64_field(j, "map", cur) && cur != (uint64_t)decode_map_mode_id(legacy_map)) {
+                ++rep.errors;
+                rep.error_messages.push_back("map changed since migration; not reverted: " + wide_to_utf8(path));
+                return;
+            }
+        }
+        if (mode_legacy) {
+            uint64_t cur = 0;
+            if (meta_u64_field(j, "mode", cur) && cur != (uint64_t)decode_map_mode_id(legacy_mode)) {
+                ++rep.errors;
+                rep.error_messages.push_back("mode changed since migration; not reverted: " + wide_to_utf8(path));
+                return;
+            }
+        }
+        if (map_legacy) {
+            j.set("map", JValue::uinteger(legacy_map));
+            meta_erase(j, "legacy_map");
+            changed = true;
+        }
+        if (mode_legacy) {
+            j.set("mode", JValue::uinteger(legacy_mode));
+            meta_erase(j, "legacy_mode");
+            changed = true;
+        }
+        if (changed) {
+            meta_erase(j, "map_mode_migrated_utc");
+            ++rep.reverted;
+        }
+    }
+    if (!changed) return;
+    std::string out = json_dump(j, 1) + "\n";
+    std::string werr;
+    if (!write_file_atomic(path, out.data(), out.size(), &werr)) {
+        ++rep.errors;
+        rep.error_messages.push_back("cannot write " + wide_to_utf8(path) + ": " + werr);
+        return;
+    }
+    rep.changed_files.push_back(wide_to_utf8(path));
+}
+
+MetaMigrationReport meta_migrate_library_impl(const std::wstring& dir, bool revert) {
+    MetaMigrationReport rep;
+    if (!dir_exists(dir)) return rep;
+    std::vector<std::wstring> metas;
+    // Canonical demo folders: <dir>\<match>\meta.json + meta.partial.json
+    for (const auto& dn : dir_entry_names(dir, true, false)) {
+        if (dn.empty() || dn[0] == L'.') continue;
+        std::wstring folder = join_path(dir, dn);
+        std::wstring m1 = join_path(folder, L"meta.json");
+        std::wstring m2 = join_path(folder, L"meta.partial.json");
+        if (file_exists(m1)) metas.push_back(m1);
+        if (file_exists(m2)) metas.push_back(m2);
+    }
+    // Any unmigrated flat metas at the library root.
+    for (const auto& fn : dir_entry_names(dir, false, true)) {
+        std::wstring l = lower_w(fn);
+        if (ends_with_w(l, L".meta.json")) metas.push_back(join_path(dir, fn));
+    }
+    for (const auto& path : metas) {
+        ++rep.scanned;
+        meta_migrate_one(path, revert, rep);
+    }
+    return rep;
+}
+
+}  // namespace
+
+MetaMigrationReport migrate_replay_meta_map_mode(const std::wstring& dir) {
+    return meta_migrate_library_impl(dir, false);
+}
+
+MetaMigrationReport revert_replay_meta_map_mode(const std::wstring& dir) {
+    return meta_migrate_library_impl(dir, true);
+}
+
+// ===========================================================================
 // Migration
 // ===========================================================================
 int migrate_replay_library(const std::wstring& dir, std::vector<std::string>* log_out, std::string* err) {
@@ -483,6 +634,8 @@ int migrate_replay_library(const std::wstring& dir, std::vector<std::string>* lo
                 std::wstring l = lower_w(n);
                 if (l == L"raw") continue;
                 if (l == L"migration.log") continue;
+                // Metadata repair/corrupt backups stay beside meta.json (never moved into raw\).
+                if (l.rfind(L"meta.json.corrupt-", 0) == 0 || l.rfind(L"meta.partial.json.corrupt-", 0) == 0) continue;
                 if (l == L"replay.prp" || l == L"replay.partial.prp" || l == L"meta.json" || l == L"meta.partial.json" ||
                     l == L"manifest.partial.json")
                     continue;
@@ -588,7 +741,13 @@ int migrate_replay_library(const std::wstring& dir, std::vector<std::string>* lo
             move_entry(join_path(dir, s.partial_manifest), join_path(folder, L"manifest.partial.json"));
     }
 
-    if (moved > 0) {
+    // ---- Step C: reversible meta map/mode tagged-qword correction.
+    MetaMigrationReport mrep = migrate_replay_meta_map_mode(dir);
+    for (const auto& f : mrep.changed_files) log("meta map/mode untag corrected " + f);
+    for (const auto& e : mrep.error_messages) log("meta migration: " + e);
+    if (mrep.errors > 0) had_err = true;
+
+    if (moved > 0 || !mrep.changed_files.empty()) {
         std::vector<std::string> prefixed;
         for (const auto& l : logs) prefixed.push_back(l);
         append_log_file(join_path(dir, L"migration.log"), prefixed);
@@ -699,15 +858,21 @@ ReplayMeta derive_defaults(const std::wstring& dir, const ExportFile& e) {
                 if (const JValue* v = hh->get("map")) {
                     unsigned long long x = 0;
                     if (v->as_u64(x)) {
-                        m.has_map = true;
-                        m.map = (long long)x;
+                        uint32_t id = decode_map_mode_id((uint64_t)x);
+                        if (id != 0) {
+                            m.has_map = true;
+                            m.map = (long long)id;
+                        }
                     }
                 }
                 if (const JValue* v = hh->get("mode")) {
                     unsigned long long x = 0;
                     if (v->as_u64(x)) {
-                        m.has_mode = true;
-                        m.mode = (long long)x;
+                        uint32_t id = decode_map_mode_id((uint64_t)x);
+                        if (id != 0) {
+                            m.has_mode = true;
+                            m.mode = (long long)id;
+                        }
                     }
                 }
             }
@@ -734,6 +899,13 @@ bool save_replay_meta(const ReplayMeta& m, std::string* err) {
         if (err) *err = "meta path is empty";
         return false;
     }
+    if (m.meta_invalid || m.meta_unreadable) {
+        if (err) {
+            *err = std::string(m.meta_unreadable ? "unreadable" : "malformed") +
+                   " meta.json is preserved; refusing to overwrite it (use Repair Metadata to back it up and rebuild)";
+        }
+        return false;
+    }
     const JValue* raw = &m.raw_json;
     JValue j = (raw && raw->type == JValue::Object) ? *raw : JValue::make_object();
     j.set("version", JValue::integer(1));
@@ -742,8 +914,46 @@ bool save_replay_meta(const ReplayMeta& m, std::string* err) {
     j.set("happened_at", JValue::string(wide_to_utf8(m.happened_at)));
     j.set("source", JValue::string(m.source.empty() ? std::string("unknown") : m.source));
     j.set("duration_s", JValue::real(m.duration_s > 0.0 ? m.duration_s : 0.0));
+    {
+        // Keep migration reversible when re-saving a meta loaded before migration.
+        const JValue* om = j.get("map");
+        unsigned long long rawm = 0;
+        if (m.has_map && om && om->as_u64(rawm) && is_tagged_map_mode_id((uint64_t)rawm, true) &&
+            (uint64_t)m.map == (uint64_t)decode_map_mode_id((uint64_t)rawm)) {
+            if (!j.get("legacy_map")) j.set("legacy_map", JValue::uinteger(rawm));
+            j.set("map_mode_migrated_utc", JValue::string(now_iso_utc()));
+        }
+        const JValue* omo = j.get("mode");
+        unsigned long long rawmo = 0;
+        if (m.has_mode && omo && omo->as_u64(rawmo) && is_tagged_map_mode_id((uint64_t)rawmo, false) &&
+            (uint64_t)m.mode == (uint64_t)decode_map_mode_id((uint64_t)rawmo)) {
+            if (!j.get("legacy_mode")) j.set("legacy_mode", JValue::uinteger(rawmo));
+            j.set("map_mode_migrated_utc", JValue::string(now_iso_utc()));
+        }
+    }
     if (m.has_map) j.set("map", JValue::integer(m.map));
     if (m.has_mode) j.set("mode", JValue::integer(m.mode));
+    // Optional creator metadata: absent by default, preserved/roundtripped when set.
+    if (!m.user_tags.empty()) {
+        JValue arr = JValue::make_array();
+        for (const auto& tag : m.user_tags)
+            if (!tag.empty()) arr.arr.push_back(JValue::string(tag));
+        if (!arr.arr.empty()) j.set("user_tags", std::move(arr));
+        else erase_key(j, "user_tags");
+    } else {
+        erase_key(j, "user_tags");
+    }
+    if (!m.notes.empty()) j.set("notes", JValue::string(m.notes));
+    else erase_key(j, "notes");
+    if (m.rating > 0) {
+        int r = m.rating > 5 ? 5 : (m.rating < 0 ? 0 : m.rating);
+        if (r > 0) j.set("rating", JValue::integer(r));
+        else erase_key(j, "rating");
+    } else {
+        erase_key(j, "rating");
+    }
+    if (!m.collection.empty()) j.set("collection", JValue::string(m.collection));
+    else erase_key(j, "collection");
     j.set("updated_utc", JValue::string(m.updated_utc.empty() ? now_iso() : m.updated_utc));
     if (m.partial) j.set("partial", JValue::boolean(true));
     else erase_key(j, "partial");
@@ -773,11 +983,25 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
     JValue j;
     std::string perr;
     bool parsed = false;
-    if (file_exists(out.meta_path) && read_file(out.meta_path, raw)) {
-        if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB &&
-            (unsigned char)raw[2] == 0xBF)
-            raw.erase(0, 3);
-        if (json_parse(raw, j, perr) && j.type == JValue::Object) parsed = true;
+    bool meta_exists = file_exists(out.meta_path);
+    if (meta_exists) {
+        if (!read_file(out.meta_path, raw)) {
+            // Existing file but read failed: never treat as missing (do not write defaults).
+            out.meta_unreadable = true;
+            out.meta_error = "cannot read " + wide_to_utf8(out.meta_path);
+        } else {
+            std::string parse_raw = raw;
+            if (parse_raw.size() >= 3 && (unsigned char)parse_raw[0] == 0xEF && (unsigned char)parse_raw[1] == 0xBB &&
+                (unsigned char)parse_raw[2] == 0xBF)
+                parse_raw.erase(0, 3);
+            if (json_parse(parse_raw, j, perr) && j.type == JValue::Object) {
+                parsed = true;
+            } else {
+                out.meta_invalid = true;
+                out.meta_error = perr.empty() ? std::string("meta.json is not a JSON object")
+                                              : ("invalid meta.json: " + perr);
+            }
+        }
     }
     if (parsed) {
         out.has_meta_file = true;
@@ -794,17 +1018,56 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
         }
         if (const JValue* v = j.get("map"); v && v->type != JValue::Null) {
             if (v->type == JValue::Int || v->type == JValue::UInt) {
-                out.has_map = true;
-                out.map = (long long)v->i64_or(0);
+                unsigned long long raw = 0;
+                if (v->as_u64(raw)) {
+                    out.has_map = true;
+                    out.map = (long long)decode_map_mode_id((uint64_t)raw);
+                }
             }
         }
         if (const JValue* v = j.get("mode"); v && v->type != JValue::Null) {
             if (v->type == JValue::Int || v->type == JValue::UInt) {
-                out.has_mode = true;
-                out.mode = (long long)v->i64_or(0);
+                unsigned long long raw = 0;
+                if (v->as_u64(raw)) {
+                    out.has_mode = true;
+                    out.mode = (long long)decode_map_mode_id((uint64_t)raw);
+                }
             }
         }
         if (const JValue* v = j.get("updated_utc"); v && v->type == JValue::String) out.updated_utc = v->s;
+        if (const JValue* tags = j.get("user_tags"); tags && tags->type == JValue::Array) {
+            for (const auto& t : tags->arr) {
+                if (t.type != JValue::String) continue;
+                std::string s = t.s;
+                // trim ASCII whitespace; skip empty; dedupe preserving order; cap 64 tags.
+                size_t a = 0, b = s.size();
+                while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+                while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+                s = s.substr(a, b - a);
+                if (s.empty()) continue;
+                bool dup = false;
+                for (const auto& ex : out.user_tags)
+                    if (lower_s(ex) == lower_s(s)) {
+                        dup = true;
+                        break;
+                    }
+                if (!dup && out.user_tags.size() < 64) out.user_tags.push_back(s);
+            }
+        }
+        if (const JValue* v = j.get("notes"); v && v->type == JValue::String) out.notes = v->s;
+        if (const JValue* v = j.get("rating"); v && (v->type == JValue::Int || v->type == JValue::UInt || v->type == JValue::Double)) {
+            long long n = v->i64_or(0);
+            if (n < 0) n = 0;
+            if (n > 5) n = 5;
+            out.rating = (int)n;
+        }
+        if (const JValue* v = j.get("collection"); v && v->type == JValue::String) {
+            std::string s = v->s;
+            size_t a = 0, b = s.size();
+            while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+            while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+            out.collection = s.substr(a, b - a);
+        }
         if (const JValue* lo = j.get("live_origin"); lo && lo->type == JValue::Object) {
             LiveOrigin l;
             l.present = true;
@@ -824,7 +1087,10 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
 
     if (!parsed) {
         out.has_meta_file = false;
-        if (create_if_missing) {
+        // Create defaults ONLY for confirmed missing meta files. Existing
+        // malformed/unreadable files are preserved byte-for-byte and surfaced
+        // via meta_invalid/meta_unreadable/meta_error.
+        if (!meta_exists && create_if_missing) {
             ReplayMeta to_write = out;
             to_write.updated_utc = now_iso();
             std::string werr;
@@ -836,6 +1102,56 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
             out.updated_utc = to_write.updated_utc;
         }
     }
+    return true;
+}
+
+bool repair_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& out, std::wstring* backup_path,
+                        std::string* err) {
+    if (backup_path) backup_path->clear();
+    ReplayMeta existing;
+    std::string lerr;
+    if (!load_replay_meta(dir, e, existing, false, &lerr)) {
+        if (err) *err = lerr.empty() ? std::string("cannot load metadata") : lerr;
+        return false;
+    }
+    if (!existing.meta_invalid && !existing.meta_unreadable) {
+        out = existing;
+        return true;  // healthy/missing (missing loaded defaults in memory)
+    }
+    // Preserve original malformed bytes before explicit repair.
+    std::wstring meta_path = existing.meta_path;
+    std::wstring backup;
+    unsigned long long ts = (unsigned long long)now_unix();
+    for (int n = 0; n < 100; ++n) {
+        std::wstring cand = meta_path + L".corrupt-" + std::to_wstring(ts);
+        if (n > 0) cand += L"-" + std::to_wstring(n);
+        if (file_exists(cand) || dir_exists(cand)) continue;
+        if (CopyFileW(meta_path.c_str(), cand.c_str(), TRUE)) {
+            backup = cand;
+            break;
+        }
+        DWORD code = GetLastError();
+        if (code == ERROR_FILE_EXISTS || code == ERROR_ALREADY_EXISTS) continue;
+        if (err) *err = "cannot back up malformed meta.json (error " + std::to_string(code) + "); original left untouched";
+        return false;
+    }
+    if (backup.empty()) {
+        if (err) *err = "cannot allocate backup name for malformed meta.json; original left untouched";
+        return false;
+    }
+    ReplayMeta fresh = derive_defaults(dir, e);
+    fresh.meta_invalid = false;
+    fresh.meta_unreadable = false;
+    fresh.meta_error.clear();
+    fresh.updated_utc = now_iso();
+    std::string werr;
+    if (!save_replay_meta(fresh, &werr)) {
+        if (err) *err = werr;
+        return false;
+    }
+    fresh.has_meta_file = true;
+    out = fresh;
+    if (backup_path) *backup_path = backup;
     return true;
 }
 
@@ -898,6 +1214,10 @@ bool ensure_replay_meta(const std::wstring& dir, const std::wstring& prp_file_na
     std::string lerr;
     if (!load_replay_meta(dir, e, m, true, &lerr)) {
         if (err) *err = lerr;
+        return false;
+    }
+    if (m.meta_invalid || m.meta_unreadable) {
+        if (err) *err = m.meta_error + " (original preserved)";
         return false;
     }
     return true;

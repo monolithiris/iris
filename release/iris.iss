@@ -24,6 +24,11 @@
 ;   - config.json is never registered for removal, and there is no
 ;     [UninstallDelete] entry, so config.json and user runtime data (state\,
 ;     data\, logs\) survive upgrades and uninstalls.
+;   - config.json is always placed at {app}\config.json beside iris.exe,
+;     including custom /DIR= installs. The launcher reads <exe_dir>\config.json
+;     when no runtime-home env override (IRIS_HOME/IRIS_HOME) is set, so
+;     /GAMEEXE= applies to custom install paths too. The default {app} is
+;     Documents\Overwatch\iris, which is also the launcher's default home.
 ;
 ; Install-time argument (case-insensitive):
 ;   /GAMEEXE=<path>   or /GAME_EXE=<path>
@@ -131,13 +136,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; Everything staged in the payload directory (iris.exe, openwatch\, docs\, ...).
 ; config.json is excluded here and handled separately below.
-Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "config.json"; Flags: ignoreversion notimestamp recursesubdirs createallsubdirs
 #if HasPayloadConfig
 ; Optional default config from prepare_payload.py --game-exe / --payload-dir.
 ; Installed only when {app}\config.json does not already exist, skipped when
 ; /GAMEEXE= is given (so [Code] writes the requested path), and never removed
 ; by the uninstaller.
-Source: "{#PayloadConfigPath}"; DestDir: "{app}"; DestName: "config.json"; Flags: onlyifdoesntexist uninsneveruninstall; Check: AllowPayloadConfig
+Source: "{#PayloadConfigPath}"; DestDir: "{app}"; DestName: "config.json"; Flags: onlyifdoesntexist notimestamp uninsneveruninstall; Check: AllowPayloadConfig
 #endif
 
 [Icons]

@@ -10,7 +10,7 @@ Output layout (runtime base = install folder, e.g.
     openwatch\\
         openwatch.exe
         openwatch.dll
-        LICENSE, NOTICE, LICENSES\\...
+        LICENSE, NOTICE, CREDITS.md, LICENSES\\...
         data\\*.json, data\\*.csv, data\\bnet_descriptors.pb (if present)
     overlay\\
         ow2_overlay.dll              bundled replay editor overlay (required)
@@ -25,12 +25,14 @@ the user's game install.
 
 Nothing from the source repo (src\\, tools\\, build\\, docs\\, vendor sources,
 state\\, logs, Python scripts, Go files) is copied.
+
+payload-manifest.json is deterministic: entries are sorted by relative path
+and no timestamp is embedded, so identical inputs produce identical bytes.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -57,6 +59,15 @@ OVERLAY_ALLOWED_FILES = {
     "ow2_overlay.dll", "NOTICE.txt",
     "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
 }
+REQUIRED_OVERLAY_FILES = (
+    "ow2_overlay.dll", "NOTICE.txt",
+    "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
+)
+REQUIRED_OPENWATCH_LICENSES = (
+    "BSD-2-Clause.txt", "BSD-3-Clause.txt",
+    "LicenseRef-OpenWatch-Snapshot-1.0.txt", "MIT.txt",
+)
+REQUIRED_OPENWATCH_DATA = ("schemas_174.json",)
 
 DEFAULT_CONFIG = {
     # Empty means auto-detect under C:\Overwatch\_retail_ (mygame.exe / Overwatch.exe);
@@ -177,7 +188,8 @@ def build_payload(repo: Path, out: Path, launcher_exe: Path, force: bool,
     ow_data_src = ow_src / "data"
 
     for p in (ow_build / "openwatch.exe", ow_build / "openwatch.dll",
-              ow_data_src / "schemas_174.json", ow_src / "LICENSE", ow_src / "NOTICE"):
+              ow_data_src / "schemas_174.json", ow_src / "LICENSE", ow_src / "NOTICE",
+              ow_src / "CREDITS.md"):
         if not p.is_file():
             raise PayloadError(f"required source file missing: {p}")
     overlay_src = repo / "overlay" / "ow2_overlay.dll"
@@ -214,12 +226,16 @@ def build_payload(repo: Path, out: Path, launcher_exe: Path, force: bool,
     # 4. Licensing/notice files (required by the OpenWatch Snapshot License).
     copy_file(ow_src / "LICENSE", ow_out / "LICENSE")
     copy_file(ow_src / "NOTICE", ow_out / "NOTICE")
+    copy_file(ow_src / "CREDITS.md", ow_out / "CREDITS.md")
     lic_src = ow_src / "LICENSES"
     if not lic_src.is_dir():
         raise PayloadError(f"LICENSES folder missing: {lic_src}")
     lic_files = sorted(p for p in lic_src.rglob("*") if p.is_file())
     if not lic_files:
         raise PayloadError(f"LICENSES folder has no files: {lic_src}")
+    for req_lic in REQUIRED_OPENWATCH_LICENSES:
+        if not (lic_src / req_lic).is_file():
+            raise PayloadError(f"required OpenWatch license file missing: {lic_src / req_lic}")
     for src in lic_files:
         rel = src.relative_to(lic_src)
         copy_file(src, ow_out / "LICENSES" / rel)
@@ -229,10 +245,10 @@ def build_payload(repo: Path, out: Path, launcher_exe: Path, force: bool,
     copy_file(overlay_src, overlay_out / "ow2_overlay.dll", expected_min=1024 * 1024)
     for extra_name in ("NOTICE.txt", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
         extra_src = repo / "overlay" / extra_name
-        if extra_src.is_file():
-            copy_file(extra_src, overlay_out / extra_name, expected_min=1024 if extra_name.lower().endswith(".dll") else 1)
-        elif extra_name.lower().endswith(".dll"):
-            raise PayloadError(f"required overlay runtime missing: {extra_src}")
+        if not extra_src.is_file():
+            raise PayloadError(f"required overlay file missing: {extra_src}")
+        copy_file(extra_src, overlay_out / extra_name,
+                  expected_min=1024 if extra_name.lower().endswith(".dll") else 1)
 
     # 6. Optional config template (also written when --game-exe records a path).
     if write_config_flag or game_exe:
@@ -246,23 +262,29 @@ def verify_and_manifest(out: Path) -> list[dict]:
         "iris.exe",
         "openwatch/openwatch.exe",
         "openwatch/openwatch.dll",
-        "openwatch/data/schemas_174.json",
         "openwatch/LICENSE",
         "openwatch/NOTICE",
-        "overlay/ow2_overlay.dll",
-    ]
+        "openwatch/CREDITS.md",
+    ] + [f"openwatch/data/{name}" for name in REQUIRED_OPENWATCH_DATA] \
+      + [f"overlay/{name}" for name in REQUIRED_OVERLAY_FILES]
     for rel in required:
         p = out / rel
         if not p.is_file() or p.stat().st_size == 0:
             raise PayloadError(f"verification failed: missing/empty {rel}")
-    if not any((out / "openwatch" / "LICENSES").glob("*")):
-        raise PayloadError("verification failed: openwatch/LICENSE has no files")
+    lic_dir = out / "openwatch" / "LICENSES"
+    if not any(lic_dir.glob("*")):
+        raise PayloadError("verification failed: openwatch/LICENSES has no files")
+    for req_lic in REQUIRED_OPENWATCH_LICENSES:
+        lp = lic_dir / req_lic
+        if not lp.is_file() or lp.stat().st_size == 0:
+            raise PayloadError(f"verification failed: missing/empty openwatch/LICENSES/{req_lic}")
 
     entries: list[dict] = []
     problems: list[str] = []
-    for p in sorted(out.rglob("*")):
-        if not p.is_file() and not p.is_symlink():
-            continue
+    # Explicitly allowed documentation files that would otherwise match FORBIDDEN_SUFFIXES.
+    allowed_docs = {"openwatch/CREDITS.md"}
+    all_paths = [p for p in out.rglob("*") if p.is_file() or p.is_symlink()]
+    for p in sorted(all_paths, key=lambda q: q.relative_to(out).as_posix()):
         rel = p.relative_to(out).as_posix()
         if rel == MANIFEST_NAME:
             continue
@@ -273,7 +295,7 @@ def verify_and_manifest(out: Path) -> list[dict]:
         bad_dirs = parts & FORBIDDEN_DIR_NAMES
         if bad_dirs:
             problems.append(f"forbidden directory in payload: {rel} ({sorted(bad_dirs)})")
-        if p.suffix.lower() in FORBIDDEN_SUFFIXES:
+        if p.suffix.lower() in FORBIDDEN_SUFFIXES and rel not in allowed_docs:
             problems.append(f"forbidden file type in payload: {rel}")
         if rel.startswith("openwatch/data/") and p.suffix.lower() not in DATA_ALLOWED_SUFFIXES:
             problems.append(f"unexpected file in openwatch/data: {rel}")
@@ -288,16 +310,17 @@ def verify_and_manifest(out: Path) -> list[dict]:
     if problems:
         raise PayloadError("verification failed:\n  " + "\n  ".join(problems))
 
+    # Deterministic: no generation timestamp, entries sorted by relative path.
     manifest = {
         "schema": SCHEMA_VERSION,
         "tool": "iris",
-        "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "note": "Installer metadata; safe to delete from the runtime folder.",
         "total_files": len(entries),
         "total_bytes": sum(e["size"] for e in entries),
         "files": entries,
     }
-    (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+    (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1) + "\n",
+                                     encoding="utf-8", newline="\n")
     return entries
 
 
@@ -337,7 +360,8 @@ def self_test(out: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Assemble the self-contained iris runtime payload.")
-    ap.add_argument("--repo", default=r"C:\iris", help="private iris repo root (default: C:\\iris)")
+    ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]),
+                    help="repository root (default: the repository containing this script)")
     ap.add_argument("--out", required=True, help="output payload folder (becomes the runtime base)")
     ap.add_argument("--launcher-exe", default=None,
                     help="iris.exe to bundle (default: <repo>\\bin\\iris.exe)")

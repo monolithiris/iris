@@ -67,6 +67,23 @@ struct StreamInfo {
 
 std::string match_id_from_header(const PrpHeader& h);
 bool parse_prp_header(const uint8_t* data, size_t len, PrpHeader& h, std::string& match_id, std::string& err);
+
+// ---- Consolidated map/mode ID decoding (v1.4.1) ----------------------------
+// Native .prp headers store map/mode in 64-bit fields whose high 32 bits may
+// carry a type tag (map 0x08000000, mode 0x02300000) and whose low 32 bits are
+// the actual ID. Untagged 32-bit IDs are also valid. All imports/headers use
+// these helpers instead of reading raw 64-bit qwords.
+struct PrpMapMode {
+    bool has_map = false;
+    bool has_mode = false;
+    uint32_t map = 0;
+    uint32_t mode = 0;
+};
+uint32_t decode_map_mode_id(uint64_t raw);  // masks to low 32 bits (tagged or untagged)
+bool is_tagged_map_mode_id(uint64_t raw, bool is_map);
+// Safe on short/incomplete buffers: missing magic/fields yield 0/unknown, never out-of-bounds.
+PrpMapMode decode_prp_map_mode(const uint8_t* data, size_t len);
+PrpMapMode decode_prp_map_mode(const std::string& data);
 StreamInfo parse_record_stream(const uint8_t* data, size_t len);
 StreamInfo parse_record_stream(const std::string& data);
 std::string build_header_from_manifest(const JValue& manifest, bool* ok = nullptr, std::string* err = nullptr);
