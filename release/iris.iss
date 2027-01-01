@@ -111,6 +111,7 @@ OutputBaseFilename=iris-Setup-{#AppVersion}
 Compression=zip
 SolidCompression=no
 WizardStyle=modern
+SetupIconFile=iris.ico
 LicenseFile={#LicenseFile}
 SetupLogging=yes
 UninstallDisplayName=iris {#AppVersion}

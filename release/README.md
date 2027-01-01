@@ -51,11 +51,11 @@ Existing `config.json` is never overwritten, including on upgrades. The installe
 
 ## Outputs (`release\dist\`)
 
-- `iris-Setup-<version>.exe` — minimal per-user Inno Setup installer (Windows 10 x64+, no admin, no drivers or services, no post-install auto-launch; low-memory non-solid compression). Installs into `%USERPROFILE%\Documents\Overwatch\iris`; Start Menu entries + optional Desktop shortcut; uninstall keeps `config.json`, `state\`, `data\`, `logs\`. If setup has issues on a PC, the portable zip is the alternative.
-- `iris-Portable-<version>.zip` — same payload at the archive root (unzip anywhere, run `iris.exe`).
-- `payload-manifest.json` — SHA-256 of every payload file.
-- `SHA256SUMS.txt` — checksums for the release assets.
-- `RELEASE_NOTES.md` — generated release notes (includes the 1.0.1 "What's new" section, new-machine instructions and checksums).
+- `iris-Setup-<version>.exe` â€” minimal per-user Inno Setup installer (Windows 10 x64+, no admin, no drivers or services, no post-install auto-launch; low-memory non-solid compression). Installs into `%USERPROFILE%\Documents\Overwatch\iris`; Start Menu entries + optional Desktop shortcut; uninstall keeps `config.json`, `state\`, `data\`, `logs\`. If setup has issues on a PC, the portable zip is the alternative.
+- `iris-Portable-<version>.zip` â€” same payload at the archive root (unzip anywhere, run `iris.exe`).
+- `payload-manifest.json` â€” SHA-256 of every payload file.
+- `SHA256SUMS.txt` â€” checksums for the release assets.
+- `RELEASE_NOTES.md` â€” generated release notes (includes the 1.0.1 "What's new" section, new-machine instructions and checksums).
 
 ## Payload contents
 
