@@ -1109,23 +1109,27 @@ OpenwatchPaths resolve_openwatch(const std::wstring& base, const Config& cfg) {
 }
 
 Play219Resolution pick_play_21_9_resolution(int screen_w, int screen_h) {
-    static const Play219Resolution kChoices[] = {
-        {3440, 1440},  // 21:9 ultrawide (QHD)
-        {2560, 1080},  // 21:9 ultrawide (FHD)
-        {1920, 822},   // 21:9 inside a 1920x1080 display
-        {1680, 720},   // exact 21:9
-        {1280, 548},
+    // OW 1.74's 21:9 content aspect is 3440/1440 (2.3889), not 21/9 (2.3333):
+    // a 1920x822 client produced 1904x797 game content with ~12px letterbox
+    // bars. The game clamps WindowedWidth to the desktop width (so 1920 gives
+    // a 1904px client); choose WindowedHeight for the resulting client width
+    // so the 21:9 content fills the window without bars.
+    static const int kWidths[] = {3440, 2560, 1920, 1680, 1280};
+    auto height_for = [&](int w) {
+        const int client_w = (screen_w > 0 && w >= screen_w) ? std::max(320, screen_w - 16) : w;
+        return std::max(180, (int)std::lround((double)client_w * 1440.0 / 3440.0));
     };
     if (screen_w > 0 && screen_h > 0) {
-        for (const Play219Resolution& c : kChoices) {
-            if (c.width <= screen_w && c.height <= screen_h) return c;
+        for (int w : kWidths) {
+            const int h = height_for(w);
+            if (w <= screen_w && h <= screen_h) return {w, h};
         }
         int w = std::max(320, std::min(screen_w, 4096));
-        int h = std::max(180, (int)std::lround((double)w * 9.0 / 21.0));
+        int h = std::max(180, (int)std::lround((double)w * 1440.0 / 3440.0));
         if (h > screen_h) h = std::max(180, screen_h);
         return {w, h};
     }
-    return {1920, 822};
+    return {1920, 797};
 }
 
 std::vector<std::wstring> build_play_21_9_args(bool enabled) {
@@ -1687,6 +1691,332 @@ RenderScaleCheck check_render_scale_100_at(const std::wstring& settings_ini,
 
 RenderScaleCheck check_render_scale_100() {
     return check_render_scale_100_at(overwatch_settings_ini_path(), overwatch_replay_settings_ini_path());
+}
+
+namespace {
+
+bool ini_has_section_name(const std::string& content, const char* section_lower) {
+    std::vector<IniLine> lines = ini_split_lines(content);
+    for (const IniLine& ln : lines) {
+        std::string name;
+        if (ini_section_name(ln.text, name) && lower_s(name) == section_lower) return true;
+    }
+    return false;
+}
+
+// Set or remove one key inside an existing INI section, preserving every
+// other line/comment/EOL. present=false removes the key (if it exists).
+bool ini_patch_section_key(const std::string& content, const char* section_lower,
+                           const char* key_lower, bool present, const std::string& value,
+                           std::string& out, std::string* err) {
+    std::vector<IniLine> lines = ini_split_lines(content);
+    size_t hdr = 0, end = lines.size();
+    bool found = false;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string name;
+        if (!ini_section_name(lines[i].text, name)) continue;
+        if (found) {
+            end = i;
+            break;
+        }
+        if (lower_s(name) == section_lower) {
+            hdr = i;
+            found = true;
+        }
+    }
+    if (!found) {
+        if (!present) {
+            out = content;
+            return true;
+        }
+        if (err) *err = std::string("INI section not found: ") + section_lower;
+        return false;
+    }
+    bool replaced = false;
+    for (size_t i = hdr + 1; i < end && i < lines.size();) {
+        std::string k, v;
+        if (!ini_key_value(lines[i].text, k, v) || lower_s(k) != key_lower) {
+            ++i;
+            continue;
+        }
+        if (!present) {
+            lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(i));
+            --end;
+            continue;
+        }
+        std::string nt;
+        if (!ini_replace_value(lines[i].text, value, nt)) {
+            if (err) *err = "INI value replace failed";
+            return false;
+        }
+        lines[i].text = nt;
+        if (lines[i].eol.empty()) lines[i].eol = ini_default_eol(lines);
+        replaced = true;
+        ++i;
+    }
+    if (present && !replaced) {
+        size_t pos = end;
+        // Keep the inserted key inside the section, before trailing blank lines.
+        while (pos > hdr + 1 && trim_s(lines[pos - 1].text).empty()) --pos;
+        IniLine nl;
+        nl.text = std::string(key_lower) + " = " + value;
+        // Preserve the conventional key casing used by the game (GPUScaler).
+        if (lower_s(key_lower) == "gpuscaler") nl.text = "GPUScaler = " + value;
+        nl.eol = ini_default_eol(lines);
+        if (pos > 0 && lines[pos - 1].eol.empty()) lines[pos - 1].eol = nl.eol;
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(pos), nl);
+    }
+    out = ini_join_lines(lines);
+    return true;
+}
+
+bool snapshot_one_render_scale(const std::wstring& path, RenderScaleFileState& fs, std::wstring& err) {
+    fs = RenderScaleFileState{};
+    fs.path = path;
+    if (path.empty() || !file_exists(path)) {
+        fs.file_exists = false;
+        return true;
+    }
+    fs.file_exists = true;
+    std::string raw;
+    if (!read_file(path, raw)) {
+        err = L"Cannot read " + path + L" to snapshot render scale.";
+        return false;
+    }
+    fs.section_present = ini_has_section_name(raw, "gpu.6");
+    if (fs.section_present) {
+        std::string val;
+        if (ini_find_section_key(raw, "gpu.6", "gpuscaler", val)) {
+            fs.key_present = true;
+            fs.value = val;
+        }
+    }
+    return true;
+}
+
+bool restore_one_render_scale(const RenderScaleFileState& fs, std::wstring& err) {
+    if (!fs.file_exists) return true;
+    if (!file_exists(fs.path)) return true;  // file removed by the user; nothing to restore
+    std::string raw;
+    if (!read_file(fs.path, raw)) {
+        err = L"Cannot read " + fs.path + L" to restore render scale.";
+        return false;
+    }
+    std::string patched, perr;
+    if (!ini_patch_section_key(raw, "gpu.6", "gpuscaler", fs.key_present, fs.value, patched, &perr)) {
+        err = L"Cannot restore render scale in " + fs.path + L": " + utf8_to_wide(perr);
+        return false;
+    }
+    if (patched != raw) {
+        std::string werr;
+        if (!write_file_atomic(fs.path, patched.data(), patched.size(), &werr)) {
+            err = L"Cannot write " + fs.path + L": " + utf8_to_wide(werr);
+            return false;
+        }
+    }
+    std::string check;
+    if (!read_file(fs.path, check)) {
+        err = L"Render scale restore readback failed for " + fs.path;
+        return false;
+    }
+    std::string val;
+    const bool now_present = ini_find_section_key(check, "gpu.6", "gpuscaler", val);
+    if (now_present != fs.key_present || (fs.key_present && val != fs.value)) {
+        err = L"Render scale restore verification failed for " + fs.path;
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::wstring render_scale_backup_path(const std::wstring& base) {
+    return join_path(runtime_paths(base).state_dir, L"render-scale-200-backup.json");
+}
+
+bool write_render_scale_backup_file(const std::wstring& path, const RenderScaleBackup& backup,
+                                    std::wstring& err) {
+    JValue root = JValue::make_object();
+    root.set("schema", JValue::integer(1));
+    JValue arr = JValue::make_array();
+    for (const RenderScaleFileState& fs : backup.files) {
+        JValue e = JValue::make_object();
+        e.set("path", JValue::string(wide_to_utf8(fs.path)));
+        e.set("file_exists", JValue::boolean(fs.file_exists));
+        e.set("section_present", JValue::boolean(fs.section_present));
+        e.set("key_present", JValue::boolean(fs.key_present));
+        e.set("value", JValue::string(fs.value));
+        arr.arr.push_back(std::move(e));
+    }
+    root.set("files", std::move(arr));
+    const std::string text = json_dump(root, 1) + "\n";
+    std::string werr;
+    if (!write_file_atomic(path, text.data(), text.size(), &werr)) {
+        err = L"Cannot write render-scale backup " + path + L": " + utf8_to_wide(werr);
+        return false;
+    }
+    return true;
+}
+
+bool read_render_scale_backup_file(const std::wstring& path, RenderScaleBackup& backup,
+                                   std::wstring& err) {
+    backup = RenderScaleBackup{};
+    std::string raw;
+    if (!read_file(path, raw)) {
+        err = L"Cannot read render-scale backup " + path;
+        return false;
+    }
+    JValue j;
+    std::string perr;
+    if (!json_parse(raw, j, perr) || j.type != JValue::Object) {
+        err = L"Render-scale backup is corrupt: " + path;
+        return false;
+    }
+    const JValue* fa = j.get("files");
+    if (!fa || fa->type != JValue::Array) {
+        err = L"Render-scale backup has no files array: " + path;
+        return false;
+    }
+    for (const JValue& e : fa->arr) {
+        if (e.type != JValue::Object) continue;
+        RenderScaleFileState fs;
+        if (const JValue* pv = e.get("path"))
+            if (pv->type == JValue::String) fs.path = utf8_to_wide(pv->s);
+        if (fs.path.empty()) continue;
+        if (const JValue* v = e.get("file_exists"))
+            if (v->type == JValue::Bool) fs.file_exists = v->b;
+        if (const JValue* v = e.get("section_present"))
+            if (v->type == JValue::Bool) fs.section_present = v->b;
+        if (const JValue* v = e.get("key_present"))
+            if (v->type == JValue::Bool) fs.key_present = v->b;
+        if (const JValue* v = e.get("value"))
+            if (v->type == JValue::String) fs.value = v->s;
+        backup.files.push_back(std::move(fs));
+    }
+    if (backup.files.empty()) {
+        err = L"Render-scale backup has no file entries: " + path;
+        return false;
+    }
+    return true;
+}
+
+bool force_render_scale_200_at(const std::wstring& settings_ini,
+                               const std::wstring& replay_settings_ini,
+                               const std::wstring& backup_path,
+                               RenderScaleBackup& backup_out,
+                               RenderScaleSettingsResult& r) {
+    r = RenderScaleSettingsResult{};
+    r.backup_path = backup_path;
+    backup_out = RenderScaleBackup{};
+    std::wstring err;
+    RenderScaleFileState a, b;
+    if (!snapshot_one_render_scale(settings_ini, a, err) ||
+        !snapshot_one_render_scale(replay_settings_ini, b, err)) {
+        r.error = err;
+        return false;
+    }
+    backup_out.files.push_back(a);
+    backup_out.files.push_back(b);
+    int sections = 0;
+    for (const auto& fs : backup_out.files)
+        if (fs.file_exists && fs.section_present) ++sections;
+    if (sections == 0) {
+        r.error = L"Render Scale 200%: no [GPU.6] section found in " + settings_ini +
+                  L" or " + replay_settings_ini;
+        return false;
+    }
+    if (!write_render_scale_backup_file(backup_path, backup_out, err)) {
+        r.error = err;
+        return false;
+    }
+    RenderScaleBackup verify;
+    if (!read_render_scale_backup_file(backup_path, verify, err)) {
+        DeleteFileW(backup_path.c_str());
+        r.error = err;
+        return false;
+    }
+    bool any_changed = false;
+    std::vector<size_t> patched;
+    for (size_t i = 0; i < backup_out.files.size(); ++i) {
+        const RenderScaleFileState& fs = backup_out.files[i];
+        if (!fs.file_exists || !fs.section_present) continue;
+        std::string raw;
+        if (!read_file(fs.path, raw)) {
+            r.error = L"Cannot read " + fs.path + L" to force render scale.";
+            break;
+        }
+        std::string patched_text, perr;
+        if (!ini_patch_section_key(raw, "gpu.6", "gpuscaler", true, "\"2.000000\"", patched_text, &perr)) {
+            r.error = L"Cannot force render scale in " + fs.path + L": " + utf8_to_wide(perr);
+            break;
+        }
+        if (patched_text != raw) {
+            std::string werr;
+            if (!write_file_atomic(fs.path, patched_text.data(), patched_text.size(), &werr)) {
+                r.error = L"Cannot write " + fs.path + L": " + utf8_to_wide(werr);
+                break;
+            }
+            any_changed = true;
+        }
+        std::string check, val;
+        if (!read_file(fs.path, check) || !ini_find_section_key(check, "gpu.6", "gpuscaler", val) ||
+            val != "\"2.000000\"") {
+            r.error = L"Render scale 200% readback failed for " + fs.path;
+            break;
+        }
+        patched.push_back(i);
+        r.ok = true;
+    }
+    if (!patched.empty() && patched.size() == static_cast<size_t>(sections)) {
+        r.ok = true;
+        r.changed = any_changed;
+        r.backup_created = true;
+        return true;
+    }
+    // Roll back any files already patched, then remove the backup.
+    for (size_t idx : patched) {
+        std::wstring rerr;
+        restore_one_render_scale(backup_out.files[idx], rerr);
+    }
+    DeleteFileW(backup_path.c_str());
+    r.ok = false;
+    r.backup_created = false;
+    if (r.error.empty()) r.error = L"Render Scale 200% failed to patch all settings files.";
+    return false;
+}
+
+bool restore_render_scale_at(const RenderScaleBackup& backup, RenderScaleSettingsResult& r) {
+    r = RenderScaleSettingsResult{};
+    bool any = false;
+    for (const RenderScaleFileState& fs : backup.files) {
+        if (!fs.file_exists) continue;
+        std::wstring err;
+        if (!restore_one_render_scale(fs, err)) {
+            r.ok = false;
+            r.error = err;
+            return false;
+        }
+        any = true;
+    }
+    r.ok = true;
+    r.restored = any;
+    return true;
+}
+
+bool restore_render_scale_from_file(const std::wstring& backup_path,
+                                    RenderScaleSettingsResult& r) {
+    r = RenderScaleSettingsResult{};
+    r.backup_path = backup_path;
+    RenderScaleBackup backup;
+    std::wstring err;
+    if (!read_render_scale_backup_file(backup_path, backup, err)) {
+        r.error = err;
+        return false;
+    }
+    if (!restore_render_scale_at(backup, r)) return false;
+    DeleteFileW(backup_path.c_str());
+    r.backup_path = backup_path;
+    return true;
 }
 
 Play219SettingsResult configure_play_21_9_settings_at(const std::wstring& base,

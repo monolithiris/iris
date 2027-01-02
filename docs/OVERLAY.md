@@ -1,8 +1,13 @@
 # Replay Editor Overlay (`overlay\ow2_overlay.dll`)
 
 
-**v1.6.0 overlay update (authoritative):** the overlay is rebuilt for 1.6.0 and bundles the
-canonical **REPLAYS — Replay Library** panel described here. The old
+**v1.7.0 overlay update (authoritative):** the overlay is rebuilt for 1.7.0 with the
+qUINT post-processing suite (Lightroom, Bloom, Deband, MXAO, Sharp, SSR, ADoF),
+clean-room RTGI Diffuse, bright-FX protection for in-engine muzzle-flash/light-FX
+sprites (restored above MXAO/SSR/RTGI/Sharp under ADoF), ADoF depth/focus fixes,
+F1 seek-bar-only toggle (H alias), Record Settings capture range markers at the top,
+aligned key hints, and full `looks.json` toggle persistence. The canonical
+**REPLAYS - Replay Library** panel from 1.6.0 remains: old
 `Documents\demos`/`ReplayArchive` scanning, duplicate `[Downloaded]`/`[Exported]` rows
 and Import/Export buttons are removed; the panel is a read-only view of the Iris library
 via `IRIS_LIBRARY_DIR`/`IRIS_HOME\data\replays` plus healthy Play Offline store
@@ -13,7 +18,7 @@ overlay loader's HTTP manifest preflight tries WinHTTP and falls back to a direc
 loopback Winsock probe so mode-3 loading works inside the game process. Exact overlay
 size/hash for a release are recorded in the generated release notes, fingerprints and
 payload manifest (historical v1.4.1 figures below are superseded). The remaining tabs
-(CAMERA, VISUALS, WORLD, RECORD) and controls are unchanged.
+(CAMERA, VISUALS, WORLD, RECORD) are documented below.
 
 iris 1.4.1 bundles the native camera/replay editor overlay as
 `overlay\ow2_overlay.dll`. It is prebuilt and shipped byte-for-byte in the
@@ -49,23 +54,26 @@ historical release assets/notes, not maintained here.
 ## Controls and hotkeys
 
 Press **Insert** in game to open/close the editor controls and free the mouse cursor
-(**F1** hides/shows the whole overlay). The bottom scorebar/timeline is the seeking bar.
+(**F1** toggles only the bottom seek bar; **H** is the alternate toggle). The bottom scorebar/timeline is the seeking bar.
 The on-screen key-hint row and the **File → Controls** list are updated for 1.4.0.
 
 **Key policy:** while Iris is injected, **F1** and **Space** are consumed before the game
-sees them, regardless of whether the overlay is visible. F1 shows/hides the overlay and
-Space controls Iris playback (or resumes a paused recording); the game's Space POV toggle
-and F1 player-1 shortcut are suppressed, so switch players from the game's on-screen player
-list instead. The overlay window consumes the other overlay-owned **non-reserved** keys
-(F2–F4, Insert, grave) while visible and not typing. Reserved keys — K/L/J, H, arrows,
-1–4, Delete, B/N, O and dolly/keyframe/timeline/capture keys — pass through unchanged.
-The overlay does not steal keys while typing in a text field.
+sees them, regardless of whether the overlay is visible. **F1 toggles only the bottom seek
+bar** (same effect as H; it does not hide the whole overlay and does not release FOV/roll/
+Dolly/visual settings). Space controls Iris playback (or resumes a paused recording); the
+game's Space POV toggle and F1 player-1 shortcut are suppressed, so switch players from the
+game's on-screen player list instead. The overlay window consumes the other overlay-owned
+**non-reserved** keys (F2–F4, Insert, grave) while visible and not typing. Reserved keys —
+K/L/J, H, arrows, 1–4, Delete, B/N, O and dolly/keyframe/timeline/capture keys — pass
+through unchanged. Hiding the entire overlay is available from the Debug menu (`Toggle
+Overlay`), console `toggle`, or the Debug panel `Eject / Hide Overlay` button. The overlay
+does not steal keys while typing in a text field.
 
 | Key | Action |
 | --- | --- |
 | **Insert** | Open/close the editor panel (menu bar, HUD, right-hand tab panel) |
-| **F1** | Toggle the whole overlay visible/hidden |
-| **H** | Toggle the bottom seeking bar (scorebar/timeline) hidden/shown; a notification shows `Seek bar hidden (press H to show)` / `Seek bar shown`. Transport hotkeys keep working while it is hidden. |
+| **F1** | Toggle ONLY the bottom seeking bar hidden/shown (does not hide the overlay or release FOV/roll/Dolly/visual settings) |
+| **H** | Alternate toggle for the bottom seeking bar (scorebar/timeline) hidden/shown; a notification shows `Seek bar hidden (press F1 or H to show)` / `Seek bar shown`. Transport hotkeys keep working while it is hidden. |
 | **K** | Add a dolly node/keyframe at the current live camera |
 | **L** | Clear the path/nodes |
 | **J** | Toggle dolly playback |
@@ -149,16 +157,23 @@ row** that stays visible and clickable even while the group is collapsed:
 | Group header | Enable field | Notes |
 | --- | --- | --- |
 | **Looks / Visual Presets** | — (collapsible only) | Preset combo (Default + saved looks), name box, **Save**, **Load**, **Delete**, **LOG MODE (flat log-like)**, **Default**, **Reset All Visuals**; `looks.json` is preserved. |
-| **Post-processing** | `post_enabled` | Exposure, contrast, saturation, temperature, tint, shadows, highlights, sharpen, vignette, film grain, chromatic aberration, depth mode. |
-| **SSAO** | `post_ssao` | Radius, strength, bias, samples, and **Protect bright FX from AO** (`post_ssao_protect_fx`, default **ON**, reset `x`) — requires Post-processing + captured depth. |
-| **SSR / Ray Tracing** | `post_ssr` | Master switch for SSR reflections + RT GI; SSR strength, steps, max distance, thickness, RT GI. |
-| **Depth of Field** | `post_dof` | CinematicDOF v1.2.10: auto-focus, autofocus point/cue, manual focus plane, aperture, focal length, blur, and collapsible **Cinematic DOF advanced** (per-value reset still available). |
+| **Post-processing (Lightroom)** | `post_enabled` | qUINT Lightroom: exposure, contrast, saturation, temperature, tint, vibrance, shadows/highlights/blacks/midtones/whites curves, gamma, black/white levels, collapsible 7-band **Color mixer**, collapsible **Vignette** (amount/radii/curve/size/center/color/blend), and depth mode. Legacy film-grain/chromatic-aberration sliders were removed with the qUINT swap. |
+| **Bloom (qUINT)** | `post_bloom` | qUINT Bloom: intensity, curve, saturation, adaptation strength/exposure/speed/mode, tonemap compression. Requires Post-processing. |
+| **Deband (qUINT)** | `post_deband` | qUINT Deband: search radius, bit depth, auto bit depth, mode (None/Dither/Deband), sky only. |
+| **Sharpen (qUINT)** | `post_sharp` | qUINT Sharp: strength, depth mask, RMS mask, mode (Chroma/Luma). |
+| **MXAO (SSAO, qUINT)** | `post_ssao` | qUINT MXAO: sample quality preset, radius, normal bias, SSAO amount, render scale, fade start/end, blend type, debug view. Requires Post-processing + captured depth. |
+| **SSR (qUINT)** | `post_ssr` | qUINT SSR: reflection intensity, FOV (0 = camera), Fresnel exponent, fade distance, ray increment, accept range, jitter amount, filter size, relief amount/scale. Requires Post-processing + captured depth. |
+| **RTGI Diffuse** | `post_rtgi` | Clean-room ray-traced diffuse GI + AO following the iMMERSE Pro RTGI (Diffuse) guide: quality, object thickness (default 0.25), AO intensity, bounce intensity, ambient light (default 1.0), fadeout, smoothed normals/radius, debug view (Off / Diffuse RTGI / Validation Layer). Requires Post-processing + captured depth. |
+| **Depth of Field (qUINT ADoF)** | `post_dof` | qUINT ADoF: auto-focus, AF point/radius/speed, manual focus distance (m), near/far blur curves, hyperfocus, render scale, shape radius, smoothening, bokeh intensity/mode, and collapsible **ADoF advanced** (vertices, quality, curvature, rotation, anamorphic, chromatic aberration). |
 | **Engine render options** | — (collapsible only) | Existing engine render options (fog, compute fog, shadows, anisotropic filtering, quality sliders, gamma/brightness/contrast, **Restore Game Defaults**). |
 
 Per-value `x` reset buttons and the open/collapsed state of each group are preserved
 (open state persists across frames/tab switches). Group checkboxes are disabled while
 their parent (e.g. Post-processing) is off, but remain visible and clickable when a
-group is collapsed. `looks.json` still stores the new autofocus fields too.
+group is collapsed. `looks.json` stores all visual fields and toggle states, including
+effect enable checkboxes, sub-option checkboxes, engine render toggles, autofocus
+fields, and the view/preview toggles (`show_path`, `show_nodes`, `show_gizmo`,
+`show_hud`, `filmtweak_enabled`).
 
 ### LOG MODE (flat log-like)
 
@@ -183,18 +198,39 @@ session-only preset-style toggle for a flat LOG-like camera profile.
 - It is a **stylized LOG-like grade** for the 8-bit SDR backbuffer, not true log dynamic
   range (the backbuffer cannot capture real log dynamic range).
 
-### SSAO: Protect bright FX from AO
+### qUINT post suite + RTGI Diffuse
 
-The SSAO group has a **Protect bright FX from AO** checkbox (`post_ssao_protect_fx`,
-default **ON**, per-value reset `x`, console `post_ssao_protect_fx=0|1` / alias
-`ssao_protect_fx=0|1`). When on, the overlay SSAO shader masks AO on bright/additive gun
-FX (muzzle flashes, glows): it derives a per-pixel mask from the pre-AO perceptual scene
-colour peak (`smoothstep(0.65, 0.92, peak)`) and blends AO back to 1.0 on bright pixels
-so flashes/glows stay bright. Dark and mid-tone geometry (peak below 0.65) is unchanged;
-turning it off restores the exact legacy AO output. This approximates AO sitting under
-game FX — engine/game FX ordering itself is not changed. (The mask is a brightness gate
-with no temporal/depth test: very bright ordinary surfaces are also protected, and
-emissive FX dimmer than 0.65 peak still receive AO.)
+The overlay post stack (`replay_visual_post.cpp`, embedded shaders in
+`replay_quint_shaders.h`) runs standalone D3D11 ports of the qUINT suite plus a
+clean-room RTGI Diffuse pass. Pipeline order: scene convert -> Lightroom LUT bake +
+apply -> Bloom -> Deband -> (bright-FX snapshot) -> MXAO -> SSR -> RTGI Diffuse ->
+Sharp -> bright-FX restore -> ADoF -> backbuffer output. Depth effects require
+captured game depth and are skipped (color effects keep running) when depth is
+unavailable. All passes are fail-safe and restore full D3D11 state.
+
+- **Legacy compatibility:** `looks.json` keys and console commands for the old
+  fields remain accepted. `post_sharpen > 0` maps to qUINT Sharp strength; the old
+  SSAO/SSR/DOF fields map to their qUINT counterparts where applicable.
+  `post_ssao_protect_fx` (default true) restores bright in-engine muzzle-flash/light-FX
+  sprite pixels from a pre-depth snapshot on top of MXAO/SSR/RTGI/Sharp, while ADoF
+  still runs last so the sprites remain under the DOF layer. `post_grain`, film-grain
+  and legacy CinematicDOF-only fields are kept for looks compatibility but are no-ops.
+- **MXAO** runs the standard-quality AO path (High-Quality/IL/two-layer/optional
+  smooth-normals preprocessor branches are not enabled); **ADoF** runs without the
+  optional optical vignette; **Lightroom** omits the histogram/clipping/curve debug
+  overlays and external LUT file loader; **Bloom** uses the default 5-tap kernels and
+  persistent adaptation history.
+- **RTGI Diffuse:** clean-room implementation of the guide's behavior with no
+  proprietary source or Launchpad/texture assets: half-res cosine-hemisphere diffuse
+  trace with binary depth refinement + silhouette guard, two edge-aware denoise passes,
+  full-res composite (`scene * ambientLight * AO + bounce * AO * indirect * albedo`,
+  indirect luminance clamped to the source luminance). Debug view 1 outputs the
+  diffuse GI layer; view 2 tiles depth, diffuse, normals, and albedo. Smoothed normals
+  approximate the Launchpad normal smoothing feature; no temporal optical flow is used.
+- **Attribution:** qUINT Bloom, Deband, Lightroom, MXAO, Sharp, SSR, ADoF by
+  Marty McFly / Pascal Gilcher (standalone ports; original notices preserved in the
+  shader headers and NOTICE.txt). RTGI Diffuse inspired by the public iMMERSE Pro
+  RTGI (Diffuse) documentation at guides.martysmods.com.
 
 ## Autofocus controls & visual cue (Depth of Field group)
 
@@ -207,7 +243,7 @@ Manual focus plane. New 1.4.0 controls:
 | **Show autofocus point** | `post_dof_show_af` | bool | `true` | Draws a subtle AF ring + center dot (and corner ticks, plus a small `AF` label when the editor is open) on screen at the autofocus point while DOF autofocus is on. Drawn over the game in both scorebar-only and editor modes. |
 | **Auto-focus point X** | `post_dof_af_x` | 0..1 | `0.5` | Normalized horizontal AF point (0 = left, 1 = right). |
 | **Auto-focus point Y** | `post_dof_af_y` | 0..1 | `0.5` | Normalized vertical AF point (0 = top, 1 = bottom). |
-| **AF circle radius** | `post_dof_af_radius` | 0.01..0.35 | `0.06` | Radius of the AF sampling circle and the on-screen ring cue as a fraction of the shorter screen side. |
+| **Auto-focus radius** | `post_dof_af_radius` | 0..1 | `0.6` | qUINT ADoF autofocus sampling radius (10x10 grid around the AF point); the cue ring uses the same center/position. |
 | **Focus change time (s)** | `post_dof_af_time` | 0.05..2.0 | `0.35` | How long focus takes to change and settle (seconds). Frame-rate-independent smoothing uses the elapsed frame time (`alpha = 1 - exp(-dt / (time / 3.2))`, so ~96% settled at `time`); lower = snappier pull, higher = slower breathing focus. |
 | **Natural refocus** | `post_dof_af_natural` | bool | `true` | Irregular micro focus blips with slight overshoot and settle instead of a clean linear pull, with random/organic timing. |
 | **Autofocus exaggeration** | `post_dof_af_exaggeration` | 0..100 (%) | `30` | Autofocus search intensity: 0% = stable/clinical, 25% = barely perceptible, 50% = natural smartphone blips, 75% = pronounced hunting/slight focus breathing, 100% = exaggerated struggling AF with repeated corrections. |
@@ -473,6 +509,43 @@ iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-i
   the full overlay attach/apply/restore path in a live game remains unexercised (see
   caveat above). UI screenshots verified 5 tabs fit at 1024x576.
 
+## 21:9 mode (automatic Hor+)
+
+OW 1.74's native 21:9 mode is Vert-: horizontal FOV is capped at ~103 deg and the
+vertical FOV shrinks (70 -> ~55.5 deg at 2.389 aspect), cropping the view and the
+viewmodel/gun. While Iris is injected and a replay is active in 21:9 content
+(live render-view viewport aspect > 1.95), the render-view hook automatically forces
+the projection to the live vertical FOV (camera FOV, 70 deg default), producing true
+Hor+ ultrawide (~118 deg horizontal at 2.389 aspect) with the gun and full vertical
+framing visible. It stays active with the overlay hidden; manual POV/Dolly FOV
+overrides still take precedence; 16:9/16:10 projection is untouched. Status/log
+fields: `hor_plus=1 view_fov=70 view_aspect=2.389 view_hfov=118.26`.
+
+The first-person **viewmodel** is a separate render-view object (derived replay
+RVO, near 0.01 / far 200). OW 1.74 also renders it Vert- (16:9 vertical FOV 60
+deg shrinks to ~46 deg at 21:9), so even with the world fixed the gun appeared
+~1.35x too large and cropped. Iris discovers that auxiliary view (same viewport,
+near/far, vertical FOV path, shared context) and hooks it with an independent
+FOV override: in 21:9 mode its vertical FOV is restored to the 16:9 60 deg
+(horizontal ~108 deg), giving the same gun size/position relative to screen
+height as 16:9 without clipping; 16:9 mode leaves it untouched. Status/log:
+`vm_hook=1 vm_vfov=60.00 vm_hfov=108.11`.
+
+The launcher's 21:9 mode uses the game's actual 21:9 content aspect (3440/1440 =
+2.389) and sizes the window so the content fills it without bars: on a 1920x1080
+desktop it writes `WindowedWidth=1920, WindowedHeight=797`, giving a 1904x797 client
+that matches the 21:9 viewport exactly. `LimitAspectRatio` must stay `1` (setting it
+to `0` makes the game pillarbox 16:9 instead).
+
+**Render Scale:** before every Play Offline launch (21:9 or 16:9 mode) the launcher
+snapshots the original `[GPU.6] GPUScaler` value from both `Settings\ow1Settings.ini`
+and `ReplaySettings\ow1Settings.ini`, writes `GPUScaler = "2.000000"` (200%), and
+stores the snapshot in `state\render-scale-200-backup.json`. When the game process
+exits, only `GPUScaler` is restored to the original values (other in-game edits are
+kept), the backup is deleted, and crash recovery restores a leftover backup on the
+next launcher start when no game is running. This keeps the depth buffer working
+(verified all six passes + visual post at 200%).
+
 ## RECORD tab (`Recorder` / `Record Settings`)
 
 The RECORD tab has two sub-views:
@@ -483,7 +556,8 @@ The RECORD tab has two sub-views:
 - **Record Settings** - output root folder, session name (blank = auto
   `stream_YYYYMMDD_HHMMSS`, persisted in `settings.json`), desired FPS including
   accurate tick-stepped capture up to 600 fps, pass selection, gun/depth thresholds
-  and 3D camera export (`camera.cam`, `camera.json`, `import_camera_ae.jsx`).
+  and 3D camera export (`camera.cam`, `camera.json`, `import_camera_ae.jsx`). The
+  timeline capture range markers are shown at the top of the Record Settings stack.
 
 Passes are listed line-by-line (Main, No post processing, Greenscreen sky,
 Greenscreen gun POV (POV only), Normals, Depth); descriptions are in tooltips, and
@@ -507,6 +581,8 @@ present with the game/Windows. If injection fails, check `logs\overlay-inject.lo
 and install the VC++ x64 redistributable.
 
 Third-party components inside the DLL: **Dear ImGui** (MIT License, Copyright (c)
-2014-2025 Omar Cornut) and **MinHook / Hacker Disassembler Engine** (BSD 2-Clause).
+2014-2025 Omar Cornut), **MinHook / Hacker Disassembler Engine** (BSD 2-Clause), and
+standalone D3D11 ports of the **qUINT** shader suite (Bloom, Deband, Lightroom, MXAO,
+Sharp, SSR, ADoF; Copyright (c) Pascal Gilcher / Marty McFly, All rights reserved).
 The full notices are installed as `overlay\NOTICE.txt` and shown on the installer
 license page.

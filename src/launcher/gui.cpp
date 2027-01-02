@@ -150,7 +150,8 @@ enum {
     ACT_EXPORT_CANCEL,
     ACT_EXPORT_REPLACE_CANCEL,
     ACT_EXPORT_REPLACE_CONFIRM,
-    ACT_TOGGLE_PLAY_21_9
+    ACT_TOGGLE_PLAY_21_9,
+    ACT_COMPAT_TIP
 };
 
 struct Hit {
@@ -299,6 +300,13 @@ struct App {
     Target pollTarget;
     bool pollTargetOpen = false;
     std::string attachError;
+
+    // Render scale 200% during play, restored after the game exits.
+    RenderScaleBackup renderScaleBackup;
+    bool renderScaleForced = false;
+    bool renderScaleGameSeen = false;
+    bool renderScaleRecoveryChecked = false;
+    bool renderScaleFromDisk = false;
     bool ctlCacheValid = false;
     std::vector<uint64_t> ctlAddrs;
     uint64_t ctlPollAddr = 0;
@@ -1491,13 +1499,6 @@ bool start_openwatch_child(App* app, std::wstring& err) {
         err = L"Cannot create state directory: " + state;
         return false;
     }
-    // Launch safety: depth capture requires the game's Video Settings Render
-    // Scale at 100%. Block before touching settings/starting OpenWatch if not.
-    RenderScaleCheck rscale = check_render_scale_100();
-    if (!rscale.ok) {
-        err = rscale.error;
-        return false;
-    }
     // Apply (or restore) the reversible 21:9 window settings before the game starts.
     Play219SettingsResult s219 = configure_play_21_9_settings(app->base, app->cfg.play_21_9,
                                                               GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
@@ -1505,6 +1506,29 @@ bool start_openwatch_child(App* app, std::wstring& err) {
         err = s219.error;
         return false;
     }
+    // Render scale: force 200% during play (all modes) and restore the original
+    // [GPU.6] GPUScaler values after the game exits. Recover a leftover backup
+    // from a previous crash first (Play Offline refuses while a game is running).
+    const std::wstring rs_backup = render_scale_backup_path(app->base);
+    if (file_exists(rs_backup) && !app->renderScaleForced) {
+        RenderScaleSettingsResult rec;
+        if (!restore_render_scale_from_file(rs_backup, rec)) {
+            err = rec.error.empty() ? (L"Render Scale recovery failed: " + rs_backup) : rec.error;
+            return false;
+        }
+    }
+    RenderScaleBackup rsb;
+    RenderScaleSettingsResult rsr;
+    if (!force_render_scale_200_at(overwatch_settings_ini_path(), overwatch_replay_settings_ini_path(),
+                                   rs_backup, rsb, rsr)) {
+        err = rsr.error;
+        return false;
+    }
+    auto rollback_render_scale = [&]() {
+        RenderScaleSettingsResult rr;
+        restore_render_scale_at(rsb, rr);
+        DeleteFileW(rs_backup.c_str());
+    };
     std::wstring logdir = resolve_path(app->base, app->cfg.log_dir.empty() ? kDefaultLogDir : app->cfg.log_dir);
     ensure_dir(logdir);
     std::wstring cmd = build_play_command(app->base, app->cfg);
@@ -1514,6 +1538,7 @@ bool start_openwatch_child(App* app, std::wstring& err) {
 
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job) {
+        rollback_render_scale();
         err = L"CreateJobObject failed (error " + std::to_wstring(GetLastError()) + L")";
         return false;
     }
@@ -1532,6 +1557,7 @@ bool start_openwatch_child(App* app, std::wstring& err) {
     if (!ok) {
         DWORD e = GetLastError();
         CloseHandle(job);
+        rollback_render_scale();
         err = L"CreateProcess failed for OpenWatch (error " + std::to_wstring(e) + L")";
         return false;
     }
@@ -1543,35 +1569,90 @@ bool start_openwatch_child(App* app, std::wstring& err) {
     app->child = pi.hProcess;
     app->childPid = pi.dwProcessId;
     app->childRunning = true;
+    app->renderScaleBackup = rsb;
+    app->renderScaleForced = true;
+    app->renderScaleGameSeen = false;
+    app->renderScaleRecoveryChecked = true;
+    app->renderScaleFromDisk = false;
     return true;
+}
+
+void restore_render_scale_now(App* app, const wchar_t* why) {
+    if (!app || !app->renderScaleForced) return;
+    RenderScaleSettingsResult rr;
+    if (restore_render_scale_at(app->renderScaleBackup, rr)) {
+        DeleteFileW(render_scale_backup_path(app->base).c_str());
+        app->renderScaleForced = false;
+        app->renderScaleGameSeen = false;
+        app->renderScaleFromDisk = false;
+        app->footer_note = std::wstring(L"Render scale restored (") + (why ? why : L"exit") + L")";
+    } else {
+        // Keep the backup file and App state so recovery can retry/next start.
+        app->renderScaleGameSeen = false;
+        app->footer_note = L"Render scale restore failed (backup kept): " +
+                           (rr.error.empty() ? render_scale_backup_path(app->base) : rr.error);
+    }
+}
+
+void recover_render_scale_backup(App* app, bool game_running) {
+    if (!app || app->renderScaleRecoveryChecked) return;
+    app->renderScaleRecoveryChecked = true;
+    if (app->renderScaleForced) return;
+    const std::wstring bp = render_scale_backup_path(app->base);
+    if (!file_exists(bp)) return;
+    RenderScaleBackup backup;
+    std::wstring err;
+    if (!read_render_scale_backup_file(bp, backup, err)) {
+        app->footer_note = L"Render scale backup unreadable: " + bp;
+        return;
+    }
+    if (game_running) {
+        // Launcher restarted while the game from a previous session is still
+        // running: remember the original snapshot and restore when it exits.
+        app->renderScaleBackup = backup;
+        app->renderScaleForced = true;
+        app->renderScaleGameSeen = true;
+        app->renderScaleFromDisk = true;
+        return;
+    }
+    RenderScaleSettingsResult rr;
+    if (restore_render_scale_at(backup, rr)) {
+        DeleteFileW(bp.c_str());
+        if (rr.restored) app->footer_note = L"Recovered render scale from previous session";
+    } else {
+        app->footer_note = L"Render scale recovery failed (backup kept): " +
+                           (rr.error.empty() ? bp : rr.error);
+    }
 }
 
 void stop_openwatch_child(App* app) {
     app->overlayCancel.store(true);
     if (app->overlayThread.joinable()) app->overlayThread.join();
     app->overlayCancel.store(false);
-    if (!app->childRunning) return;
-    if (app->job && app->jobAssigned) {
-        TerminateJobObject(app->job, 1);
-    } else if (app->child) {
-        TerminateProcess(app->child, 1);
+    if (app->childRunning) {
+        if (app->job && app->jobAssigned) {
+            TerminateJobObject(app->job, 1);
+        } else if (app->child) {
+            TerminateProcess(app->child, 1);
+        }
+        if (app->child) {
+            WaitForSingleObject(app->child, 3000);
+            CloseHandle(app->child);
+            app->child = nullptr;
+        }
+        if (app->job) {
+            CloseHandle(app->job);
+            app->job = nullptr;
+        }
+        app->jobAssigned = false;
+        app->childRunning = false;
+        app->footer_note = L"OpenWatch stopped";
+        if (app->overlayKind == 3) {
+            app->overlayStatus = L"not injected";
+            app->overlayKind = 0;
+        }
     }
-    if (app->child) {
-        WaitForSingleObject(app->child, 3000);
-        CloseHandle(app->child);
-        app->child = nullptr;
-    }
-    if (app->job) {
-        CloseHandle(app->job);
-        app->job = nullptr;
-    }
-    app->jobAssigned = false;
-    app->childRunning = false;
-    app->footer_note = L"OpenWatch stopped";
-    if (app->overlayKind == 3) {
-        app->overlayStatus = L"not injected";
-        app->overlayKind = 0;
-    }
+    restore_render_scale_now(app, L"session stop");
 }
 
 void join_overlay_thread(App* app) {
@@ -2700,6 +2781,16 @@ void poll_once_ui(App* app) {
     DWORD pid = pids.empty() ? 0 : pids[0];
     app->gameCount = pids.size();
     bool running = pid != 0;
+    // Crash recovery for a leftover render-scale backup (restore when the game
+    // is not running; remember and restore on exit when it is).
+    recover_render_scale_backup(app, running);
+    if (app->renderScaleForced) {
+        if (running) {
+            app->renderScaleGameSeen = true;
+        } else if (app->renderScaleGameSeen || !app->childRunning) {
+            restore_render_scale_now(app, L"game exit");
+        }
+    }
     if (pid != app->gamePid || running != app->gameRunning) {
         if (app->pollTargetOpen) {
             app->pollTarget.close();
@@ -4144,6 +4235,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
     };
     const double lw = (double)w / s;
     const double lh = (double)h / s;
+    bool compatTipShown = false;
+    double compatTipX = 0.0, compatTipY = 0.0, compatTipW = 0.0, compatTipH = 22.0;
 
     auto add_hit = [&](int act, int param, double x, double y, double ww, double hh, bool enabled, bool focusable) {
         Hit hit;
@@ -4381,6 +4474,33 @@ void paint_app(App* app, HDC dc, int w, int h) {
         // -------------------------------------------------------------------
         draw_text(dc, L"Play Offline", LR(x0, y0, cw, 28), app->fonts.heading, C_INK,
                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        {
+            // Compatibility hint chip + hover tooltip (stream/overlay settings).
+            const std::wstring tip_label = L"Compatibility tips";
+            const int heading_w = text_width(dc, L"Play Offline", app->fonts.heading);
+            const int label_w = text_width(dc, tip_label, app->fonts.tiny);
+            const double chip_x = x0 + (double)heading_w / s + 14.0;
+            const double chip_y = y0 + 3.0;
+            const double chip_w = (14.0 + 5.0 + (double)label_w / s + 10.0);
+            const double chip_h = 22.0;
+            const bool tip_hov = is_hover(ACT_COMPAT_TIP, 0);
+            RECT chip = LR(chip_x, chip_y, chip_w, chip_h);
+            fill_round(app, dc, chip, sc(11), tip_hov ? C_ACCENT_TINT_HOVER : C_BTN_BG,
+                       tip_hov ? C_ACCENT_BORDER : C_BTN_BORDER, std::max(1, sc(1)));
+            RECT ic = LR(chip_x + 6.0, chip_y + 4.0, 14.0, 14.0);
+            fill_circle(app, dc, ic, tip_hov ? C_ACCENT : C_ACCENT_TINT,
+                        tip_hov ? C_ACCENT_HOVER : C_ACCENT_BORDER, std::max(1, sc(1)));
+            draw_text(dc, L"i", ic, app->fonts.tiny, tip_hov ? hexrgb(0x17131f) : C_ACCENT,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            draw_text(dc, tip_label, LR(chip_x + 14.0 + 5.0, chip_y, chip_w - 19.0, chip_h),
+                      app->fonts.tiny, tip_hov ? C_INK : C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            add_hit(ACT_COMPAT_TIP, 0, chip_x, chip_y, chip_w, chip_h, true, false);
+            compatTipShown = true;
+            compatTipX = chip_x;
+            compatTipY = chip_y;
+            compatTipW = chip_w;
+            compatTipH = chip_h;
+        }
         draw_text(dc, L"Offline client — iris runs its own local server. Live Game instead connects to a remote server.",
                   LR(x0, y0 + 30, cw, 18), app->fonts.small, C_MUTED, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         double y = y0 + 56;
@@ -4435,16 +4555,10 @@ void paint_app(App* app, HDC dc, int w, int h) {
             hint = L"Bundled OpenWatch binary not found: " + owexe;
             hc = C_ERROR;
         } else {
-            RenderScaleCheck rscale = check_render_scale_100();
-            if (!rscale.ok) {
-                hint = rscale.error;
-                hc = C_ERROR;
-            } else {
-                hint = L"Ready - isolated offline ports (replays 23728, sign-on 23726); Play launches OpenWatch and injects the overlay.";
-                if (app->cfg.play_21_9) {
-                    Play219Resolution r = pick_play_21_9_resolution(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-                    hint += L" 21:9 settings: Windowed " + std::to_wstring(r.width) + L"x" + std::to_wstring(r.height) + L".";
-                }
+            hint = L"Ready - isolated offline ports (replays 23728, sign-on 23726); Play launches OpenWatch and injects the overlay. Render Scale: 200% during play (restored after game exit).";
+            if (app->cfg.play_21_9) {
+                Play219Resolution r = pick_play_21_9_resolution(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+                hint += L" 21:9 settings: Windowed " + std::to_wstring(r.width) + L"x" + std::to_wstring(r.height) + L".";
             }
         }
         draw_text(dc, hint, LR(x0, y + 48, cw, 16), app->fonts.small, hc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -5694,6 +5808,37 @@ void paint_app(App* app, HDC dc, int w, int h) {
         }
     }
 
+    // Compatibility tooltip (drawn on top of page content while hovered).
+    if (compatTipShown && app->hoverAct == ACT_COMPAT_TIP && !app->confirmDelete && !app->addDemoModal &&
+        !app->injectModal && !app->exportCollisionModal) {
+        const std::wstring tip_text =
+            L"Play your game at max settings, with the 60 FPS cap on, and 100% or 200% render scale "
+            L"for best compatibility.";
+        const double tip_w = std::min(380.0, std::max(220.0, lw - 24.0));
+        const double tip_hdr_h = 0.0;
+        const int line_h = sc(17);
+        const int inner_w = sc(tip_w - 24.0);
+        std::vector<std::wstring> lines;
+        wrap_lines(dc, tip_text, app->fonts.small, inner_w, 6, lines);
+        const double tip_h = 16.0 + (double)(lines.size() * line_h) / s + 12.0 + tip_hdr_h;
+        double tx = compatTipX;
+        double ty = compatTipY + compatTipH + 8.0;
+        if (tx + tip_w > lw - 10.0) tx = lw - 10.0 - tip_w;
+        if (tx < 10.0) tx = 10.0;
+        if (ty + tip_h > lh - 10.0) ty = compatTipY - tip_h - 8.0;
+        if (ty < 10.0) ty = 10.0;
+        RECT shadow = LR(tx + 3.0, ty + 4.0, tip_w, tip_h);
+        fill_round(app, dc, shadow, sc(8), hexrgb(0x08090b), C_INVALID, 0);
+        RECT tr = LR(tx, ty, tip_w, tip_h);
+        fill_round(app, dc, tr, sc(8), hexrgb(0x17181d), C_ACCENT_BORDER, std::max(1, sc(1)));
+        int ty_px = sc(ty + 10.0);
+        for (const auto& ln : lines) {
+            RECT lr{sc(tx + 12.0), ty_px, sc(tx + tip_w - 12.0), ty_px + line_h};
+            draw_text(dc, ln, lr, app->fonts.small, C_INK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            ty_px += line_h;
+        }
+    }
+
     // Thin outer edge border (non-maximized)
     if (!IsZoomed(app->hwnd)) {
         RECT er{0, 0, w, h};
@@ -6429,6 +6574,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                     app->childRunning = false;
                 }
+                restore_render_scale_now(app, L"launcher exit");
                 if (app->pollTargetOpen) {
                     app->pollTarget.close();
                     app->pollTargetOpen = false;

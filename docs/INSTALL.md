@@ -8,7 +8,7 @@ iris installs everything it needs for offline play into its own folder and keeps
 1. Download `iris-Setup-<version>.exe` from the latest Release.
 2. Run it (per-user, no admin required; Windows 10 x64+). Default folder: `%USERPROFILE%\Documents\Overwatch\iris` (changeable in the directory page or with `/DIR=...`). It adds Start Menu entries and an optional Desktop shortcut, installs no drivers or services, and does not launch iris automatically.
 3. There is no game-executable wizard page. On first launch, iris auto-detects `Overwatch.exe` (preferred) or `mygame.exe`; change it later with `iris.exe --set-game "C:\Overwatch\_retail_\Overwatch.exe"` or by editing `game_path` in `config.json`.
-4. Launch **iris** from the Start Menu (or install folder). The window has three sidebar tabs: **Play** (offline), **Live Game** (live-server replay scan/harvest), and **Replays** (the Replay Library with **Library** and **Settings** sub-tabs). On **Play**, click **Play Offline**; first use prepares the OpenWatch client profile and data cache from your own Overwatch 1.74 install (a few minutes, ~1 GB, one-time), then starts the game and auto-injects the bundled replay editor overlay. Press **Insert** in game to open/close the editor controls.
+4. Launch **iris** from the Start Menu (or install folder). The window has three sidebar tabs: **Play** (offline), **Live Game** (live-server replay scan/harvest), and **Replays** (the Replay Library with **Library** and **Settings** sub-tabs). On **Play**, click **Play Offline**; first use prepares the OpenWatch client profile and data cache from your own Overwatch 1.74 install (a few minutes, ~1 GB, one-time), then starts the game and auto-injects the bundled replay editor overlay. Play Offline forces 200% render scale during play and restores your original value on exit; the **Compatibility tips** chip on the Play tab explains the recommended game settings. Press **Insert** in game to open/close the editor controls.
 
 For unattended installs / pre-setting the game executable:
 
@@ -96,8 +96,8 @@ python src\release\verify_release.py --dist release\dist --version <version>
 
 Run `iris.exe --help` for the authoritative option list. Common commands include `--list-replays [--out DIR] [--state-dir DIR] [--json]`, `--add-demo <file.prp|folder>`, `--export-bundle <match> --dest DIR`, `--export-all-bundles --dest DIR`, `--delete-replay <match>`, `--set-replay-meta <match>`, `--check-live <match>`, `--harvest-local`, `--harvest-live`, `--scan-live`, `--import`, `--add-to-offline`, `--remove-from-offline`, `--clear-stale-marker`, `--set-game PATH`, and `--selftest [--fixture DIR]`. Use an isolated `IRIS_HOME` when testing.
 
-## Verification (v1.6.2)
+## Verification (v1.7.0)
 
-- Engine CTest: **15/15** pass (`ui_headless_test` 1,190 checks; `v141_engine_test` 160 checks including the SPACE/F1 key policy).
-- Launcher selftest: **209/209** pass in isolated temp homes.
-- Live-tested: 21:9 and letterboxed pass rendering (all six passes, 0 errors), a 600 fps 3 s capture (1,800 frames per pass), SPACE/F1 consumed by Iris with the game POV label and spectated player unchanged, and Open session folder handled by the launcher.
+- Engine CTest: **15/15** pass (`ui_headless_test` 1,627 checks; `v141_engine_test` 160 checks including the SPACE/F1 key policy; `dof_test` 37 checks for the qUINT post suite + RTGI + bright-FX protection).
+- Launcher selftest: **212/212** pass in isolated temp homes.
+- Live-tested: qUINT/RTGI post pipeline and bright-FX restore under ADoF, 21:9 Hor+ viewmodel FOV, 200% render-scale lifecycle, launcher Compatibility tips tooltip, 21:9/letterboxed six-pass rendering, 600 fps accurate capture, SPACE/F1 key policy, and launcher-handled folder opening.

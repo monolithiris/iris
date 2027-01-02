@@ -167,7 +167,7 @@ In **Details** you will see lines like:
 
 ## 4. Using the replay tool
 
-Press **Insert** in game to open the iris overlay. Press **F1** to hide/show it completely. The overlay works with the game running in Play Offline (and is injected automatically after Play Offline starts).
+Press **Insert** in game to open the iris overlay. Press **F1** (or **H**) to hide/show only the bottom seek bar; transport keys keep working while it is hidden. The overlay works with the game running in Play Offline (and is injected automatically after Play Offline starts).
 
 ### REPLAYS — your in-game replay list
 
@@ -189,17 +189,17 @@ This is the read-only version of your library inside the game:
 
 ### Playing and seeking a replay
 
-- Press **H** to hide or show the bottom seek/timeline bar. Transport keys keep working while it is hidden.
+- Press **F1** or **H** to hide or show the bottom seek/timeline bar. Transport keys keep working while it is hidden.
 - **Space** = play/pause, **Left/Right** = jump between keyframes, **Up/Down** = playback speed.
-- While iris is injected, **F1** and **Space** are consumed by the overlay before the game sees them (F1 shows/hides the overlay, Space controls iris playback and paused recordings). The game's own Space POV toggle and F1 player-1 shortcut are suppressed; switch the spectated player from the game's on-screen player list instead.
+- While iris is injected, **F1** and **Space** are consumed by the overlay before the game sees them (F1 toggles only the seek bar, Space controls iris playback and paused recordings). The game's own Space POV toggle and F1 player-1 shortcut are suppressed; switch the spectated player from the game's on-screen player list instead.
 - The bottom bar shows replay time and keyframes; the replay stream is loaded through the local OpenWatch server, so seeking works correctly.
 
-### VISUALS — colour, lighting effects and depth of field
+### VISUALS - colour, lighting effects and depth of field
 
-- Collapsible groups for **Post-processing**, **SSAO**, **SSR / Ray Tracing** and **Depth of Field**, with checkboxes to enable each group.
-- **Looks / Visual Presets** saves and loads your colour grades; **LOG MODE** gives a quick flat log-style grade for previewing.
-- **Autofocus** inside Depth of Field can show an on-screen AF ring/dot and focus automatically while the replay plays.
-- Sliders have small `x` resets; settings are remembered in `settings.json`.
+- Collapsible groups for **Post-processing (Lightroom)**, **Bloom**, **Deband**, **Sharpen**, **MXAO**, **SSR**, **RTGI Diffuse**, **Depth of Field (ADoF)** and **Engine render options**, with checkboxes to enable each group.
+- **Looks / Visual Presets** saves and loads your colour grades and effect toggles; **LOG MODE** gives a quick flat log-style grade for previewing.
+- **Bright FX protection** keeps in-engine muzzle-flash/light-FX sprites above MXAO/SSR/RTGI/Sharp while ADoF stays the final layer; **Autofocus** inside Depth of Field can show an on-screen AF ring/dot and focus automatically while the replay plays.
+- Sliders have small `x` resets; settings and toggles are remembered in `looks.json`.
 
 ### WORLD — map lighting
 
@@ -208,7 +208,7 @@ This is the read-only version of your library inside the game:
 
 ### RECORD - capture the shot
 
-- Recording and capture controls live in the **RECORD** tab, split into **Recorder** (status, progress, Start/Stop/Resume/Cancel, Open session folder) and **Record Settings** (output root, session name, desired FPS up to 600, passes, thresholds, camera export).
+- Recording and capture controls live in the **RECORD** tab, split into **Recorder** (status, progress, Start/Stop/Resume/Cancel, Open session folder) and **Record Settings** (output root, session name, desired FPS up to 600, passes, thresholds, camera export). Timeline capture range markers sit at the top of Record Settings.
 - **Desired FPS** offers presets up to **600** and **Accurate FPS** tick-stepped capture, which pauses/steps the replay deterministically so high-frame-rate recordings stay duplicate-free.
 - **Passes** are listed line-by-line: **Main**, **No post processing**, **Greenscreen sky**, **Greenscreen gun POV (POV only)**, **Normals** and **Depth**. Enable **Hover preview** to preview a pass live in the main view while hovering it; descriptions are in tooltips. Each enabled pass writes its own folder (`main\`, `nopost\`, `sky\`, `gun\`, `normals\`, `depth\`) next to `session.json` and optional camera export files.
 - Derived passes align with the game's configured Video aspect ratio at any resolution (pillarbox or letterbox).

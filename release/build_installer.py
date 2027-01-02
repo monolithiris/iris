@@ -788,6 +788,25 @@ def write_manifest(payload: Path, dist: Path, version: str, numeric: str, root: 
 
 
 WHATS_NEW = {
+    "1.7.0": [
+        "- **qUINT post-processing suite + RTGI Diffuse** - the overlay Visuals post stack now "
+        "runs standalone D3D11 ports of qUINT Lightroom, Bloom, Deband, MXAO, Sharp, SSR and "
+        "ADoF plus a clean-room RTGI Diffuse pass. Existing `looks.json` presets and console "
+        "commands remain compatible, and third-party qUINT notices are included in "
+        "`overlay\\NOTICE.txt`.",
+        "- **Muzzle-flash/light-FX protection and ADoF fixes** - bright in-engine FX sprites are "
+        "snapshotted before the depth effects and restored above MXAO/SSR/RTGI/Sharp while ADoF "
+        "remains the final layer; ADoF eye-depth scaling, manual focus and combine depth handling "
+        "were fixed, and `looks.json` now persists every visual toggle including engine options.",
+        "- **Seek bar and recording UI polish** - F1 toggles only the bottom seek bar (H remains "
+        "the alias) without hiding the overlay or resetting FOV/roll/Dolly/visual settings; "
+        "Record Settings shows timeline capture range markers at the top, and the key-hint row "
+        "aligns with the seek bar.",
+        "- **21:9 Hor+ and launcher compatibility flow** - automatic 21:9 Hor+ overlay view-model "
+        "FOV hook matches 16:9 framing; Play Offline forces 200% render scale during play and "
+        "restores the original value on exit; the Play tab adds a **Compatibility tips** hover "
+        "chip with max-settings/60 FPS/100% or 200% render-scale guidance and a smaller pill label.",
+    ],
     "1.6.2": [
         "- **Recording overview and settings** - the overlay RECORD tab is split into **Recorder** "
         "(status, progress, Start/Stop/Resume/Cancel, Open session folder) and **Record Settings** "

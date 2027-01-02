@@ -103,3 +103,20 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+--------------------------------------------------------------------------------
+qUINT shader suite ports (Bloom, Deband, Lightroom, MXAO, Sharp, SSR, ADoF)
+--------------------------------------------------------------------------------
+
+The overlay includes standalone D3D11 HLSL ports of shaders from the qUINT
+library (qUINT_bloom.fx, qUINT_deband.fx, qUINT_lightroom.fx, qUINT_mxao.fx,
+qUINT_sharp.fx, qUINT_ssr.fx, qUINT_dof.fx, qUINT_common.fxh).
+
+Copyright (c) Pascal Gilcher / Marty McFly. All rights reserved.
+qUINT is a shader collection for ReShade; original headers are preserved in
+the embedded shader sources (replay_quint_shaders.h).
+
+RTGI Diffuse is a clean-room standalone implementation inspired by the public
+iMMERSE Pro RTGI (Diffuse) documentation (guides.martysmods.com). No
+proprietary iMMERSE source or texture assets are included.

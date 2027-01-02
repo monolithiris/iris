@@ -1998,13 +1998,9 @@ int cli_print_play_command(const CliArgs& a) {
     root.set("openwatch_ports", std::move(ports));
     root.set("play_21_9", JValue::boolean(cfg.play_21_9));
     root.set("play_21_9_settings_ini", JValue::string(wide_to_utf8(overwatch_settings_ini_path())));
-    {
-        RenderScaleCheck rscale = check_render_scale_100();
-        root.set("render_scale_100", JValue::boolean(rscale.ok));
-        root.set("render_scale_value", JValue::real(rscale.value));
-        root.set("render_scale_check", JValue::string(rscale.ok ? std::string("ok (100% render scale)")
-                                                               : wide_to_utf8(rscale.error)));
-    }
+    root.set("render_scale_launch_policy", JValue::string("force_200_restore_on_exit"));
+    root.set("render_scale_backup_pending",
+             JValue::boolean(file_exists(render_scale_backup_path(base))));
     root.set("play_command", JValue::string(wide_to_utf8(build_play_command(base, cfg))));
     JValue owp = JValue::make_array();
     for (DWORD p : find_processes(L"openwatch.exe")) owp.arr.push_back(JValue::uinteger(p));

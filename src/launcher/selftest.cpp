@@ -1104,7 +1104,7 @@ int run_selftest(const std::wstring& fixture_dir) {
             mm.display_name = L"Ranked — Ω Match";
             std::wstring iso;
             std::string derr;
-            bool norm_ok = normalize_local_datetime_input(L"2027-01-02 03:04", iso, derr);
+            bool norm_ok = normalize_local_datetime_input(L"2037-01-02 03:04", iso, derr);
             std::string serr;
             mm.happened_at = iso;
             mm.updated_utc = now_iso();
@@ -1116,12 +1116,12 @@ int run_selftest(const std::wstring& fixture_dir) {
         std::wstring exp_iso;
         {
             std::string derr;
-            normalize_local_datetime_input(L"2027-01-02 03:04", exp_iso, derr);
+            normalize_local_datetime_input(L"2037-01-02 03:04", exp_iso, derr);
         }
         check("meta: rename + local date edit saved atomically, reloaded, and preserved by ensure_replay_meta",
               saved_ok && ea2 && ea2->meta.display_name == L"Ranked — Ω Match" && !exp_iso.empty() &&
                   ea2->meta.happened_at == exp_iso &&
-                  local_display_from_iso(ea2->meta.happened_at) == L"2027-01-02 03:04",
+                  local_display_from_iso(ea2->meta.happened_at) == L"2037-01-02 03:04",
               ea2 ? (wide_to_utf8(ea2->meta.display_name) + " " + wide_to_utf8(ea2->meta.happened_at) + " local=" +
                      wide_to_utf8(local_display_from_iso(ea2->meta.happened_at)))
                   : std::string("missing"));
@@ -3584,11 +3584,11 @@ int run_selftest(const std::wstring& fixture_dir) {
         bool on_ok = s1.ok && s1.changed && s1.backup_created && got_bak1 && file_exists(s1.backup_path) &&
                      s1.backup_path == join_path(runtime_paths(home).state_dir, L"settings-21-9-backup.json") &&
                      mb1.fields["WindowedWidth"].value == "\"1920\"" &&
-                     mb1.fields["WindowedHeight"].value == "\"822\"" &&
-                     mb1.fields["WindowedPosX"].value == "\"0\"" && mb1.fields["WindowedPosY"].value == "\"129\"" &&
+                     mb1.fields["WindowedHeight"].value == "\"797\"" &&
+                     mb1.fields["WindowedPosX"].value == "\"0\"" && mb1.fields["WindowedPosY"].value == "\"141\"" &&
                      mb1.fields["MaximizedWindow"].value == "\"0\"" && mb1.fields["WindowMode"].value == "\"2\"" &&
                      mb1.fields["Use219AspectRatio"].value == "\"1\"" &&
-                     rb1.fields["WindowedWidth"].value == "\"1920\"" && rb1.fields["WindowedHeight"].value == "\"822\"" &&
+                     rb1.fields["WindowedWidth"].value == "\"1920\"" && rb1.fields["WindowedHeight"].value == "\"797\"" &&
                      !rb1.fields["Use219AspectRatio"].present &&
                      backup_raw.find("Use219AspectRatio") != std::string::npos &&
                      m_patched.find("AADetail = \"4\"") != std::string::npos &&
@@ -3664,8 +3664,8 @@ int run_selftest(const std::wstring& fixture_dir) {
         Play219Resolution wide = pick_play_21_9_resolution(2560, 1440);
         Play219Resolution small = pick_play_21_9_resolution(1366, 768);
         Play219Resolution std = pick_play_21_9_resolution(1920, 1080);
-        bool res_ok = wide.width == 2560 && wide.height == 1080 && small.width == 1280 && small.height == 548 &&
-                      std.width == 1920 && std.height == 822;
+        bool res_ok = wide.width == 2560 && wide.height == 1065 && small.width == 1280 && small.height == 536 &&
+                      std.width == 1920 && std.height == 797;
         // OpenWatch child env helper remains the same (no 21:9 env mutation).
         std::vector<wchar_t> env = build_openwatch_child_env(L"C:\\home", L"C:\\home\\state", L"C:\\home\\lib");
         bool env_ok = false;
@@ -3742,7 +3742,97 @@ int run_selftest(const std::wstring& fixture_dir) {
         check("v150 render scale: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
     }
 
-    // ---- v1.6.0: Play Offline store inventory, Career visibility, local roots, RECORDED ----
+    // ---- Render scale 200% during play, restore original after game exit ----
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_rscale200_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        ensure_dir(troot);
+        auto write_ini = [](const std::wstring& path, const std::string& text) {
+            std::string e;
+            return write_file_atomic(path, text.data(), text.size(), &e);
+        };
+        auto read_ini = [](const std::wstring& path) {
+            std::string s;
+            read_file(path, s);
+            return s;
+        };
+        auto has_val = [](const std::string& content, const char* val) {
+            return content.find(std::string("GPUScaler = \"") + val + "\"") != std::string::npos;
+        };
+        const std::string main_ini =
+            "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\nGPUScaler = \"1.000000\"\r\nGPUVenderID = \"4318\"\r\n\r\n"
+            "[Render.13]\r\nAADetail = \"4\"\r\nWindowedWidth = \"1920\"\r\n";
+        const std::string replay_ini =
+            "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\nGPUScaler = \"0.750000\"\r\n\r\n"
+            "[Render.13]\r\nWindowMode = \"2\"\r\n";
+        const std::wstring mfile = join_path(troot, L"main.ini");
+        const std::wstring rfile = join_path(troot, L"replay.ini");
+        const std::wstring backup = join_path(troot, L"rscale-backup.json");
+        bool wrote = write_ini(mfile, main_ini) && write_ini(rfile, replay_ini);
+        RenderScaleBackup bk;
+        RenderScaleSettingsResult fr;
+        bool fok = force_render_scale_200_at(mfile, rfile, backup, bk, fr);
+        std::string m1 = read_ini(mfile), r1 = read_ini(rfile), bak = read_ini(backup);
+        bool force_ok = wrote && fok && fr.ok && fr.changed && fr.backup_created && bk.files.size() == 2 &&
+                        has_val(m1, "2.000000") && m1.find("AADetail = \"4\"") != std::string::npos &&
+                        has_val(r1, "2.000000") && r1.find("WindowMode = \"2\"") != std::string::npos &&
+                        !has_val(m1, "1.000000") && !has_val(r1, "0.750000") &&
+                        bak.find("1.000000") != std::string::npos &&
+                        bak.find("0.750000") != std::string::npos &&
+                        bak.find("\"key_present\": true") != std::string::npos;
+        // Simulate a game setting edit during play; restore must only revert
+        // GPUScaler and delete the backup file.
+        std::string m_edit = m1;
+        const std::string a4 = "AADetail = \"4\"";
+        const size_t ep = m_edit.find(a4);
+        if (ep != std::string::npos) m_edit.replace(ep, a4.size(), "AADetail = \"1\"");
+        write_ini(mfile, m_edit);
+        RenderScaleSettingsResult rr;
+        bool rok = restore_render_scale_from_file(backup, rr);
+        std::string m2 = read_ini(mfile), r2 = read_ini(rfile);
+        bool restore_ok = rok && rr.ok && rr.restored && !file_exists(backup) &&
+                          has_val(m2, "1.000000") && has_val(r2, "0.750000") &&
+                          !has_val(m2, "2.000000") && !has_val(r2, "2.000000") &&
+                          m2.find("AADetail = \"1\"") != std::string::npos &&
+                          r2.find("WindowMode = \"2\"") != std::string::npos;
+        check("render scale 200: force both INIs + backup JSON; restore from file reverts only GPUScaler and keeps session edits",
+              force_ok && restore_ok,
+              fmt("force=%d restore=%d ok=%d/%d", (int)force_ok, (int)restore_ok, (int)fr.ok, (int)rr.ok));
+
+        // Absent key (inserted then removed) + malformed original raw value preserved.
+        const std::wstring m3 = join_path(troot, L"main_absent.ini");
+        const std::wstring r3 = join_path(troot, L"replay_bad.ini");
+        const std::wstring b3 = join_path(troot, L"rscale-backup2.json");
+        write_ini(m3, "[GPU.6]\r\nGPUName = \"NVIDIA\"\r\n\r\n[Render.13]\r\nAADetail = \"4\"\r\n");
+        write_ini(r3, "[GPU.6]\r\nGPUScaler = \"bad-value\"\r\n");
+        RenderScaleBackup bk3;
+        RenderScaleSettingsResult f3, r3res;
+        bool f3ok = force_render_scale_200_at(m3, r3, b3, bk3, f3);
+        std::string m3f = read_ini(m3), r3f = read_ini(r3);
+        bool f3ok2 = f3ok && f3.ok && has_val(m3f, "2.000000") && has_val(r3f, "2.000000");
+        bool r3ok = restore_render_scale_at(bk3, r3res);
+        std::string m3r = read_ini(m3), r3r = read_ini(r3);
+        bool r3ok2 = r3ok && r3res.ok && r3res.restored &&
+                     m3r.find("GPUScaler") == std::string::npos &&
+                     m3r.find("AADetail = \"4\"") != std::string::npos &&
+                     has_val(r3r, "bad-value");
+        DeleteFileW(b3.c_str());
+        // Missing [GPU.6] in both files fails without leaving a backup.
+        const std::wstring m4 = join_path(troot, L"no_gpu.ini");
+        const std::wstring b4 = join_path(troot, L"rscale-backup3.json");
+        write_ini(m4, "[Render.13]\r\nAADetail = \"4\"\r\n");
+        RenderScaleBackup bk4;
+        RenderScaleSettingsResult f4;
+        bool f4ok = force_render_scale_200_at(m4, m4, b4, bk4, f4);
+        bool fail4 = !f4ok && !f4.ok && !file_exists(b4) &&
+                     f4.error.find(L"[GPU.6]") != std::wstring::npos;
+        check("render scale 200: absent key inserted/removed on restore, malformed raw value preserved, missing [GPU.6] fails clean",
+              f3ok2 && r3ok2 && fail4,
+              fmt("force=%d restore=%d missing=%d", (int)f3ok2, (int)r3ok2, (int)fail4));
+        remove_tree(troot);
+        check("render scale 200: temp dir cleaned", !dir_exists(troot), wide_to_utf8(troot));
+    }
     {
         std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_store_" +
                                                        std::to_wstring((unsigned long)GetCurrentProcessId()));

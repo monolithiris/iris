@@ -97,6 +97,47 @@ RenderScaleCheck check_render_scale_100_at(const std::wstring& settings_ini,
                                            const std::wstring& replay_settings_ini);
 RenderScaleCheck check_render_scale_100();
 
+// Render-scale 200% during play, restored after the game exits.
+// Snapshot records the original [GPU.6] GPUScaler state (present/value) for
+// each existing INI; only GPUScaler is restored, preserving any other edits
+// made in-game. The backup JSON in <base>\state\render-scale-200-backup.json
+// allows crash recovery on the next launcher start.
+struct RenderScaleFileState {
+    std::wstring path;
+    bool file_exists = false;
+    bool section_present = false;
+    bool key_present = false;
+    std::string value;  // raw trimmed value including quotes when key_present
+};
+struct RenderScaleBackup {
+    std::vector<RenderScaleFileState> files;
+};
+struct RenderScaleSettingsResult {
+    bool ok = false;
+    bool changed = false;
+    bool restored = false;
+    bool backup_created = false;
+    std::wstring error;
+    std::wstring backup_path;
+};
+std::wstring render_scale_backup_path(const std::wstring& base);
+// Snapshot current GPUScaler state, persist backup JSON, force 2.000000 in
+// every existing file with a [GPU.6] section, and verify readback. Rolls back
+// and removes the backup on failure.
+bool force_render_scale_200_at(const std::wstring& settings_ini,
+                               const std::wstring& replay_settings_ini,
+                               const std::wstring& backup_path,
+                               RenderScaleBackup& backup_out,
+                               RenderScaleSettingsResult& r);
+bool restore_render_scale_at(const RenderScaleBackup& backup, RenderScaleSettingsResult& r);
+bool write_render_scale_backup_file(const std::wstring& path, const RenderScaleBackup& backup,
+                                    std::wstring& err);
+bool read_render_scale_backup_file(const std::wstring& path, RenderScaleBackup& backup,
+                                   std::wstring& err);
+// Convenience: restore from an on-disk backup file and delete it on success.
+bool restore_render_scale_from_file(const std::wstring& backup_path,
+                                    RenderScaleSettingsResult& r);
+
 // First-run preparation helpers. These never launch the game; client prepare only reads
 // the game install, data build writes the pack into <state>\local.
 bool openwatch_profile_ready(const std::wstring& state_dir);
