@@ -505,6 +505,13 @@ const MapModeCatalog& app_map_catalog(App* app) {
     }
     return app->mapModeCatalog;
 }
+
+std::wstring default_live_or_store_title(uint32_t map_id, uint32_t mode_id, const std::wstring& fallback_prefix,
+                                          const std::string& match_id) {
+    const std::wstring mm = map_mode_default_display_name(map_id, mode_id);
+    if (!mm.empty()) return mm;
+    return fallback_prefix + utf8_to_wide(match_id.substr(0, 8));
+}
 std::wstring editor_exe_path(App* app) { return resolve_path(app->base, app->cfg.editor_exe); }
 std::wstring export_dir_path(App* app) { return effective_export_dir(app->base, app->cfg); }
 
@@ -912,7 +919,7 @@ void rebuild_rows(App* app) {
         LibraryViewItem it;
         it.key = r.key;
         it.match_id = m.match_id;
-        it.display_name = L"Replay " + utf8_to_wide(m.match_id.substr(0, 8));
+        it.display_name = default_live_or_store_title(m.map, m.mode, L"Replay ", m.match_id);
         it.happened_epoch = 0;
         it.mtime = 0.0;
         it.duration_s = m.duration_s;
@@ -955,7 +962,8 @@ void rebuild_rows(App* app) {
         LibraryViewItem it;
         it.key = r.key;
         it.match_id = id;
-        it.display_name = L"Recording " + utf8_to_wide(id.substr(0, 8));
+        it.display_name = default_live_or_store_title(decode_map_mode_id(se.map), decode_map_mode_id(se.mode),
+                                                     L"Recording ", id);
         std::wstring happened = utf8_to_wide(!se.start.empty() ? se.start : se.end);
         it.happened_at = happened;
         it.happened_epoch = se.start_epoch > 0 ? se.start_epoch : se.end_epoch;
@@ -2638,9 +2646,37 @@ void on_tab_changed(App* app, int tab) {
 // ===========================================================================
 // Poll timer
 // ===========================================================================
+// The overlay runs inside the game's kill-on-close job and cannot launch
+// explorer.exe from there (ShellExecute/CreateProcess return access denied).
+// It queues folder-open requests here; the launcher opens them normally.
+void service_overlay_open_folder(App* app) {
+    if (app->base.empty()) return;
+    const std::wstring req =
+        join_path(join_path(app->base, L"overlay"), L"open_folder_request.txt");
+    if (!file_exists(req)) return;
+    std::string raw;
+    if (!read_file(req, raw)) return;  // retry next poll
+    while (!raw.empty() && (raw.back() == '\r' || raw.back() == '\n' ||
+                            raw.back() == ' ' || raw.back() == '\t'))
+        raw.pop_back();
+    size_t first = 0;
+    while (first < raw.size() && (raw[first] == ' ' || raw[first] == '\t')) ++first;
+    raw.erase(0, first);
+    if (raw.size() >= 2 && raw.front() == '"' && raw.back() == '"')
+        raw = raw.substr(1, raw.size() - 2);
+    if (raw.empty()) return;
+    std::wstring dir = utf8_to_wide(raw);
+    if (!dir.empty()) {
+        ensure_dir(dir);
+        ShellExecuteW(app->hwnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        DeleteFileW(req.c_str());
+    }
+}
+
 void poll_once_ui(App* app) {
     if (app->inPoll) return;
     app->inPoll = true;
+    service_overlay_open_folder(app);
     auto_harvest_if_needed(app);
 
     if (app->childRunning && app->child) {
@@ -4962,8 +4998,12 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     px += pd.w + sc(4);
                 }
                 std::wstring title;
-                if (row.live_only) title = L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8));
-                else if (row.store_only) title = L"Recording " + utf8_to_wide(row.store_entry.match_id.substr(0, 8));
+                if (row.live_only)
+                    title = default_live_or_store_title(row.live.map, row.live.mode, L"Replay ", row.live.match_id);
+                else if (row.store_only)
+                    title = default_live_or_store_title(decode_map_mode_id(row.store_entry.map),
+                                                        decode_map_mode_id(row.store_entry.mode), L"Recording ",
+                                                        row.store_entry.match_id);
                 else title = row.entry.meta.display_name;
                 RECT nr{rr.left + sc(14), rr.top + sc(2), rightEdge - pillsTotal - sc(2), rr.bottom - sc(2)};
                 draw_text(dc, title, nr, sel ? app->fonts.bodyStrong : app->fonts.body, C_INK,
@@ -5021,8 +5061,10 @@ void paint_app(App* app, HDC dc, int w, int h) {
             const bool metaBroken = !noLibrary && mp && (mp->meta_invalid || mp->meta_unreadable);
             const bool editable = !noLibrary && !partial && !metaBroken;
             const std::wstring dispName =
-                liveOnly ? (L"Replay " + utf8_to_wide(row.live.match_id.substr(0, 8)))
-                         : (storeOnly ? (L"Recording " + utf8_to_wide(row.store_entry.match_id.substr(0, 8)))
+                liveOnly ? default_live_or_store_title(row.live.map, row.live.mode, L"Replay ", row.live.match_id)
+                         : (storeOnly ? default_live_or_store_title(decode_map_mode_id(row.store_entry.map),
+                                                                    decode_map_mode_id(row.store_entry.mode),
+                                                                    L"Recording ", row.store_entry.match_id)
                                       : mp->display_name);
             const double dx = rightX + 14;
             const double dw = rightW - 28;

@@ -788,6 +788,26 @@ def write_manifest(payload: Path, dist: Path, version: str, numeric: str, root: 
 
 
 WHATS_NEW = {
+    "1.6.2": [
+        "- **Recording overview and settings** - the overlay RECORD tab is split into **Recorder** "
+        "(status, progress, Start/Stop/Resume/Cancel, Open session folder) and **Record Settings** "
+        "(output root, session name saved in `settings.json`, desired FPS up to 600 including tick-stepped "
+        "Accurate FPS capture, pass selection with hover preview, gun/depth thresholds and camera export).",
+        "- **Six capture passes, aligned at any aspect ratio** - Main, No post processing, Greenscreen sky, "
+        "Greenscreen gun POV (POV only), Normals and Depth can be recorded together. Passes are listed "
+        "line-by-line (descriptions are tooltips) and hovering a pass previews it live in the main view. "
+        "Accurate-FPS stepping polls the replay clock at ~250 us, freezes the replay tick while paused, and "
+        "derived passes map the depth scene rectangle through the configured Video aspect ratio, so "
+        "pillarboxed and letterboxed scenes line up at any resolution.",
+        "- **Overlay-owned SPACE and F1** - while Iris is injected, SPACE and F1 are consumed before the "
+        "game sees them regardless of overlay visibility: F1 hides/shows the overlay, SPACE controls Iris "
+        "playback and paused recordings; the game's Space POV toggle and F1 player-1 shortcut no longer "
+        "fire. Player switching stays available from the on-screen player list. Open-folder requests from "
+        "inside the injected game are handled by the launcher.",
+        "- **Map - Mode names by default** - new imports, Live Game rows and store-only recordings default "
+        "to `Map - Mode` (for example `Oasis - Control`). Old auto-generated `Replay <id>` names upgrade "
+        "in memory without rewriting `meta.json`; custom names are kept.",
+    ],
     "1.6.1": [
         "- **Live Game replay identification** - scanned live rows now show the replay's map and mode "
         "names (for example `Oasis - Control`) resolved from OpenWatch's bundled map list, plus a short "

@@ -52,11 +52,14 @@ Press **Insert** in game to open/close the editor controls and free the mouse cu
 (**F1** hides/shows the whole overlay). The bottom scorebar/timeline is the seeking bar.
 The on-screen key-hint row and the **File → Controls** list are updated for 1.4.0.
 
-**1.4.1 key policy:** the overlay window consumes only overlay-owned **non-reserved** keys
-(F1–F4, Insert, grave) while visible and not typing. Reserved keys — K/L/J, H, Space,
-arrows, 1–4, Delete, B/N, O and dolly/keyframe/timeline/capture keys — pass through
-unchanged (the existing popup swallow is untouched). No seeking, timeline, keyframe or
-capture behavior changed.
+**Key policy:** while Iris is injected, **F1** and **Space** are consumed before the game
+sees them, regardless of whether the overlay is visible. F1 shows/hides the overlay and
+Space controls Iris playback (or resumes a paused recording); the game's Space POV toggle
+and F1 player-1 shortcut are suppressed, so switch players from the game's on-screen player
+list instead. The overlay window consumes the other overlay-owned **non-reserved** keys
+(F2–F4, Insert, grave) while visible and not typing. Reserved keys — K/L/J, H, arrows,
+1–4, Delete, B/N, O and dolly/keyframe/timeline/capture keys — pass through unchanged.
+The overlay does not steal keys while typing in a text field.
 
 | Key | Action |
 | --- | --- |
@@ -469,6 +472,29 @@ iris.exe --inject-full-suite [--pid N] [--game PATH] [--overlay PATH] --accept-i
   (`iris_overlay_v141_{world,world_detached,camera_warning,visuals}.png` in temp evidence);
   the full overlay attach/apply/restore path in a live game remains unexercised (see
   caveat above). UI screenshots verified 5 tabs fit at 1024x576.
+
+## RECORD tab (`Recorder` / `Record Settings`)
+
+The RECORD tab has two sub-views:
+
+- **Recorder** - live status, progress, frame/error counts, Accurate FPS state and
+  replay-tick diagnostics; **Start Recording**, **Stop Recording**, **Resume** /
+  **Cancel (keep frames)** while paused, and **Open session folder**.
+- **Record Settings** - output root folder, session name (blank = auto
+  `stream_YYYYMMDD_HHMMSS`, persisted in `settings.json`), desired FPS including
+  accurate tick-stepped capture up to 600 fps, pass selection, gun/depth thresholds
+  and 3D camera export (`camera.cam`, `camera.json`, `import_camera_ae.jsx`).
+
+Passes are listed line-by-line (Main, No post processing, Greenscreen sky,
+Greenscreen gun POV (POV only), Normals, Depth); descriptions are in tooltips, and
+**Hover preview** shows a pass live in the main view without changing recording
+output. Each session writes `session.json` plus one folder per enabled pass
+(`main\`, `nopost\`, `sky\`, `gun\`, `normals\`, `depth\`). Accurate FPS steps the
+replay through the paused tick gate (~250 us clock polling) and freezes the replay
+tick while paused; derived passes map the depth scene rectangle through the live
+projection aspect ratio (configured Video aspect), so pillarboxed and letterboxed
+scenes align at any resolution. Open-folder buttons from the injected game queue a
+request that the launcher opens on the desktop.
 
 ## Dependencies and licenses
 

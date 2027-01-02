@@ -111,6 +111,9 @@ std::string replay_match_id_from_name(const std::wstring& file_name);
 std::wstring replay_meta_path_for(const std::wstring& dir, const std::wstring& file_name);      // legacy flat
 std::wstring replay_manifest_path_for(const std::wstring& dir, const std::wstring& file_name);  // legacy flat
 std::string default_replay_name(const std::string& match_id);
+// Default display name "Map - Mode" (e.g. "Oasis - Control") from the bundled
+// OpenWatch map list; empty when map/mode ids are 0 or the map list is absent.
+std::wstring map_mode_default_display_name(uint32_t map_id, uint32_t mode_id);
 
 std::wstring replay_demo_folder(const std::wstring& dir, const std::string& match_id);
 std::wstring replay_prp_path(const std::wstring& dir, const std::string& match_id, bool partial = false);

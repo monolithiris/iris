@@ -378,19 +378,6 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
     }
     res.match_id = match_id;
 
-    // ---- name default: override -> meta.name -> folder name -> filename stem -> Replay <id8>
-    std::wstring name;
-    if (!trim_w_local(opt.name).empty()) name = trim_w_local(opt.name);
-    if (name.empty() && meta_ok) {
-        if (const JValue* v = meta_j.get("name"); v && v->type == JValue::String)
-            name = trim_w_local(utf8_to_wide(v->s));
-    }
-    if (name.empty() && input_is_dir && !folder_basename.empty()) name = folder_basename;
-    if (name.empty()) {
-        std::wstring stem = file_stem;
-        if (!stem.empty() && !iequals_w(stem, L"replay")) name = stem;
-    }
-    if (name.empty()) name = utf8_to_wide(default_replay_name(match_id));
 
     // ---- happened_at: override -> meta -> manifest generated -> file mtime
     std::wstring iso;
@@ -422,7 +409,6 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
         if (mt <= 0) mt = (int64_t)now_unix();
         iso = iso_utc_from_epoch(mt);
     }
-    res.display_name = name;
     res.happened_at = iso;
 
     // ---- optional metadata fields
@@ -463,6 +449,28 @@ AddDemoResult add_demo_to_library(const std::wstring& out_dir, const std::wstrin
         has_mode = true;
         mode = (long long)hdr_mm.mode;
     }
+
+    // ---- name default: override -> meta.name -> map - mode -> folder name -> filename stem -> Replay <id8>
+    std::wstring name;
+    if (!trim_w_local(opt.name).empty()) name = trim_w_local(opt.name);
+    if (name.empty() && meta_ok) {
+        if (const JValue* v = meta_j.get("name"); v && v->type == JValue::String) {
+            std::wstring mn = trim_w_local(utf8_to_wide(v->s));
+            // Ignore old auto-generated names so new imports get the map-mode default.
+            if (!mn.empty() && mn != utf8_to_wide(default_replay_name(match_id))) name = mn;
+        }
+    }
+    if (name.empty() && has_map && has_mode) {
+        const std::wstring mm = map_mode_default_display_name((uint32_t)map, (uint32_t)mode);
+        if (!mm.empty()) name = mm;
+    }
+    if (name.empty() && input_is_dir && !folder_basename.empty()) name = folder_basename;
+    if (name.empty()) {
+        std::wstring stem = file_stem;
+        if (!stem.empty() && !iequals_w(stem, L"replay")) name = stem;
+    }
+    if (name.empty()) name = utf8_to_wide(default_replay_name(match_id));
+    res.display_name = name;
 
     // ---- destination folder "<out>\<match-id>\"
     ensure_dir(out_dir);

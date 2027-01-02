@@ -10,6 +10,7 @@
 #include <set>
 
 #include "json.h"
+#include "live.h"
 #include "prp.h"
 #include "util.h"
 
@@ -219,6 +220,18 @@ std::string default_replay_name(const std::string& match_id) {
     if (match_id.size() >= 8 && is_match_id(match_id)) return "Replay " + match_id.substr(0, 8);
     if (!match_id.empty()) return "Replay " + match_id.substr(0, 8);
     return "Replay";
+}
+
+
+namespace {
+const MapModeCatalog& default_name_map_catalog();
+}
+
+std::wstring map_mode_default_display_name(uint32_t map_id, uint32_t mode_id) {
+    if (map_id == 0 || mode_id == 0) return std::wstring();
+    const MapModeCatalog& cat = default_name_map_catalog();
+    if (!cat.loaded) return std::wstring();
+    return cat.map_label(map_id) + L" - " + cat.mode_label(mode_id);
 }
 
 std::wstring replay_demo_folder(const std::wstring& dir, const std::string& match_id) {
@@ -802,6 +815,26 @@ int migrate_replay_library(const std::wstring& dir, std::vector<std::string>* lo
 // ===========================================================================
 namespace {
 
+const MapModeCatalog& default_name_map_catalog() {
+    static MapModeCatalog cat;
+    static bool tried = false;
+    static std::wstring tried_base;
+    const std::wstring base = base_dir();
+    if (!tried || base != tried_base) {
+        tried = true;
+        tried_base = base;
+        cat = MapModeCatalog{};
+        const std::wstring candidates[] = {
+            join_path(join_path(join_path(base, L"openwatch"), L"data"), L"game_maplist_174.json"),
+            join_path(join_path(join_path(base, L"vendor\\openwatch"), L"data"), L"game_maplist_174.json"),
+        };
+        for (const auto& path : candidates) {
+            if (load_map_mode_catalog(path, cat)) break;
+        }
+    }
+    return cat;
+}
+
 ReplayMeta derive_defaults(const std::wstring& dir, const ExportFile& e) {
     ReplayMeta m;
     m.match_id = e.match_id.empty() ? replay_match_id_from_name(e.name) : e.match_id;
@@ -915,6 +948,29 @@ ReplayMeta derive_defaults(const std::wstring& dir, const ExportFile& e) {
             }
         }
         m.duration_s = dur > 0.0 ? dur : 0.0;
+        // Local-store harvest sidecars carry map/mode at top level or under prp.
+        auto decode_field = [&](const JValue& obj, const char* key, bool& has, long long& dst) {
+            if (has) return;
+            const JValue* v = obj.get(key);
+            if (!v) return;
+            unsigned long long raw = 0;
+            if (!v->as_u64(raw)) return;
+            const uint32_t id = decode_map_mode_id((uint64_t)raw);
+            if (id != 0) {
+                has = true;
+                dst = (long long)id;
+            }
+        };
+        decode_field(j, "map", m.has_map, m.map);
+        decode_field(j, "mode", m.has_mode, m.mode);
+        if (const JValue* prp = j.get("prp"); prp && prp->type == JValue::Object) {
+            decode_field(*prp, "map", m.has_map, m.map);
+            decode_field(*prp, "mode", m.has_mode, m.mode);
+        }
+    }
+    if (m.has_map && m.has_mode) {
+        const std::wstring mm = map_mode_default_display_name((uint32_t)m.map, (uint32_t)m.mode);
+        if (!mm.empty()) m.display_name = mm;
     }
     return m;
 }
@@ -1060,6 +1116,16 @@ bool load_replay_meta(const std::wstring& dir, const ExportFile& e, ReplayMeta& 
             if (const JValue* v = lo->get("status"); v && v->type == JValue::String) l.status = v->s;
             if (l.match_id.empty()) l.match_id = out.match_id;
             out.live_origin = l;
+        }
+    }
+    // Old auto-generated default names ("Replay <id8>") upgrade to the
+    // map/mode default in memory when the catalog is available; custom names
+    // and the meta.json file on disk are left untouched.
+    if (out.has_map && out.has_mode) {
+        const std::wstring legacy_default = utf8_to_wide(default_replay_name(out.match_id));
+        if (out.display_name.empty() || out.display_name == legacy_default) {
+            const std::wstring mm = map_mode_default_display_name((uint32_t)out.map, (uint32_t)out.mode);
+            if (!mm.empty()) out.display_name = mm;
         }
     }
     if (out.display_name.empty()) out.display_name = utf8_to_wide(default_replay_name(out.match_id));

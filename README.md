@@ -191,6 +191,7 @@ This is the read-only version of your library inside the game:
 
 - Press **H** to hide or show the bottom seek/timeline bar. Transport keys keep working while it is hidden.
 - **Space** = play/pause, **Left/Right** = jump between keyframes, **Up/Down** = playback speed.
+- While iris is injected, **F1** and **Space** are consumed by the overlay before the game sees them (F1 shows/hides the overlay, Space controls iris playback and paused recordings). The game's own Space POV toggle and F1 player-1 shortcut are suppressed; switch the spectated player from the game's on-screen player list instead.
 - The bottom bar shows replay time and keyframes; the replay stream is loaded through the local OpenWatch server, so seeking works correctly.
 
 ### VISUALS — colour, lighting effects and depth of field
@@ -205,9 +206,12 @@ This is the read-only version of your library inside the game:
 - Controls the map's **Sun**, **Sky / Ambient colour**, **Lighting / Exposure** and **Fog**.
 - Changes restore automatically when you hide the overlay or leave the replay. Map-specific WORLD values are not saved between sessions.
 
-### RECORD — capture the shot
+### RECORD - capture the shot
 
-- Recording and capture controls live in the **RECORD** tab. Use it when you want to export a clean video of your camera work instead of just replay data.
+- Recording and capture controls live in the **RECORD** tab, split into **Recorder** (status, progress, Start/Stop/Resume/Cancel, Open session folder) and **Record Settings** (output root, session name, desired FPS up to 600, passes, thresholds, camera export).
+- **Desired FPS** offers presets up to **600** and **Accurate FPS** tick-stepped capture, which pauses/steps the replay deterministically so high-frame-rate recordings stay duplicate-free.
+- **Passes** are listed line-by-line: **Main**, **No post processing**, **Greenscreen sky**, **Greenscreen gun POV (POV only)**, **Normals** and **Depth**. Enable **Hover preview** to preview a pass live in the main view while hovering it; descriptions are in tooltips. Each enabled pass writes its own folder (`main\`, `nopost\`, `sky\`, `gun\`, `normals\`, `depth\`) next to `session.json` and optional camera export files.
+- Derived passes align with the game's configured Video aspect ratio at any resolution (pillarbox or letterbox).
 
 > **Live-game injection warning:** the **Inject iris Full Suite (Live Game)** button is experimental and unsupported. It can crash or destabilize the game and may violate server rules or trigger anti-cheat. Use it only on your own account and at your own risk — **Play Offline** is the safe way to use the editor overlay.
 

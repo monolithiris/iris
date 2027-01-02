@@ -4158,6 +4158,113 @@ int run_selftest(const std::wstring& fixture_dir) {
                   cat.mode_label(23).c_str()));
     }
 
+    // v1.6.2 QC: default "Map - Mode" naming with OpenWatch maplist catalog.
+    {
+        EnvVarGuard g_home(L"IRIS_HOME");
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_mapname_" +
+                                                       std::to_wstring((unsigned long)GetCurrentProcessId()));
+        remove_tree(troot);
+        std::wstring home = join_path(troot, L"home");
+        std::wstring wdata = join_path(join_path(home, L"openwatch"), L"data");
+        ensure_dir(wdata);
+        const std::string map_json =
+            "{\"0x080000000000069E\":{\"name\":\"Oasis\",\"modes\":[[\"0x0230000000000017\",\"Control\"],"
+            "[\"0x0230000000000016\",\"Hybrid\"]]}}";
+        write_file_atomic(join_path(wdata, L"game_maplist_174.json"), map_json.data(), map_json.size(), nullptr);
+        SetEnvironmentVariableW(L"IRIS_HOME", home.c_str());
+
+        auto wfile = [](const std::wstring& p, const std::string& s) {
+            std::string e;
+            return write_file_atomic(p, s.data(), s.size(), &e);
+        };
+        auto read_all = [](const std::wstring& p) {
+            std::string s;
+            read_file(p, s);
+            return s;
+        };
+
+        std::wstring tlib = join_path(troot, L"lib");
+        ensure_dir(tlib);
+        const std::string A = "1111222233334444-5555666677778888";
+        const std::string B = "aaaabbbbccccdddd-eeeeffff00001111";
+        const std::string C = "1234567890abcdef-abcdef1234567890";
+        const uint64_t A0 = 0x1111222233334444ull, A1 = 0x5555666677778888ull;
+        const uint64_t B0 = 0xaaaabbbbccccddddull, B1 = 0xeeeeffff00001111ull;
+        for (const auto& kv : {std::make_pair(A, std::string("Replay 11112222")),
+                               std::make_pair(B, std::string("My Custom"))}) {
+            std::wstring d = join_path(tlib, utf8_to_wide(kv.first));
+            ensure_dir(d);
+            const uint64_t r0 = (kv.first == A) ? A0 : B0;
+            const uint64_t r1 = (kv.first == A) ? A1 : B1;
+            wfile(join_path(d, L"replay.prp"), make_test_reel(r0, r1));
+            wfile(join_path(d, L"meta.json"),
+                  "{\"version\":1,\"match_id\":\"" + kv.first + "\",\"name\":\"" + kv.second +
+                      "\",\"happened_at\":\"2027-01-02T00:00:00Z\",\"source\":\"manual\",\"map\":1694,\"mode\":23}");
+        }
+        auto entries = list_replay_entries(tlib, true);
+        auto find_local = [](const std::vector<ReplayEntry>& v, const std::string& mid) -> const ReplayEntry* {
+            for (const auto& e : v)
+                if (e.meta.match_id == mid) return &e;
+            return nullptr;
+        };
+        const ReplayEntry* ea = find_local(entries, A);
+        const ReplayEntry* eb = find_local(entries, B);
+        std::string raw_a = read_all(join_path(join_path(tlib, utf8_to_wide(A)), L"meta.json"));
+        bool load_ok = ea && eb && ea->meta.display_name == L"Oasis - Control" &&
+                       eb->meta.display_name == L"My Custom" &&
+                       raw_a.find("\"name\":\"Replay 11112222\"") != std::string::npos;
+
+        // New import from a folder whose meta still has the old auto default name.
+        ensure_dir(troot);
+        std::wstring tlib2 = join_path(troot, L"lib2");
+        std::wstring tsrc = join_path(troot, L"src");
+        ensure_dir(tlib2);
+        ensure_dir(tsrc);
+        Config cfg;
+        cfg.export_dir = tlib2;
+        const uint64_t C0 = 0x1234567890abcdefull, C1 = 0xabcdef1234567890ull;
+        std::wstring fsrc = join_path(tsrc, L"AutoFolder");
+        ensure_dir(fsrc);
+        wfile(join_path(fsrc, L"replay.prp"), make_test_reel(C0, C1));
+        wfile(join_path(fsrc, L"meta.json"),
+              "{\"version\":1,\"match_id\":\"" + C + "\",\"name\":\"Replay 12345678\","
+              "\"happened_at\":\"2027-01-02T00:00:00Z\",\"map\":1694,\"mode\":23}");
+        AddDemoResult ra = add_demo_to_library(tlib2, fsrc, AddDemoOptions{}, troot, cfg);
+        std::wstring dstmeta = join_path(join_path(tlib2, utf8_to_wide(C)), L"meta.json");
+        std::string dstraw = read_all(dstmeta);
+
+        const std::string D = "9999000011112222-3333444455556666";
+        const uint64_t D0 = 0x9999000011112222ull, D1 = 0x3333444455556666ull;
+        std::wstring csrc = join_path(tsrc, L"CustomFolder");
+        ensure_dir(csrc);
+        wfile(join_path(csrc, L"replay.prp"), make_test_reel(D0, D1));
+        wfile(join_path(csrc, L"meta.json"),
+              "{\"version\":1,\"match_id\":\"" + D + "\",\"name\":\"My Map Pick\","
+              "\"happened_at\":\"2027-01-02T00:00:00Z\",\"map\":1694,\"mode\":23}");
+        AddDemoResult rc = add_demo_to_library(tlib2, csrc, AddDemoOptions{}, troot, cfg);
+
+        const std::string E = "abababab12121212-cdcdcdcd34343434";
+        const uint64_t E0 = 0xabababab12121212ull, E1 = 0xcdcdcdcd34343434ull;
+        std::wstring esrc = join_path(tsrc, L"UnknownFolder");
+        ensure_dir(esrc);
+        wfile(join_path(esrc, L"replay.prp"), make_test_reel(E0, E1));
+        wfile(join_path(esrc, L"meta.json"),
+              "{\"version\":1,\"match_id\":\"" + E + "\",\"name\":\"Replay abababab\","
+              "\"happened_at\":\"2027-01-02T00:00:00Z\",\"map\":9999,\"mode\":99}");
+        AddDemoResult re = add_demo_to_library(tlib2, esrc, AddDemoOptions{}, troot, cfg);
+
+        remove_tree(troot);
+        check("v1.6.2 naming: map-mode default applies to auto 'Replay <id8>' names, custom names kept, meta.json untouched",
+              load_ok && ra.ok && ra.display_name == L"Oasis - Control" &&
+                  dstraw.find("\"name\": \"Oasis - Control\"") != std::string::npos &&
+                  rc.ok && rc.display_name == L"My Map Pick" &&
+                  re.ok && re.display_name == L"Map 9999 - Mode 99",
+              wide_to_utf8(ea ? ea->meta.display_name : L"missing") + " / " +
+                  wide_to_utf8(eb ? eb->meta.display_name : L"missing") + " / " +
+                  wide_to_utf8(ra.display_name) + " / " + wide_to_utf8(rc.display_name) + " / " +
+                  wide_to_utf8(re.display_name));
+    }
+
     size_t passed = 0;
     for (const auto& c : checks)
         if (c.ok) ++passed;

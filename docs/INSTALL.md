@@ -96,8 +96,8 @@ python src\release\verify_release.py --dist release\dist --version <version>
 
 Run `iris.exe --help` for the authoritative option list. Common commands include `--list-replays [--out DIR] [--state-dir DIR] [--json]`, `--add-demo <file.prp|folder>`, `--export-bundle <match> --dest DIR`, `--export-all-bundles --dest DIR`, `--delete-replay <match>`, `--set-replay-meta <match>`, `--check-live <match>`, `--harvest-local`, `--harvest-live`, `--scan-live`, `--import`, `--add-to-offline`, `--remove-from-offline`, `--clear-stale-marker`, `--set-game PATH`, and `--selftest [--fixture DIR]`. Use an isolated `IRIS_HOME` when testing.
 
-## Verification (v1.6.0)
+## Verification (v1.6.2)
 
-- Engine CTest: **15/15** pass (`ui_headless_test` 1,176 checks including host-module and canonical replay inventory).
-- Launcher selftest: **207/207** pass in isolated temp homes.
-- Live-tested: Play Offline with 21:9, overlay injection, mode-3 HTTP replay load and dolly seek, live-server scan → harvest → Play Offline sync → offline overlay load, store-only recording extraction, unsynced replay refusal, legacy `Documents\demos` adoption, and `Overwatch.exe` host launch.
+- Engine CTest: **15/15** pass (`ui_headless_test` 1,190 checks; `v141_engine_test` 160 checks including the SPACE/F1 key policy).
+- Launcher selftest: **209/209** pass in isolated temp homes.
+- Live-tested: 21:9 and letterboxed pass rendering (all six passes, 0 errors), a 600 fps 3 s capture (1,800 frames per pass), SPACE/F1 consumed by Iris with the game POV label and spectated player unchanged, and Open session folder handled by the launcher.
