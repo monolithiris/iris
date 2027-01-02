@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <set>
@@ -328,6 +330,65 @@ ManifestInfo parse_manifest_info(const std::string& raw, const std::string& expe
         if (const JValue* v = hh->get("mode")) mi.mode = (uint32_t)v->u64_or(0);
     }
     return mi;
+}
+
+std::wstring MapModeCatalog::map_label(uint32_t id) const {
+    for (const auto& kv : maps)
+        if (kv.first == id) return kv.second;
+    return id ? (L"Map " + std::to_wstring(id)) : std::wstring(L"Unknown map");
+}
+
+std::wstring MapModeCatalog::mode_label(uint32_t id) const {
+    for (const auto& kv : modes)
+        if (kv.first == id) return kv.second;
+    return id ? (L"Mode " + std::to_wstring(id)) : std::wstring(L"Unknown mode");
+}
+
+bool load_map_mode_catalog(const std::wstring& json_path, MapModeCatalog& out) {
+    out = MapModeCatalog{};
+    std::string raw;
+    if (!read_file(json_path, raw) || raw.empty()) return false;
+    if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB &&
+        (unsigned char)raw[2] == 0xBF)
+        raw.erase(0, 3);
+    JValue j;
+    std::string perr;
+    if (!json_parse(raw, j, perr) || j.type != JValue::Object) return false;
+    auto parse_low32 = [](const std::string& s, uint32_t& id) -> bool {
+        if (s.empty()) return false;
+        errno = 0;
+        char* end = nullptr;
+        const unsigned long long v = std::strtoull(s.c_str(), &end, 16);
+        if (end == s.c_str() || errno != 0) return false;
+        while (*end && std::isspace((unsigned char)*end)) ++end;
+        if (*end) return false;
+        id = (uint32_t)(v & 0xFFFFFFFFULL);
+        return true;
+    };
+    auto add_unique = [](std::vector<std::pair<uint32_t, std::wstring>>& v, uint32_t id, const std::wstring& name) {
+        if (name.empty()) return;
+        for (const auto& kv : v)
+            if (kv.first == id) return;
+        v.emplace_back(id, name);
+    };
+    for (const auto& kv : j.obj) {
+        if (kv.second.type != JValue::Object) continue;
+        uint32_t map_id = 0;
+        if (!parse_low32(kv.first, map_id)) continue;
+        if (const JValue* nm = kv.second.get("name"); nm && nm->type == JValue::String)
+            add_unique(out.maps, map_id, utf8_to_wide(nm->s));
+        if (const JValue* modes = kv.second.get("modes"); modes && modes->type == JValue::Array) {
+            for (const auto& me : modes->arr) {
+                if (me.type != JValue::Array || me.arr.size() < 2) continue;
+                if (me.arr[0].type != JValue::String || me.arr[1].type != JValue::String) continue;
+                uint32_t mode_id = 0;
+                if (!parse_low32(me.arr[0].s, mode_id)) continue;
+                add_unique(out.modes, mode_id, utf8_to_wide(me.arr[1].s));
+            }
+        }
+    }
+    out.loaded = !out.maps.empty() || !out.modes.empty();
+    return out.loaded;
 }
 
 double auto_harvest_deadline_s(uint64_t wire_bytes) {

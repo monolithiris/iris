@@ -788,6 +788,15 @@ def write_manifest(payload: Path, dist: Path, version: str, numeric: str, root: 
 
 
 WHATS_NEW = {
+    "1.6.1": [
+        "- **Live Game replay identification** - scanned live rows now show the replay's map and mode "
+        "names (for example `Oasis - Control`) resolved from OpenWatch's bundled map list, plus a short "
+        "match id, duration in mm:ss, chunk count, size and server. Unknown ids fall back to numeric labels.",
+        "- **mm:ss durations** - replay durations in the Live Game list and Library/Details now use "
+        "`mm:ss` instead of seconds, matching the in-game display.",
+        "- **Documentation** - README rewritten around a simple setup-first, live-harvest-to-offline "
+        "pipeline guide and a high-level replay-tool walkthrough.",
+    ],
     "1.6.0": [
         "- **Refined, simpler Replay Library** - iris returns to a focused three-tab launcher: "
         "Play, Live Game, Replays. The library stays clean and fast: display name + availability "

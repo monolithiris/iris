@@ -4133,6 +4133,31 @@ int run_selftest(const std::wstring& fixture_dir) {
                   a2.imported, a2.existed));
     }
 
+    // v1.6.0 QC: live map/mode display names from bundled OpenWatch maplist JSON.
+    {
+        std::wstring troot = join_path(temp_dir(), L"iris_selftest_v160_mapmode_" +
+                                                       std::to_wstring(GetCurrentProcessId()));
+        remove_tree(troot);
+        ensure_dir(troot);
+        std::wstring mp = join_path(troot, L"game_maplist_174.json");
+        const std::string map_json =
+            "{\"0x080000000000069E\":{\"name\":\"Oasis\",\"modes\":[[\"0x0230000000000017\",\"Control\"],"
+            "[\"0x0230000000000016\",\"Hybrid\"]]},"
+            "\"0x08000000000002AF\":{\"name\":\"Hollywood\",\"modes\":[[\"0x0230000000000016\",\"Hybrid\"]]}}";
+        write_file_atomic(mp, map_json.data(), map_json.size(), nullptr);
+        MapModeCatalog cat;
+        bool loaded = load_map_mode_catalog(mp, cat);
+        MapModeCatalog missing;
+        bool missing_ok = !load_map_mode_catalog(join_path(troot, L"nope.json"), missing);
+        remove_tree(troot);
+        check("v160 live: maplist catalog resolves map/mode names; numeric fallback when unknown/missing",
+              loaded && cat.loaded && cat.map_label(1694) == L"Oasis" && cat.mode_label(23) == L"Control" &&
+                  cat.mode_label(22) == L"Hybrid" && cat.map_label(9999) == L"Map 9999" &&
+                  cat.mode_label(99) == L"Mode 99" && missing_ok && !missing.loaded && !dir_exists(troot),
+              fmt("loaded=%d map=%ls mode=%ls", (int)loaded, cat.map_label(1694).c_str(),
+                  cat.mode_label(23).c_str()));
+    }
+
     size_t passed = 0;
     for (const auto& c : checks)
         if (c.ok) ++passed;

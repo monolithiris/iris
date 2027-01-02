@@ -88,6 +88,18 @@ struct ManifestInfo {
 
 ManifestInfo parse_manifest_info(const std::string& raw, const std::string& expect_match);
 
+// Lightweight map/mode display-name lookup from OpenWatch's bundled
+// data\game_maplist_174.json (hex tagged keys -> low 32-bit ids). Falls back
+// to "Map <id>" / "Mode <id>" when a name is unavailable; no replay decode.
+struct MapModeCatalog {
+    bool loaded = false;
+    std::vector<std::pair<uint32_t, std::wstring>> maps;
+    std::vector<std::pair<uint32_t, std::wstring>> modes;
+    std::wstring map_label(uint32_t id) const;
+    std::wstring mode_label(uint32_t id) const;
+};
+bool load_map_mode_catalog(const std::wstring& json_path, MapModeCatalog& out);
+
 // Automatic strict-harvest overall deadline: max(10, ceil(wire / 1.5 MiB/s) + 10).
 double auto_harvest_deadline_s(uint64_t wire_bytes);
 

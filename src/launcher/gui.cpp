@@ -354,6 +354,8 @@ struct App {
     std::wstring liveHarvestText;
     int liveHarvestKind = 0;  // 0 idle, 1 busy, 2 ok, 3 error, 4 neutral notice
     size_t liveHarvestChunks = 0;
+    MapModeCatalog mapModeCatalog;
+    bool mapModeCatalogTried = false;
 
     // Status strings
     std::wstring overlayStatus = L"not injected";
@@ -463,6 +465,14 @@ std::wstring fmt_w(const wchar_t* f, ...) {
     return std::wstring(b);
 }
 
+std::wstring fmt_mmss(double seconds) {
+    long long total = seconds > 0.0 ? (long long)(seconds + 0.5) : 0;
+    if (total < 0) total = 0;
+    wchar_t b[32];
+    _snwprintf_s(b, _countof(b), _TRUNCATE, L"%02lld:%02lld", total / 60, total % 60);
+    return std::wstring(b);
+}
+
 std::wstring trim_root_display(const std::wstring& root) {
     std::wstring r = normalize_root(root, kDefaultReplayRoot);
     if (r.rfind(L"http://", 0) == 0) r = r.substr(7);
@@ -478,6 +488,23 @@ std::wstring truncate_text(const std::wstring& s, size_t max_chars) {
 
 OpenwatchPaths openwatch_paths(App* app) { return resolve_openwatch(app->base, app->cfg); }
 std::wstring openwatch_exe_path(App* app) { return openwatch_paths(app).exe; }
+
+// Map/mode display names for live scan rows come from OpenWatch's bundled
+// game_maplist_174.json; missing file/ids fall back to numeric labels.
+const MapModeCatalog& app_map_catalog(App* app) {
+    if (!app->mapModeCatalogTried) {
+        app->mapModeCatalogTried = true;
+        std::vector<std::wstring> candidates;
+        OpenwatchPaths ow = openwatch_paths(app);
+        if (!ow.dir.empty()) candidates.push_back(join_path(join_path(ow.dir, L"data"), L"game_maplist_174.json"));
+        candidates.push_back(join_path(app->base, L"openwatch\\data\\game_maplist_174.json"));
+        candidates.push_back(join_path(app->base, L"vendor\\openwatch\\data\\game_maplist_174.json"));
+        for (const auto& p : candidates) {
+            if (load_map_mode_catalog(p, app->mapModeCatalog)) break;
+        }
+    }
+    return app->mapModeCatalog;
+}
 std::wstring editor_exe_path(App* app) { return resolve_path(app->base, app->cfg.editor_exe); }
 std::wstring export_dir_path(App* app) { return effective_export_dir(app->base, app->cfg); }
 
@@ -4655,6 +4682,7 @@ void paint_app(App* app, HDC dc, int w, int h) {
             int saved = SaveDC(dc);
             HRGN clip = CreateRectRgn(listRect.left, listRect.top, listRect.right, listRect.bottom);
             SelectClipRgn(dc, clip);
+            const MapModeCatalog& mcat = app_map_catalog(app);
             for (int i = 0; i < n; ++i) {
                 int rowTopDev = listRect.top + sc(2) + i * rowStepDev - app->liveScroll;
                 int rowBotDev = rowTopDev + sc(rowH);
@@ -4709,17 +4737,22 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     px += pd.w + gapP;
                 }
                 RECT tr{rr.left + sc(16), rr.top + sc(6), rr.right - sc(10) - totalW - sc(8), rr.top + sc(27)};
-                draw_text(dc, utf8_to_wide(m.match_id), tr, app->fonts.mono, sel ? C_INK : hexrgb(0xe9e9e6),
-                          DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                std::wstring top_line = utf8_to_wide(m.match_id);
                 std::wstring sub;
                 if (m.verified) {
-                    sub = fmt_w(L"%.1f s · %zu chunks · %s · %s", m.duration_s, m.chunks, human_size(m.wire_bytes).c_str(),
+                    top_line = mcat.map_label(m.map) + L" · " + mcat.mode_label(m.mode);
+                    const std::string short_id = m.match_id.size() > 8 ? m.match_id.substr(0, 8) : m.match_id;
+                    sub = utf8_to_wide(short_id) + L" · " + fmt_mmss(m.duration_s) +
+                          fmt_w(L" · %zu chunks · %s · %s", m.chunks,
+                                human_size(m.wire_bytes).c_str(),
                                 trim_root_display(utf8_to_wide(m.root)).c_str());
                 } else {
                     sub = utf8_to_wide(m.error.empty() ? std::string("manifest unavailable") : m.error);
                     if (m.manifest_ref) sub += L" · replay open in game";
                     else sub += L" · " + std::to_wstring(m.memory_hits) + L" memory hits";
                 }
+                draw_text(dc, top_line, tr, m.verified ? app->fonts.bodyStrong : app->fonts.mono,
+                          sel ? C_INK : hexrgb(0xe9e9e6), DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 RECT sr{rr.left + sc(16), rr.top + sc(27), rr.right - sc(10), rr.bottom - sc(4)};
                 draw_text(dc, sub, sr, app->fonts.small, sel ? hexrgb(0xc9c4de) : C_MUTED,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -5075,8 +5108,8 @@ void paint_app(App* app, HDC dc, int w, int h) {
                 COLORREF mc = liveOnly ? C_ACCENT : C_MUTED;
                 if (liveOnly) {
                     if (row.live.verified) {
-                        meta = fmt_w(L"Live-only · %.1f s · %zu chunks · ", row.live.duration_s, row.live.chunks) +
-                               human_size(row.live.wire_bytes);
+                        meta = L"Live-only · " + fmt_mmss(row.live.duration_s) +
+                               fmt_w(L" · %zu chunks · ", row.live.chunks) + human_size(row.live.wire_bytes);
                     } else {
                         meta = L"Live-only — not saved to the library yet.";
                     }
@@ -5085,12 +5118,12 @@ void paint_app(App* app, HDC dc, int w, int h) {
                     if (dur <= 0.0 && row.store_entry.start_epoch > 0 && row.store_entry.end_epoch > row.store_entry.start_epoch)
                         dur = (double)(row.store_entry.end_epoch - row.store_entry.start_epoch);
                     meta = L"Source: recorded";
-                    if (dur > 0.0) meta += fmt_w(L" · %.1f s", dur);
+                    if (dur > 0.0) meta += L" · " + fmt_mmss(dur);
                     else meta += L" · duration unknown";
                     meta += L" · " + human_size(row.store_entry.bytes);
                 } else {
                     meta = L"Source: " + utf8_to_wide(mp->source);
-                    if (mp->duration_s > 0.0) meta += fmt_w(L" · %.1f s", mp->duration_s);
+                    if (mp->duration_s > 0.0) meta += L" · " + fmt_mmss(mp->duration_s);
                     else meta += L" · duration unknown";
                     meta += L" · " + human_size(efp->size);
                     if (partial) meta += L" · PARTIAL";

@@ -21,7 +21,7 @@
 namespace ct {
 
 constexpr const wchar_t* kToolName = L"iris";
-constexpr const wchar_t* kToolVersion = L"1.6.0";
+constexpr const wchar_t* kToolVersion = L"1.6.1";
 // Default candidate kept only to migrate older config.json files; detection is generic.
 constexpr const wchar_t* kDefaultGamePath = L"C:\\Overwatch\\_retail_\\mygame.exe";
 constexpr const wchar_t* kDefaultAccount = L"Player";
